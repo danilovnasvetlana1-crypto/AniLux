@@ -1,3 +1,4 @@
+import 'artwork.dart';
 import 'package:flutter/material.dart';
 import 'mascot.dart';
 import 'catalog.dart';
@@ -82,14 +83,7 @@ class Notice extends StatelessWidget {
   );
 }
 
-Widget cover(Json item) => Image.network(
-  item['photo'],
-  fit: BoxFit.cover,
-  errorBuilder: (_, e, t) => ColoredBox(
-    color: panel,
-    child: Center(child: Image.asset('assets/animeon_icon.png', width: 56)),
-  ),
-);
+Widget cover(Json item) => Artwork(item, key: ValueKey(item['photo']));
 
 class Poster extends StatelessWidget {
   final Json item;
@@ -255,12 +249,16 @@ Widget pill(
 class Feature extends StatelessWidget {
   final Json item;
   final VoidCallback open, save;
+  final VoidCallback? onFavorite;
+  final bool favorite;
   final bool saved;
   const Feature(
     this.item, {
     super.key,
     required this.open,
     required this.save,
+    this.onFavorite,
+    this.favorite = false,
     required this.saved,
   });
   @override
@@ -367,22 +365,47 @@ class Feature extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.transparent,
                           minimumSize: const Size(48, 54),
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
                         ),
                         onPressed: open,
                         icon: const Icon(Icons.play_arrow_rounded),
-                        label: Text(
-                          item['key'] != null && !playable(item)
-                              ? 'Подробнее'
-                              : 'Смотреть',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            item['key'] != null && !playable(item)
+                                ? 'Подробнее'
+                                : 'Смотреть',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  if (onFavorite != null) ...[
+                    const SizedBox(width: 7),
+                    Tooltip(
+                      message: favorite
+                          ? 'Убрать из избранного'
+                          : 'В избранное',
+                      child: box(
+                        Icon(
+                          favorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: favorite ? coral : Colors.white,
+                        ),
+                        tap: onFavorite,
+                        pad: 13,
+                        color: favorite
+                            ? const Color(0xff542239)
+                            : const Color(0xff1b2a49),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 7),
                   Tooltip(
                     message: saved ? 'Удалить из списка' : 'Добавить в список',
                     child: box(

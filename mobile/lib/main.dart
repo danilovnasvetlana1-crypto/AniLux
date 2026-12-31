@@ -1,3 +1,6 @@
+import 'artwork.dart';
+import 'leaderboard.dart';
+import 'winter.dart';
 import 'discovery.dart';
 import 'mascot.dart';
 import 'library.dart';
@@ -31,6 +34,7 @@ Future<void> main() async {
   runApp(
     MaterialApp(
       navigatorKey: appNavigation,
+      builder: (_, child) => SnowTaps(child!),
       debugShowCheckedModeBanner: false,
       title: 'AniLux',
       theme: theme,
@@ -87,6 +91,9 @@ class _Home extends State<Home> {
   void restored() {
     if (!mounted) return;
     setState(() {
+      favorites
+        ..clear()
+        ..addAll(cloud.rows('favorites'));
       saved
         ..clear()
         ..addAll(cloud.rows('saved'));
@@ -170,9 +177,9 @@ class _Home extends State<Home> {
           ListTile(
             leading: const Icon(Icons.system_update),
             title: Text(
-              buildNumber > 10
+              buildNumber > 11
                   ? 'В репозитории новая версия'
-                  : 'AniLux 2.7.0 · Сборки GitHub',
+                  : 'AniLux 2.8.0 · Сборки GitHub',
             ),
             onTap: openUpdates,
           ),
@@ -250,6 +257,7 @@ class _Home extends State<Home> {
   });
   @override
   void dispose() {
+    libraryUpdates.dispose();
     lifecycle.dispose();
     cloud.changes.removeListener(restored);
     carousel.dispose();
@@ -257,10 +265,54 @@ class _Home extends State<Home> {
     super.dispose();
   }
 
+  late final favorites = cloud.rows('favorites');
+  bool loved(Json item) => favorites.any((v) => v['key'] == item['key']);
+  void love(Json item) {
+    setState(() {
+      if (loved(item)) {
+        favorites.removeWhere((v) => v['key'] == item['key']);
+      } else {
+        favorites.insert(0, item);
+      }
+    });
+    cloud.list('favorites', favorites);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 1300),
+          content: Text(
+            loved(item) ? 'Добавлено в избранное' : 'Убрано из избранного',
+          ),
+        ),
+      );
+  }
+
+  int libraryTab = 0;
   bool has(Json item) => saved.any((v) => v['key'] == item['key']);
   late final history = (widget.prefs.getStringList(cloud.key('history')) ?? [])
       .map((s) => jsonDecode(s) as Json)
       .toList();
+  Future<List<Json>> recentTitles() async {
+    try {
+      final data = await premieres().timeout(const Duration(seconds: 10));
+      if (data.isNotEmpty) return data;
+    } catch (_) {}
+    try {
+      return await fetch(
+        Source.shiki,
+        '',
+        1,
+        order: 'aired_on',
+        status: 'ongoing,released',
+      ).timeout(const Duration(seconds: 12));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  late Future<List<Json>> recent = recentTitles();
+  int rankKey = 0;
   late Future<List<List<Json>>> feed = loadFeed();
   Future<List<List<Json>>> loadFeed() => Future.wait([
     for (final s in [Source.libria, Source.vost])
@@ -279,7 +331,7 @@ class _Home extends State<Home> {
     cloud.list('history', history);
   }
 
-  bool pass = false, ongoing = false, showHistory = false;
+  bool pass = false, ongoing = false;
   void quest(String key) {
     final p = widget.prefs;
     if (p.getString(key) == today()) return;
@@ -327,6 +379,7 @@ class _Home extends State<Home> {
                   quest('list');
                 }
               });
+              libraryUpdates.value++;
               cloud.list('saved', saved);
               refresh(() {});
             }
@@ -480,6 +533,21 @@ class _Home extends State<Home> {
                           ],
                         ),
                         const SizedBox(height: 20),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            love(item);
+                            refresh(() {});
+                          },
+                          icon: Icon(
+                            loved(item)
+                                ? Icons.favorite
+                                : Icons.favorite_outline,
+                            color: coral,
+                          ),
+                          label: Text(
+                            loved(item) ? 'В избранном' : 'В избранное',
+                          ),
+                        ),
                         if (playable(item))
                           Episodes(
                             item,
@@ -602,7 +670,7 @@ class _Home extends State<Home> {
       final columns = max(3, (c.maxWidth / 145).floor());
 
       return CustomScrollView(
-        key: ValueKey('$tab/$source/$page/$query/$showHistory'),
+        key: ValueKey('$tab/$source/$page/$query/$libraryTab'),
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
@@ -652,7 +720,7 @@ class _Home extends State<Home> {
                 IconButton(
                   onPressed: () => setState(() {
                     tab = target;
-                    showHistory = target == 2;
+                    libraryTab = target == 2 ? 2 : 0;
                     if (next != null) {
                       source = next;
 
@@ -692,6 +760,7 @@ class _Home extends State<Home> {
         quest('list');
       }
     });
+    libraryUpdates.value++;
     cloud.list('saved', saved);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -736,7 +805,10 @@ class _Home extends State<Home> {
   Future<List<List<Json>>> loadCharts() async {
     try {
       final data = await discover().timeout(const Duration(seconds: 12));
-      if (data.first.isNotEmpty) return data;
+      if (data.first.isNotEmpty) {
+        if (mounted) warmArtwork(context, data.first);
+        return data;
+      }
     } catch (_) {}
     return Future.wait([
       for (int i = 0; i < 4; i++)
@@ -759,6 +831,7 @@ class _Home extends State<Home> {
       (Icons.explore_outlined, 'Каталог'),
       (Icons.shuffle, 'Случайное'),
       (Icons.bookmark_outline, 'Список'),
+      (Icons.favorite_outline, 'Избранное'),
       (Icons.person_outline, 'Профиль'),
       (Icons.emoji_events_outlined, 'Квесты'),
       (Icons.notifications_outlined, 'Уведомления'),
@@ -843,6 +916,11 @@ class _Home extends State<Home> {
     switch (name) {
       case 'Каталог':
         select(1);
+      case 'Избранное':
+        setState(() {
+          tab = 2;
+          libraryTab = 1;
+        });
       case 'Список':
         select(2);
       case 'Квесты':
@@ -882,6 +960,82 @@ class _Home extends State<Home> {
     }
   }
 
+  Widget showcase(
+    String title,
+    List<Json> rows, {
+    bool ranked = false,
+    bool dates = false,
+    bool voices = false,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 10, 6),
+        child: Row(
+          children: [
+            Expanded(child: Text(title, style: heading)),
+            TextButton(
+              onPressed: () => pushPage(
+                context,
+                Scaffold(
+                  appBar: AppBar(title: Text(title)),
+                  body: ValueListenableBuilder(
+                    valueListenable: libraryUpdates,
+                    builder: (_, n, c) => grid(rows),
+                  ),
+                ),
+              ),
+              child: const Text('Все'),
+            ),
+          ],
+        ),
+      ),
+      SizedBox(
+        height: 285,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          scrollDirection: Axis.horizontal,
+          separatorBuilder: (_, i) => const SizedBox(width: 12),
+          itemCount: rows.length,
+          itemBuilder: (_, i) {
+            final item = rows[i];
+            return SizedBox(
+              width: 132,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: poster(item)),
+                  Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xff17294b),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      ranked
+                          ? '№ ${i + 1}  ·  Shikimori'
+                          : voices
+                          ? item['source']
+                          : dates
+                          ? (item['premiere'] ?? 'Дата уточняется')
+                          : '',
+                      style: caption.copyWith(color: skyBlue),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    ],
+  );
+  final libraryUpdates = ValueNotifier(0);
   Widget home() => Column(
     children: [
       Padding(
@@ -917,7 +1071,7 @@ class _Home extends State<Home> {
               tooltip: 'Уведомления',
               onPressed: inbox,
               icon: Badge(
-                isLabelVisible: alerts.isNotEmpty || buildNumber > 10,
+                isLabelVisible: alerts.isNotEmpty || buildNumber > 11,
                 child: const Icon(Icons.notifications_none_rounded),
               ),
             ),
@@ -939,13 +1093,15 @@ class _Home extends State<Home> {
             final top = popular.take(8).toList();
             final picks = recommend(
               groups?.expand((g) => g).toList() ?? <Json>[],
-              [...saved, ...history],
+              [...favorites, ...saved, ...history],
             );
             return RefreshIndicator(
               onRefresh: () async {
                 setState(() {
                   charts = loadCharts();
                   feed = loadFeed();
+                  recent = recentTitles();
+                  rankKey++;
                   slide = 0;
                 });
                 if (carousel.hasClients) carousel.jumpToPage(0);
@@ -989,6 +1145,8 @@ class _Home extends State<Home> {
                               top[i],
                               open: () => detail(top[i]),
                               saved: has(top[i]),
+                              favorite: loved(top[i]),
+                              onFavorite: () => love(top[i]),
                               save: () => bookmark(top[i]),
                             ),
                           ),
@@ -1146,6 +1304,14 @@ class _Home extends State<Home> {
                       const Notice('empty_search', 'Подборка пока пуста'),
                     if (picks.isNotEmpty) shelf('По вашим жанрам', picks, 1),
                   ],
+                  if (popular.isNotEmpty)
+                    showcase('Самые популярные', popular, ranked: true),
+                  FutureBuilder<List<Json>>(
+                    future: recent,
+                    builder: (_, s) => s.hasData && s.requireData.isNotEmpty
+                        ? showcase('Новые аниме', s.requireData, dates: true)
+                        : const SizedBox.shrink(),
+                  ),
                   FutureBuilder<List<List<Json>>>(
                     future: feed,
                     builder: (_, s) {
@@ -1154,14 +1320,22 @@ class _Home extends State<Home> {
                           child: LuxPet(walking: true, size: 84),
                         );
                       final lists = s.requireData;
+                      final mixed = mixReleases(lists);
                       return Column(
                         children: [
-                          if (lists[0].isNotEmpty)
-                            shelf('Новые серии', lists[0], 1, Source.libria),
-                          if (lists[1].isNotEmpty)
+                          if (mixed.isNotEmpty)
+                            showcase('Новые серии', mixed, voices: true),
+                          if (lists.first.isNotEmpty)
+                            shelf(
+                              'Новое на AniLibria',
+                              lists.first,
+                              1,
+                              Source.libria,
+                            ),
+                          if (lists.last.isNotEmpty)
                             shelf(
                               'Новое на AnimeVost',
-                              lists[1],
+                              lists.last,
                               1,
                               Source.vost,
                             ),
@@ -1169,6 +1343,9 @@ class _Home extends State<Home> {
                       );
                     },
                   ),
+                  if (groups != null && groups[3].isNotEmpty)
+                    showcase('Скоро выйдут', groups[3], dates: true),
+                  WatchTop(key: ValueKey(rankKey)),
                 ],
               ),
             );
@@ -1491,7 +1668,7 @@ class _Home extends State<Home> {
       case 'Моя коллекция':
         setState(() {
           tab = 2;
-          showHistory = name == 'История';
+          libraryTab = name == 'История' ? 2 : 0;
         });
       case 'Достижения':
       case 'Уровни':
@@ -1514,7 +1691,7 @@ class _Home extends State<Home> {
     setState(() {
       tab = i;
       pass = false;
-      showHistory = false;
+      libraryTab = 0;
     });
   }
 
@@ -1527,32 +1704,45 @@ class _Home extends State<Home> {
         1 => catalog(),
         2 => Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 14, 8, 14),
               child: Row(
                 children: [
-                  pill(
+                  for (final (i, t) in [
                     'Список',
-                    active: !showHistory,
-                    tap: () => setState(() => showHistory = false),
-                  ),
-                  const SizedBox(width: 10),
-                  pill(
+                    'Избранное',
                     'История',
-                    active: showHistory,
-                    tap: () => setState(() => showHistory = true),
-                  ),
+                  ].indexed)
+                    Glow(
+                      t,
+                      [
+                        Icons.bookmark_outline,
+                        Icons.favorite_outline,
+                        Icons.history,
+                      ][i],
+                      libraryTab == i,
+                      () => setState(() => libraryTab = i),
+                    ),
                 ],
               ),
             ),
             Expanded(
-              child: showHistory
-                  ? (history.isEmpty
-                        ? const Notice('empty_list', 'История пуста')
-                        : grid(history))
-                  : (saved.isEmpty
-                        ? const Notice('empty_list', 'Список пуст')
-                        : grid(saved)),
+              child: Builder(
+                builder: (_) {
+                  final rows = [saved, favorites, history][libraryTab];
+                  return rows.isEmpty
+                      ? Notice(
+                          'empty_list',
+                          [
+                            'Список пуст',
+                            'В избранном пока пусто',
+                            'История пуста',
+                          ][libraryTab],
+                        )
+                      : grid(rows);
+                },
+              ),
             ),
           ],
         ),

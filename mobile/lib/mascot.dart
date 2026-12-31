@@ -270,16 +270,6 @@ class PetPainter extends CustomPainter {
       );
       c.restore();
     }
-    for (int i = 0; i < 3; i++) {
-      final a = i * pi / 3;
-      line(
-        135 - 6 * cos(a),
-        162 - 6 * sin(a),
-        135 + 6 * cos(a),
-        162 + 6 * sin(a),
-        2.8,
-      );
-    }
     c.restore();
   }
 }

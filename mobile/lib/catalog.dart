@@ -11,7 +11,7 @@ const vost = 'https://api.animevost.org/v1';
 const graph = r'''query Catalog($page:Int!, $search:String){
  Page(page:$page, perPage:20){
  media(type:ANIME,isAdult:false,search:$search,sort:POPULARITY_DESC){
- id title{romaji english native} coverImage{large} seasonYear status format genres episodes averageScore description(asHtml:false)
+ id title{romaji english native} coverImage{extraLarge large} seasonYear status format genres episodes averageScore description(asHtml:false)
  }}}''';
 
 Future<List<Json>> fetch(
@@ -77,7 +77,11 @@ Future<List<Json>> fetch(
     }
     final res = await req.close();
     if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
-    return parse(s, jsonDecode(await utf8.decoder.bind(res).join()));
+    final result = parse(s, jsonDecode(await utf8.decoder.bind(res).join()));
+    if (s == Source.shiki && result.isNotEmpty) {
+      await enhance(result);
+    }
+    return result;
   } finally {
     client.close(force: true);
   }
@@ -117,7 +121,7 @@ Json normalize(Source s, Json r) {
       score = r['rating']?['average'];
     case Source.vost:
       title = r['title'];
-      photo = r['urlImagePreview'] ?? '';
+      photo = r['urlImage'] ?? r['urlImagePreview'] ?? '';
     case Source.shiki:
       title = (r['russian'] ?? '').isEmpty ? r['name'] : r['russian'];
       photo = Uri.parse(
@@ -129,7 +133,7 @@ Json normalize(Source s, Json r) {
     case Source.list:
       title =
           r['title']['romaji'] ?? r['title']['english'] ?? r['title']['native'];
-      photo = r['coverImage']?['large'] ?? '';
+      photo = r['coverImage']?['extraLarge'] ?? r['coverImage']?['large'] ?? '';
       year = r['seasonYear'];
       score = (r['averageScore'] as num?)?.toDouble();
       if (score != null) score = score / 10;
@@ -138,7 +142,18 @@ Json normalize(Source s, Json r) {
     'key': '${s.name}:${r["id"]}',
     'source': labels[s.index],
     'title': title,
-    'photo': photo,
+    'photo': photo.replaceFirst('http://', 'https://'),
+    if (s == Source.list) 'backup': r['coverImage']?['large'],
+    if (s == Source.vost) 'backup': r['urlImagePreview'],
+    if (s == Source.libria && r['poster']?['optimized']?['src'] != null)
+      'backup': Uri.parse(
+        libria,
+      ).resolve(r['poster']['optimized']['src']).toString(),
+    if (s == Source.libria && r['poster']?['thumbnail'] != null)
+      'small': Uri.parse(libria).resolve(r['poster']['thumbnail']).toString(),
+    if (s == Source.shiki) 'small': r['poster']?['mainUrl'],
+    if (s == Source.shiki && r['airedOn'] != null)
+      'premiere': premiere(r['airedOn']),
     'year': year?.toString() ?? '',
     'score': double.tryParse('$score') ?? 0.0,
     'format':
@@ -270,7 +285,7 @@ const genreIds = {
   'Сэйнэн': 42,
 };
 const discoveryQuery =
-    r'''{popular:animes(limit:12,order:popularity,censored:true){...Card videos{kind url}} watching:animes(limit:20,order:popularity,status:"ongoing",censored:true){...Card statusesStats{status count}} best:animes(limit:12,order:ranked,censored:true){...Card} soon:animes(limit:12,order:popularity,status:"anons",censored:true){...Card}} fragment Card on Anime{id name russian kind status score episodes airedOn{year} poster{originalUrl} genres{russian} description}''';
+    r'''{popular:animes(limit:12,order:popularity,censored:true){...Card videos{kind url}} watching:animes(limit:20,order:popularity,status:"ongoing",censored:true){...Card statusesStats{status count}} best:animes(limit:12,order:ranked,censored:true){...Card} soon:animes(limit:12,order:popularity,status:"anons",censored:true){...Card}} fragment Card on Anime{id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} genres{russian} description}''';
 String? videoId(String raw) {
   final uri = Uri.tryParse(raw);
   if (uri == null || uri.scheme != 'https') return null;
@@ -320,18 +335,93 @@ List<List<Json>> parseDiscovery(Json data) {
   return groups;
 }
 
-Future<List<List<Json>>> discover() async {
-  final client = HttpClient()..userAgent = 'AniLux/2.7 (Android)';
+Future<List<List<Json>>> discover() async =>
+    parseDiscovery(await shikiGraph(discoveryQuery));
+
+Future<Json> shikiGraph(String document) async {
+  final client = HttpClient()..userAgent = 'AniLux/2.8 (Android)';
   try {
     final req = await client.postUrl(Uri.parse('$shiki/api/graphql'));
     req.headers.contentType = ContentType.json;
-    req.add(utf8.encode(jsonEncode({'query': discoveryQuery})));
+    req.add(utf8.encode(jsonEncode({'query': document})));
     final res = await req.close();
     if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
-    return parseDiscovery(
-      jsonDecode(await utf8.decoder.bind(res).join())['data'],
-    );
+    return jsonDecode(await utf8.decoder.bind(res).join())['data'] as Json;
   } finally {
     client.close(force: true);
   }
+}
+
+String premiere(Json date) {
+  final y = date['year'], m = date['month'], d = date['day'];
+  if (y == null) return 'Дата уточняется';
+  if (m == null) return '$y';
+  const months = [
+    'янв',
+    'фев',
+    'мар',
+    'апр',
+    'май',
+    'июн',
+    'июл',
+    'авг',
+    'сен',
+    'окт',
+    'ноя',
+    'дек',
+  ];
+  return '${d == null ? "" : "$d "}${months[m - 1]} $y';
+}
+
+Future<void> enhance(List<Json> rows) async {
+  final ids = rows
+      .map((r) => r['key'].toString().split(':').last)
+      .where((k) => int.tryParse(k) != null)
+      .join(',');
+  if (ids.isEmpty) return;
+  try {
+    final data = await shikiGraph(
+      '{animes(ids:"$ids",limit:50,censored:true){id poster{originalUrl mainUrl} airedOn{year month day} videos{kind url}}}',
+    ).timeout(const Duration(seconds: 4));
+    for (final r in data['animes']) {
+      final row = rows.where((v) => v['key'] == 'shiki:${r["id"]}').firstOrNull;
+      if (row == null) continue;
+      if (r['poster']?['originalUrl'] != null) {
+        row['backup'] = row['photo'];
+        row['photo'] = r['poster']['originalUrl'];
+        row['small'] = r['poster']['mainUrl'];
+      }
+      if (r['airedOn'] != null) row['premiere'] = premiere(r['airedOn']);
+      for (final v in r['videos'] ?? []) {
+        if (v['kind'] != 'pv') continue;
+        final id = videoId(v['url'] ?? '');
+        if (id != null) {
+          row['trailer'] = id;
+          break;
+        }
+      }
+    }
+  } catch (_) {
+    /* REST poster remains available. */
+  }
+}
+
+Future<List<Json>> premieres() async {
+  final data = await shikiGraph(
+    '{popular:animes(limit:16,order:aired_on,status:"ongoing,released",censored:true){id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} genres{russian} description}}',
+  );
+  return parseDiscovery(data).first;
+}
+
+List<Json> mixReleases(List<List<Json>> sources) {
+  final seen = <String>{};
+  final result = <Json>[];
+  for (int i = 0; sources.any((list) => i < list.length); i++) {
+    for (final list in sources) {
+      if (i >= list.length) continue;
+      final item = list[i];
+      if (seen.add(item['key'])) result.add(item);
+    }
+  }
+  return result;
 }

@@ -80,7 +80,8 @@ class Library {
           for (final row in data) {
             final String k = row['k'];
             if (p.containsKey(key('dirty.$k'))) continue;
-            if ((k == 'saved' || k == 'history') && row['v'] is List) {
+            if ((k == 'saved' || k == 'history' || k == 'favorites') &&
+                row['v'] is List) {
               final values = List<String>.from(row['v']);
               for (final s in values) {
                 if (jsonDecode(s) is! Json) throw const FormatException();
@@ -107,7 +108,7 @@ class Library {
   }
 
   void importGuest() {
-    for (final k in ['saved', 'history']) {
+    for (final k in ['saved', 'history', 'favorites']) {
       final items = rows(k);
       for (final item in Library(p, null).rows(k)) {
         if (!items.any((r) => r['key'] == item['key'])) items.add(item);
