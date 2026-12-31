@@ -202,13 +202,15 @@ class _Hub extends State<Hub> {
               padding: const EdgeInsets.fromLTRB(4, 22, 0, 12),
               child: Text(group, style: heading),
             ),
-            GridView.count(
+            GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              mainAxisSpacing: 9,
-              crossAxisSpacing: 9,
-              mainAxisExtent: 88,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 9,
+                crossAxisSpacing: 9,
+                mainAxisExtent: 96,
+              ),
               children: [
                 for (final t in tiles)
                   if ((['Вместе', 'Кланы', 'Чат', 'Зрители'].contains(t.$2)
@@ -294,7 +296,9 @@ class _SocialPage extends State<SocialPage> {
     try {
       final data = await social(action ?? mode, arg);
       if (!mounted) return;
-      rows = data;
+      rows = action == 'like' && input.text.trim() == arg
+          ? await social('find', arg)
+          : data;
       error = '';
       if (arg.isNotEmpty && chat) input.clear();
     } catch (_) {

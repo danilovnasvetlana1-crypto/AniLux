@@ -1,9 +1,29 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:anilux/hub.dart';
 import 'package:anilux/member.dart';
 import 'package:anilux/community.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('Guest menu routes to library', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    String choice = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Hub(prefs, (v) => choice = v, null, () {})),
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('История'),
+      190,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('История'));
+    expect(choice, 'История');
+  });
   test('Locked titles cannot be equipped', () {
     final m = {'place': 501, 'days': 1, 'seconds': 0, 'badge': 'Олд'};
     expect(badge(m), 'Зритель');
