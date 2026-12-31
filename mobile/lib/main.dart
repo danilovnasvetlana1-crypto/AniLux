@@ -1,3 +1,4 @@
+import 'hub.dart';
 import 'member.dart';
 import 'account.dart';
 import 'dart:math';
@@ -387,7 +388,7 @@ class _Home extends State<Home> {
                                     style: TextStyle(fontSize: 12),
                                   ),
                                 ),
-                                tap: () => unavailable(ctx, 'Смотреть вместе'),
+                                tap: () => pushPage(ctx, RoomPage(item)),
                               ),
                             ),
                           ],
@@ -700,7 +701,7 @@ class _Home extends State<Home> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Коллекционные карточки',
+                          'Моя коллекция',
                           style: heading.copyWith(fontSize: 23),
                         ),
                         const SizedBox(height: 8),
@@ -713,7 +714,7 @@ class _Home extends State<Home> {
                           child: Text(
                             saved.isEmpty
                                 ? 'Найти тайтлы  →'
-                                : 'Перейти к карточкам  →',
+                                : 'Открыть коллекцию  →',
                           ),
                         ),
                         if (top.length >= 3)
@@ -765,7 +766,7 @@ class _Home extends State<Home> {
                               ],
                               [
                                 (Icons.history, 'История', 5),
-                                (Icons.style_outlined, 'Карточки', 6),
+                                (Icons.bookmarks_outlined, 'Коллекция', 6),
                                 (Icons.menu, 'Меню', 4),
                               ],
                             ])
@@ -1061,36 +1062,34 @@ class _Home extends State<Home> {
       );
     },
   );
-  void select(int i) {
-    if (i == 4) {
-      menu(context, widget.prefs, (name) {
-        switch (name) {
-          case 'Источники':
-            sources();
-          case 'История':
-          case 'Моя коллекция':
-            setState(() {
-              tab = 2;
-              showHistory = name == 'История';
-            });
-          case 'Достижения':
-          case 'Уровни':
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const Awards()),
-            );
-          case 'Боевой пропуск':
-          case 'Ежедневный вход':
-            setState(() {
-              tab = 3;
-              pass = name == 'Боевой пропуск';
-            });
-          default:
-            unavailable(context, name);
-        }
-      });
-      return;
+  void chooseMenu(String name) {
+    switch (name) {
+      case 'Источники':
+        sources();
+      case 'История':
+      case 'Моя коллекция':
+        setState(() {
+          tab = 2;
+          showHistory = name == 'История';
+        });
+      case 'Достижения':
+      case 'Уровни':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const Awards()),
+        );
+      case 'Боевой пропуск':
+      case 'Ежедневный вход':
+        setState(() {
+          tab = 3;
+          pass = name == 'Боевой пропуск';
+        });
+      default:
+        unavailable(context, name);
     }
+  }
+
+  void select(int i) {
     setState(() {
       tab = i;
       pass = false;
@@ -1136,6 +1135,9 @@ class _Home extends State<Home> {
             ),
           ],
         ),
+        4 => Hub(widget.prefs, chooseMenu, history.firstOrNull, () {
+          if (history.isNotEmpty) detail(history.first);
+        }),
         _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
       },
     ),

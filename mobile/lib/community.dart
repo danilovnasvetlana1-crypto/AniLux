@@ -1,4 +1,3 @@
-import 'account.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,124 +33,19 @@ void unavailable(BuildContext ctx, String title) => showDialog(
 const tiles = [
   (Icons.people_outline, 'Вместе'),
   (Icons.shield_outlined, 'Кланы'),
-  (Icons.sensors, 'Эфир'),
+  (Icons.favorite_outline, 'Зрители'),
   (Icons.chat_bubble_outline, 'Чат'),
   (Icons.book_outlined, 'Боевой пропуск'),
   (Icons.event_available, 'Ежедневный вход'),
   (Icons.emoji_events_outlined, 'Достижения'),
   (Icons.trending_up, 'Уровни'),
-  (Icons.style_outlined, 'Карточки'),
+
   (Icons.video_library_outlined, 'Моя коллекция'),
   (Icons.bolt, 'Битва'),
   (Icons.palette_outlined, 'Косметика'),
   (Icons.history, 'История'),
   (Icons.settings_outlined, 'Источники'),
 ];
-void menu(
-  BuildContext context,
-  SharedPreferences prefs,
-  ValueChanged<String> select,
-) {
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: const Color(0xff161620),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-    ),
-    builder: (ctx) => FractionallySizedBox(
-      heightFactor: .85,
-      child: SafeArea(
-        child: Column(
-          children: [
-            Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white24,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  box(
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const AccountButton(),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            balance(prefs.getInt('coins') ?? 0),
-                            const Text(
-                              '   Баланс AniMON',
-                              style: TextStyle(color: muted),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    color: const Color(0xff1e1e29),
-                  ),
-                  for (int i = 0; i < tiles.length; i += 2)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        children: [
-                          for (final t in tiles.skip(i).take(2)) ...[
-                            if (t != tiles[i]) const SizedBox(width: 8),
-                            Expanded(
-                              child: box(
-                                SizedBox(
-                                  height: 38,
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        t.$1,
-                                        size: 20,
-                                        color: Colors.white70,
-                                      ),
-                                      const SizedBox(width: 9),
-                                      Expanded(
-                                        child: Text(
-                                          t.$2,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            height: 1.15,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                color: const Color(0xff22222d),
-                                radius: 11,
-                                pad: 9,
-                                tap: () {
-                                  Navigator.pop(ctx);
-                                  select(t.$2);
-                                },
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
 
 class Quests extends StatefulWidget {
   final SharedPreferences prefs;
@@ -250,6 +144,22 @@ class _Quests extends State<Quests> {
               style: heading,
             ),
           ),
+          for (final n in [10, 30, 60, 100, 150, 200, 300, 500, 1000])
+            ListTile(
+              title: Text('$n XP · +20 AniMON'),
+              trailing: FilledButton(
+                onPressed:
+                    (p.getInt('xp') ?? 0) < n || p.containsKey('reward$n')
+                    ? null
+                    : () {
+                        setState(() {
+                          p.setBool('reward$n', true);
+                          p.setInt('coins', (p.getInt('coins') ?? 0) + 20);
+                        });
+                      },
+                child: Text(p.containsKey('reward$n') ? 'Получено' : 'Забрать'),
+              ),
+            ),
         ] else ...[
           box(
             Row(

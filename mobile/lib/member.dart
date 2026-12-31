@@ -55,6 +55,13 @@ int points(Member m) =>
 bool founder(Member m) =>
     m['place'] != null && m['place'] >= 1 && m['place'] <= 500;
 Widget face(String? key, [double size = 54]) {
+  if (key != null && int.tryParse(key) == null) {
+    try {
+      base64Decode(key);
+    } catch (_) {
+      key = null;
+    }
+  }
   final id = int.tryParse(key ?? '');
   final fallback = Icon(Icons.person, size: size * .6);
   return CircleAvatar(
@@ -80,56 +87,128 @@ Widget face(String? key, [double size = 54]) {
   );
 }
 
-Widget banner(Member m, {VoidCallback? tap}) {
-  final xp = points(m);
+List<String> badges(Member m) => [
+  'Зритель',
+  if (founder(m)) 'Олд',
+  if (points(m) >= 400) 'Сэнпай',
+  if (points(m) >= 1500) 'Мастер',
+  'Без титула',
+];
+String badge(Member m) => badges(m).contains(m['badge'])
+    ? m['badge']
+    : founder(m)
+    ? 'Олд'
+    : 'Зритель';
+Widget banner(Member m, {VoidCallback? tap, ImageProvider? wall}) {
+  final xp = points(m), title = badge(m);
   return Container(
-    padding: const EdgeInsets.all(15),
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(28),
+      image: wall == null
+          ? null
+          : DecorationImage(image: wall, fit: BoxFit.cover),
       gradient: LinearGradient(
+        colors: [Color(tones[m['theme']]), const Color(0xff100f18)],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(tones[m['theme']]), const Color(0xff11101c)],
       ),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ListTile(
-          onTap: tap,
-          contentPadding: EdgeInsets.zero,
-          leading: face(m['avatar']),
-          title: Text(
-            m['nick'] ?? 'Ваш профиль',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
-          ),
-          trailing: tap == null ? null : const Icon(Icons.edit_outlined),
-          subtitle: founder(m)
-              ? Text(
-                  '✦  Олд  ·  №${m["place"]}',
-                  style: const TextStyle(
-                    color: Color(0xffffe797),
-                    fontWeight: FontWeight.w900,
-                    shadows: [
-                      Shadow(color: Colors.orange, blurRadius: 9),
-                      Shadow(color: Colors.pinkAccent, blurRadius: 18),
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(18, 28, 18, 18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x11090910), Color(0xeb100e1d), Color(0xff100f19)],
+        ),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            onTap: tap,
+            borderRadius: BorderRadius.circular(60),
+            child: Stack(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [Color(0xffe6caff), Color(0xff7140ff)],
+                    ),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black45, blurRadius: 22),
                     ],
                   ),
-                )
-              : null,
-        ),
-        if (m['bio'] != null)
-          Text(m['bio'], maxLines: 4, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 14),
-        Text('Уровень ${xp ~/ 100 + 1}    ·    ${xp % 100} / 100 XP'),
-        const SizedBox(height: 7),
-        LinearProgressIndicator(
-          value: xp % 100 / 100,
-          color: const Color(0xffcfbaff),
-        ),
-      ],
+                  child: face(m['avatar'], 96),
+                ),
+                if (tap != null)
+                  const Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: CircleAvatar(
+                      radius: 15,
+                      backgroundColor: Colors.deepPurpleAccent,
+                      child: Icon(Icons.edit, size: 16, color: Colors.white),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            m['nick'] ?? 'Ваш профиль',
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontFamily: 'Dela', fontSize: 21),
+          ),
+          if (title != 'Без титула')
+            Text(
+              '✦  $title  ✦',
+              style: TextStyle(
+                color: title == 'Олд'
+                    ? const Color(0xffffdc80)
+                    : const Color(0xffc9b7ff),
+                fontWeight: FontWeight.w900,
+                fontSize: 17,
+                shadows: [
+                  Shadow(
+                    color: title == 'Олд' ? Colors.orange : Colors.purpleAccent,
+                    blurRadius: 14,
+                  ),
+                ],
+              ),
+            ),
+          if (m['bio'] != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Text(
+                m['bio'],
+                textAlign: TextAlign.center,
+                maxLines: 6,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          const Divider(color: Colors.white12),
+          Text(
+            'Уровень ${1 + xp ~/ 100}    ·    ${xp % 100} / 100 XP    ·    №${m["place"]}',
+          ),
+          const SizedBox(height: 9),
+          LinearProgressIndicator(
+            value: xp % 100 / 100,
+            color: const Color(0xffb59aff),
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            '${m["seconds"] ~/ 3600} ч ${m["seconds"] ~/ 60 % 60} мин в аниме    •    Дней входа  ${m["days"]}',
+            style: const TextStyle(color: Colors.white70),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -146,6 +225,8 @@ class _Editor extends State<Editor> {
   late final nick = TextEditingController(text: widget.data['nick']),
       bio = TextEditingController(text: widget.data['bio']);
   late String? pic = widget.data['avatar'];
+  late bool visible = widget.data['visible'] == true;
+  late String chosen = badge(widget.data);
   late int tone = widget.data['theme'];
   String error = '';
   bool busy = false;
@@ -203,6 +284,8 @@ class _Editor extends State<Editor> {
     'bio': bio.text.trim(),
     'avatar': pic,
     'theme': tone,
+    'badge': chosen,
+    'visible': visible,
   };
   Future<void> save() async {
     if (nick.text.trim().length < 2 || bio.text.trim().isEmpty || pic == null) {
@@ -303,6 +386,29 @@ class _Editor extends State<Editor> {
           ],
         ),
         const SizedBox(height: 14),
+        const SizedBox(height: 14),
+        const Text('Титул'),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final b in badges(widget.data))
+              ChoiceChip(
+                label: Text(b),
+                selected: b == chosen,
+                onSelected: (_) => setState(() => chosen = b),
+              ),
+          ],
+        ),
+        const Text('Сэнпай с уровня 5 · Мастер с уровня 16'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Показывать профиль зрителям'),
+          subtitle: const Text(
+            'Другие участники увидят фото, ник, описание, титул, номер и статистику и смогут поставить лайк.',
+          ),
+          value: visible,
+          onChanged: (v) => setState(() => visible = v),
+        ),
         if (error.isNotEmpty) Text(error),
         FilledButton(
           onPressed: busy ? null : save,

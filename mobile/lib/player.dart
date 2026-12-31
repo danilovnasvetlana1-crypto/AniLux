@@ -77,12 +77,74 @@ class _Episodes extends State<Episodes> {
 class Player extends StatefulWidget {
   final Json item;
   final List<Episode> episodes;
-  const Player(this.item, this.episodes, {super.key});
+  final String? room;
+  final bool host;
+  const Player(
+    this.item,
+    this.episodes, {
+    super.key,
+    this.room,
+    this.host = false,
+  });
   @override
   State<Player> createState() => _Player();
 }
 
 class _Player extends State<Player> {
+  Timer? sync;
+  bool syncing = false;
+  Future<void> tick() async {
+    if (syncing || !mounted || !controller.value.isInitialized) return;
+    syncing = true;
+    try {
+      if (widget.host) {
+        await db
+            .from('ani_rooms')
+            .update({
+              'ep': index,
+              'pos': controller.value.position.inMilliseconds,
+              'playing': controller.value.isPlaying,
+            })
+            .eq('code', widget.room!);
+      } else {
+        final row = await db.rpc('ani_room', params: {'token': widget.room});
+        if (!mounted) return;
+        if (row == null) {
+          sync?.cancel();
+          await controller.pause();
+          if (mounted)
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Комната закрыта')));
+          return;
+        }
+        final int ep = row['ep'], pos = row['pos'];
+        if (ep != index && ep >= 0 && ep < widget.episodes.length) {
+          change(ep);
+          return;
+        }
+        if ((controller.value.position.inMilliseconds - pos).abs() > 2300)
+          await controller.seekTo(Duration(milliseconds: pos));
+        if (!mounted) return;
+        if (row['playing'] && !controller.value.isPlaying)
+          await controller.play();
+        if (!row['playing'] && controller.value.isPlaying)
+          await controller.pause();
+      }
+    } catch (_) {
+      if (mounted && sync != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Сбой синхронизации комнаты'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+    } finally {
+      syncing = false;
+    }
+  }
+
   int index = 0;
   String? quality;
   bool visible = true, locked = false;
@@ -124,7 +186,11 @@ class _Player extends State<Player> {
     controller.addListener(save);
     await controller.setPlaybackSpeed(speed);
     if (mounted && current == controller) {
-      await current.play();
+      if (widget.room == null || widget.host) {
+        await current.play();
+      } else {
+        await tick();
+      }
       schedule();
     }
   }
@@ -159,6 +225,8 @@ class _Player extends State<Player> {
   @override
   void initState() {
     super.initState();
+    if (widget.room != null)
+      sync = Timer.periodic(const Duration(seconds: 2), (_) => tick());
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
@@ -169,6 +237,7 @@ class _Player extends State<Player> {
 
   @override
   void dispose() {
+    sync?.cancel();
     hide?.cancel();
     save(force: true);
     controller.removeListener(save);

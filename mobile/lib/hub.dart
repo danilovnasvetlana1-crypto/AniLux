@@ -1,0 +1,626 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'account.dart';
+import 'member.dart';
+import 'design.dart';
+import 'community.dart';
+import 'player.dart';
+import 'catalog.dart';
+
+Future<dynamic> social(String action, [String arg = '']) async =>
+    await db.rpc('ani_social', params: {'action': action, 'arg': arg});
+void pushPage(BuildContext context, Widget page) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+
+class Hub extends StatefulWidget {
+  final SharedPreferences prefs;
+  final ValueChanged<String> select;
+  final Json? last;
+  final VoidCallback resume;
+  const Hub(this.prefs, this.select, this.last, this.resume, {super.key});
+  @override
+  State<Hub> createState() => _Hub();
+}
+
+class _Hub extends State<Hub> {
+  String get keyName => 'wall.${member.value["id"] ?? "guest"}';
+  late Future<dynamic> likes = social('count');
+  Future<void> wallpaper() async {
+    final key = keyName;
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1000,
+        maxHeight: 1200,
+        imageQuality: 80,
+        requestFullMetadata: false,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 1800000) throw Exception();
+      await widget.prefs.setString(key, base64Encode(bytes));
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Выберите другое фото до 1,8 МБ')),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = member.value, logged = m['nick'] != null;
+    final raw = widget.prefs.getString(keyName);
+    final wall = raw == null ? null : MemoryImage(base64Decode(raw));
+    final goals = logged ? milestones(m) : [];
+    void account() => pushPage(context, const AccountPage());
+    void open(String name) {
+      if (!logged &&
+          [
+            'Зрители',
+            'Кланы',
+            'Чат',
+            'Вместе',
+            'Достижения',
+            'Уровни',
+            'Косметика',
+          ].contains(name)) {
+        account();
+        return;
+      }
+      switch (name) {
+        case 'Косметика':
+          pushPage(context, Editor(m));
+        case 'Зрители':
+        case 'Кланы':
+        case 'Чат':
+          pushPage(context, SocialPage(name));
+        case 'Битва':
+          pushPage(context, Battle(widget.prefs));
+        case 'Вместе':
+          pushPage(context, RoomPage(widget.last));
+        default:
+          widget.select(name);
+      }
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        image: wall == null
+            ? null
+            : DecorationImage(
+                image: wall,
+                fit: BoxFit.cover,
+                colorFilter: const ColorFilter.mode(
+                  Color(0xc2090912),
+                  BlendMode.darken,
+                ),
+              ),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 36),
+        children: [
+          Row(
+            children: [
+              const Expanded(child: Text('Профиль', style: heading)),
+              TextButton.icon(
+                onPressed: wallpaper,
+                icon: const Icon(Icons.wallpaper_outlined),
+                label: const Text('Обои'),
+              ),
+              if (wall != null)
+                IconButton(
+                  onPressed: () {
+                    widget.prefs.remove(keyName);
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.layers_clear_outlined),
+                ),
+              IconButton(
+                onPressed: account,
+                icon: const Icon(Icons.settings_outlined),
+              ),
+            ],
+          ),
+          if (logged) ...[
+            banner(m, wall: wall, tap: () => open('Косметика')),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                FutureBuilder(
+                  future: likes,
+                  builder: (_, s) => TextButton.icon(
+                    onPressed: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SocialPage('Зрители'),
+                        ),
+                      );
+                      if (mounted) setState(() => likes = social('count'));
+                    },
+                    icon: const Icon(Icons.favorite, color: Colors.pinkAccent),
+                    label: Text('${s.data ?? "–"} лайков'),
+                  ),
+                ),
+                balance(widget.prefs.getInt('coins') ?? 0),
+                TextButton(
+                  onPressed: () => open('Косметика'),
+                  child: const Text('Титулы'),
+                ),
+              ],
+            ),
+          ] else
+            box(const AccountButton()),
+          if (widget.last != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: box(
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.play_circle_fill, size: 38),
+                  title: const Text('Вернуться к просмотру'),
+                  subtitle: Text(
+                    widget.last!['title'],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: widget.resume,
+                ),
+                color: purple,
+                pad: 6,
+              ),
+            ),
+          if (logged)
+            box(
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Достижения', style: heading),
+                subtitle: Text(
+                  'Открыто ${goals.where((g) => g.$2 >= g.$3).length} из ${goals.length}',
+                ),
+                children: [
+                  for (final g in goals)
+                    ListTile(
+                      leading: Icon(
+                        g.$2 >= g.$3 ? Icons.emoji_events : Icons.lock_outline,
+                        color: g.$2 >= g.$3 ? Colors.amber : muted,
+                      ),
+                      title: Text(g.$1),
+                      subtitle: Text('${g.$2} / ${g.$3} ${g.$4}'),
+                    ),
+                ],
+              ),
+            ),
+          for (final group in ['Сообщество', 'Прогресс', 'Моя библиотека']) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 22, 0, 12),
+              child: Text(group, style: heading),
+            ),
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              mainAxisSpacing: 9,
+              crossAxisSpacing: 9,
+              mainAxisExtent: 88,
+              children: [
+                for (final t in tiles)
+                  if ((['Вместе', 'Кланы', 'Чат', 'Зрители'].contains(t.$2)
+                          ? 'Сообщество'
+                          : [
+                              'История',
+                              'Моя коллекция',
+                              'Источники',
+                              'Косметика',
+                            ].contains(t.$2)
+                          ? 'Моя библиотека'
+                          : 'Прогресс') ==
+                      group)
+                    box(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Icon(t.$1, color: lilac),
+                          Flexible(
+                            child: Text(
+                              t.$2,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      pad: 12,
+                      tap: () => open(t.$2),
+                      color: const Color(0xec1c192c),
+                    ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class SocialPage extends StatefulWidget {
+  final String title;
+  const SocialPage(this.title, {super.key});
+  @override
+  State<SocialPage> createState() => _SocialPage();
+}
+
+class _SocialPage extends State<SocialPage> {
+  final input = TextEditingController();
+  List rows = [];
+  bool busy = false;
+  String error = '';
+  Timer? timer;
+  String get mode => switch (widget.title) {
+    'Чат' => 'chat',
+    'Кланы' => 'clans',
+    'Зрители' => 'people',
+    _ => 'team',
+  };
+  bool get chat => mode == 'chat' || mode == 'team';
+  @override
+  void initState() {
+    super.initState();
+    load();
+    if (chat) timer = Timer.periodic(const Duration(seconds: 6), (_) => load());
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    input.dispose();
+    super.dispose();
+  }
+
+  Future<void> load([String? action, String arg = '']) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final data = await social(action ?? mode, arg);
+      if (!mounted) return;
+      rows = data;
+      error = '';
+      if (arg.isNotEmpty && chat) input.clear();
+    } catch (_) {
+      error = 'Не удалось выполнить запрос. Попробуйте ещё раз.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> join(String? clan) async {
+    try {
+      member.value = await db
+          .from('ani_members')
+          .update({'clan': clan})
+          .eq('id', member.value['id'])
+          .select()
+          .single();
+      input.clear();
+      if (mounted) load();
+    } catch (_) {
+      if (mounted) setState(() => error = 'Название от 2 до 28 символов');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clan = member.value['clan'];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          IconButton(onPressed: () => load(), icon: const Icon(Icons.refresh)),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (mode == 'clans' && clan != null)
+              ListTile(
+                title: Text(clan),
+                subtitle: const Text('Открыть чат клана'),
+                onTap: () => pushPage(context, SocialPage('Клан · $clan')),
+                trailing: TextButton(
+                  onPressed: () => join(null),
+                  child: const Text('Выйти'),
+                ),
+              ),
+            if (chat)
+              const Text(
+                'В чате видны ваш ник и номер. Не публикуйте личные данные.',
+                style: caption,
+              ),
+            if (error.isNotEmpty) Text(error),
+            if (busy) const LinearProgressIndicator(),
+            Expanded(
+              child: rows.isEmpty
+                  ? Center(
+                      child: Text(
+                        busy
+                            ? 'Загрузка…'
+                            : chat
+                            ? 'Начните разговор'
+                            : mode == 'clans'
+                            ? 'Создайте первый открытый клан'
+                            : 'Нет открытых профилей',
+                      ),
+                    )
+                  : ListView.builder(
+                      reverse: chat,
+                      padding: const EdgeInsets.all(14),
+                      itemCount: rows.length,
+                      itemBuilder: (_, i) {
+                        final r = rows[i];
+                        if (chat)
+                          return ListTile(
+                            title: Text(
+                              '${r["nick"]}  ·  №${r["place"]}',
+                              style: const TextStyle(color: lilac),
+                            ),
+                            subtitle: Text(r['body']),
+                          );
+                        if (mode == 'clans')
+                          return ListTile(
+                            title: Text(r['clan']),
+                            subtitle: Text('Участников  ${r["size"]}'),
+                            trailing: TextButton(
+                              onPressed: clan == r['clan']
+                                  ? null
+                                  : () => join(r['clan']),
+                              child: Text(
+                                clan == r['clan'] ? 'Ваш клан' : 'Вступить',
+                              ),
+                            ),
+                          );
+                        return Column(
+                          children: [
+                            banner(r),
+                            TextButton.icon(
+                              onPressed: r['mine'] || busy
+                                  ? null
+                                  : () => load('like', '${r["place"]}'),
+                              icon: Icon(
+                                r['liked']
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                color: Colors.pinkAccent,
+                              ),
+                              label: Text('${r["likes"]} лайков'),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: TextField(
+                controller: input,
+                maxLength: chat
+                    ? 360
+                    : mode == 'clans'
+                    ? 28
+                    : 12,
+                decoration: InputDecoration(
+                  hintText: chat
+                      ? 'Сообщение'
+                      : mode == 'clans'
+                      ? 'Создать или вступить по имени'
+                      : 'Номер профиля',
+                  suffixIcon: IconButton(
+                    onPressed: busy
+                        ? null
+                        : () {
+                            final arg = input.text.trim();
+                            if (arg.isEmpty) return;
+                            if (mode == 'clans') {
+                              join(arg);
+                            } else {
+                              load(chat ? mode : 'find', arg);
+                            }
+                          },
+                    icon: Icon(
+                      chat
+                          ? Icons.send
+                          : mode == 'clans'
+                          ? Icons.add
+                          : Icons.search,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class Battle extends StatefulWidget {
+  final SharedPreferences prefs;
+  const Battle(this.prefs, {super.key});
+  @override
+  State<Battle> createState() => _Battle();
+}
+
+class _Battle extends State<Battle> {
+  final questions = [
+    ('Кто ищет Ван-Пис?', 'Луффи', 'Ичиго'),
+    ('Кто напарник Пикачу?', 'Эш', 'Наруто'),
+    ('Кто управляет огнём в семье Тодороки наряду со льдом?', 'Сёто', 'Деку'),
+    ('Кто брат Нэдзуко?', 'Тандзиро', 'Иноскэ'),
+    ('Кто носит соломенную шляпу?', 'Луффи', 'Зоро'),
+    ('Где вырос Наруто?', 'Коноха', 'Суна'),
+  ]..shuffle();
+  int i = 0, score = 0;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Битва знаний')),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(
+          'Верно  $score / ${questions.length}   ·   Рекорд  ${widget.prefs.getInt("bestQuiz") ?? 0}',
+        ),
+        const SizedBox(height: 32),
+        if (i == questions.length)
+          FilledButton(
+            onPressed: () => setState(() {
+              i = 0;
+              score = 0;
+              questions.shuffle();
+            }),
+            child: const Text('Играть снова'),
+          )
+        else ...[
+          Text(questions[i].$1, style: heading),
+          const SizedBox(height: 24),
+          for (final option in ([questions[i].$2, questions[i].$3]..shuffle()))
+            OutlinedButton(
+              onPressed: () => setState(() {
+                if (option == questions[i].$2) score++;
+                i++;
+                if (score > (widget.prefs.getInt('bestQuiz') ?? 0))
+                  widget.prefs.setInt('bestQuiz', score);
+              }),
+              child: Text(option),
+            ),
+        ],
+      ],
+    ),
+  );
+}
+
+class RoomPage extends StatefulWidget {
+  final Json? item;
+  const RoomPage(this.item, {super.key});
+  @override
+  State<RoomPage> createState() => _RoomPage();
+}
+
+class _RoomPage extends State<RoomPage> {
+  final code = TextEditingController();
+  bool busy = false;
+  String error = '';
+  String? room;
+  @override
+  void dispose() {
+    code.dispose();
+    super.dispose();
+  }
+
+  Future<void> run(bool host) async {
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      if (host && room == null) {
+        final row = await db
+            .from('ani_rooms')
+            .insert({'anime': widget.item!['key']})
+            .select()
+            .single();
+        room = row['code'];
+        return;
+      }
+      final token = host ? room! : code.text.trim();
+      final data = await db.rpc('ani_room', params: {'token': token});
+      final Json item = host
+          ? widget.item!
+          : {
+              'key': data['anime'],
+              'title': 'Совместный просмотр',
+              'source': data['anime'].startsWith('vost:')
+                  ? 'AnimeVost'
+                  : 'AniLibria',
+            };
+      if (!playable(item)) throw Exception();
+      final list = await episodes(item).timeout(const Duration(seconds: 20));
+      if (list.isEmpty) throw Exception();
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => Player(item, list, room: token, host: host),
+        ),
+      );
+      if (host) {
+        room = null;
+        await db.from('ani_rooms').delete().eq('code', token);
+      }
+    } catch (_) {
+      error = 'Проверьте код комнаты и доступность серий.';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Смотреть вместе')),
+    body: ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        if (member.value['id'] == null)
+          const AccountButton()
+        else ...[
+          const Text(
+            'Ведущий управляет сериями, паузой и перемоткой. Код действует до 6 часов. Передайте его друзьям лично.',
+          ),
+          if (widget.item != null && playable(widget.item!)) ...[
+            const SizedBox(height: 18),
+            Text(widget.item!['title'], style: heading),
+            if (room != null)
+              ListTile(
+                title: SelectableText(room!),
+                trailing: IconButton(
+                  onPressed: () =>
+                      Clipboard.setData(ClipboardData(text: room!)),
+                  icon: const Icon(Icons.copy),
+                ),
+              ),
+            FilledButton(
+              onPressed: busy ? null : () => run(true),
+              child: Text(
+                room == null ? 'Создать комнату' : 'Запустить просмотр',
+              ),
+            ),
+          ] else
+            const Text(
+              'Чтобы создать комнату, откройте аниме в AniLibria или AnimeVost.',
+            ),
+          const Divider(height: 40),
+          TextField(
+            controller: code,
+            decoration: const InputDecoration(labelText: 'Код друга'),
+          ),
+          OutlinedButton(
+            onPressed: busy ? null : () => run(false),
+            child: const Text('Присоединиться'),
+          ),
+          if (busy) const LinearProgressIndicator(),
+          Text(error),
+        ],
+      ],
+    ),
+  );
+}
