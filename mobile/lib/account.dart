@@ -135,7 +135,7 @@ class _AccountPageState extends State<AccountPage> {
           ] else ...[
             if (register)
               const Text(
-                'После подтверждения почты войдите и выберите ник, описание и аватар.',
+                'После подтверждения почты войдите и укажите ник. Описание и аватар можно добавить позже.',
               ),
             TextField(
               controller: email,

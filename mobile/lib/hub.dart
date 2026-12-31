@@ -129,6 +129,11 @@ class _Hub extends State<Hub> {
           ),
           if (logged) ...[
             banner(m, wall: wall, tap: () => open('Косметика')),
+            FilledButton.tonalIcon(
+              onPressed: () => open('Косметика'),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Изменить профиль'),
+            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [

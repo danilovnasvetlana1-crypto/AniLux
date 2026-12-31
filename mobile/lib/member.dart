@@ -7,7 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 typedef Member = Map<String, dynamic>;
 final member = ValueNotifier<Member>({});
 SupabaseClient get db => Supabase.instance.client;
+int profileRevision = 0;
 Future<void> visit([int watched = 0]) async {
+  final revision = profileRevision;
   final id = db.auth.currentUser?.id;
   if (id == null) {
     member.value = {};
@@ -18,7 +20,11 @@ Future<void> visit([int watched = 0]) async {
     if (db.auth.currentUser?.id == id && r['id'] == id) {
       final old = member.value;
       if (old['id'] == id && old['seconds'] > r['seconds']) return;
-      member.value = r;
+      if (old['id'] == id && revision != profileRevision) {
+        member.value = {...old, 'days': r['days'], 'seconds': r['seconds']};
+      } else {
+        member.value = r;
+      }
     }
   } catch (_) {
     if (db.auth.currentUser?.id == id && member.value['id'] != id)
@@ -213,10 +219,30 @@ Widget banner(Member m, {VoidCallback? tap, ImageProvider? wall}) {
   );
 }
 
+Future<Member> saveProfile(String id, Member fields) async {
+  if (db.auth.currentUser?.id != id) throw StateError('session');
+  final updated = await db
+      .from('ani_members')
+      .update(fields)
+      .eq('id', id)
+      .select()
+      .single()
+      .timeout(const Duration(seconds: 20));
+  if (db.auth.currentUser?.id != id || updated['id'] != id)
+    throw StateError('session');
+  return updated;
+}
+
 class Editor extends StatefulWidget {
   final Member data;
   final bool first;
-  const Editor(this.data, {this.first = false, super.key});
+  final Future<Member> Function(String, Member) persist;
+  const Editor(
+    this.data, {
+    this.first = false,
+    this.persist = saveProfile,
+    super.key,
+  });
   @override
   State<Editor> createState() => _Editor();
 }
@@ -224,7 +250,7 @@ class Editor extends StatefulWidget {
 class _Editor extends State<Editor> {
   late final nick = TextEditingController(text: widget.data['nick']),
       bio = TextEditingController(text: widget.data['bio']);
-  late String? pic = widget.data['avatar'];
+  late String? pic = widget.data['avatar'] ?? '25';
   late bool visible = widget.data['visible'] == true;
   late String chosen = badge(widget.data);
   late int tone = widget.data['theme'];
@@ -281,35 +307,50 @@ class _Editor extends State<Editor> {
 
   Member get draft => {
     'nick': nick.text.trim(),
-    'bio': bio.text.trim(),
+    'bio': bio.text.trim().isEmpty ? null : bio.text.trim(),
     'avatar': pic,
     'theme': tone,
     'badge': chosen,
     'visible': visible,
   };
   Future<void> save() async {
-    if (nick.text.trim().length < 2 || bio.text.trim().isEmpty || pic == null) {
+    if (busy) return;
+    FocusScope.of(context).unfocus();
+    final fields = draft;
+    final name = nick.text.trim();
+    if (name.characters.length < 2 ||
+        name.runes.length > 24 ||
+        bio.text.trim().runes.length > 180) {
       setState(
-        () =>
-            error = 'Введите ник от двух символов, описание и выберите аватар.',
+        () => error = bio.text.trim().runes.length > 180
+            ? 'Сократите описание до 180 символов'
+            : 'Ник должен содержать от 2 до 24 символов',
       );
       return;
     }
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      error = '';
+    });
     try {
-      final updated = await db
-          .from('ani_members')
-          .update(draft)
-          .eq('id', widget.data['id'])
-          .select()
-          .single();
-      if (db.auth.currentUser?.id == updated['id']) member.value = updated;
-      if (mounted && !widget.first) Navigator.pop(context);
-    } catch (_) {
+      final updated = await widget.persist(widget.data['id'], fields);
+      if (!fields.entries.every((e) => updated[e.key] == e.value))
+        throw StateError('fields');
+      profileRevision++;
+      member.value = updated;
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      if (!widget.first) Navigator.pop(context);
+      messenger.showSnackBar(const SnackBar(content: Text('Профиль сохранён')));
+    } catch (e) {
       if (mounted)
         setState(() {
           busy = false;
-          error = 'Не удалось сохранить профиль. Проверьте сеть и поля.';
+          error = e is PostgrestException
+              ? 'Не удалось сохранить профиль. Код ${e.code}. Повторите попытку.'
+              : e is StateError
+              ? 'Не удалось подтвердить сохранение. Откройте профиль заново.'
+              : 'Проверьте подключение и нажмите «Сохранить» ещё раз.';
         });
     }
   }
@@ -317,109 +358,134 @@ class _Editor extends State<Editor> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(widget.first ? 'Завершите регистрацию' : 'Оформление'),
+      title: Text(widget.first ? 'Ваш профиль' : 'Оформление'),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : save,
+          child: Text(busy ? 'Сохраняю…' : 'Сохранить'),
+        ),
+      ],
     ),
-    body: ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        banner({
-          ...widget.data,
-          ...draft,
-          if (nick.text.trim().isEmpty) 'nick': 'Ваш ник',
-        }),
-        TextField(
-          controller: nick,
-          maxLength: 24,
-          decoration: const InputDecoration(labelText: 'Ник'),
-          onChanged: (_) => setState(() {}),
-        ),
-        TextField(
-          controller: bio,
-          maxLength: 180,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: 'О себе'),
-          onChanged: (_) => setState(() {}),
-        ),
-        const Text('Аватар  ·  Pokémon / PokeAPI'),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final p in portraits.entries)
-              Tooltip(
-                message: p.value,
-                child: InkWell(
-                  onTap: () => setState(() => pic = p.key.toString()),
-                  child: CircleAvatar(
-                    radius: 30,
-                    backgroundColor: pic == p.key.toString()
-                        ? Colors.deepPurpleAccent
-                        : Colors.transparent,
-                    child: face(p.key.toString()),
+    bottomNavigationBar: error.isEmpty
+        ? null
+        : SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                error,
+                style: const TextStyle(color: Colors.orangeAccent),
+              ),
+            ),
+          ),
+    body: AbsorbPointer(
+      absorbing: busy,
+      child: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          banner({
+            ...widget.data,
+            ...draft,
+            if (nick.text.trim().isEmpty) 'nick': 'Ваш ник',
+          }),
+          TextField(
+            controller: nick,
+            maxLength: 24,
+            decoration: const InputDecoration(
+              labelText: 'Ник',
+              hintText: 'От 2 до 24 символов',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          TextField(
+            controller: bio,
+            maxLength: 180,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'О себе (необязательно)',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const Text('Аватар  ·  Pokémon / PokeAPI'),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final p in portraits.entries)
+                Tooltip(
+                  message: p.value,
+                  child: InkWell(
+                    onTap: () => setState(() => pic = p.key.toString()),
+                    child: CircleAvatar(
+                      radius: 30,
+                      backgroundColor: pic == p.key.toString()
+                          ? Colors.deepPurpleAccent
+                          : Colors.transparent,
+                      child: face(p.key.toString()),
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
-        TextButton.icon(
-          onPressed: gallery,
-          icon: const Icon(Icons.photo_outlined),
-          label: const Text('Выбрать из галереи'),
-        ),
-        const Text('Фон профиля'),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 9,
-          runSpacing: 8,
-          children: [
-            for (int i = 0; i < tones.length; i++)
-              InkWell(
-                onTap: () => setState(() => tone = i),
-                child: CircleAvatar(
-                  backgroundColor: Color(tones[i]),
-                  child: tone == i
-                      ? const Icon(Icons.check, color: Colors.white)
-                      : null,
+            ],
+          ),
+          TextButton.icon(
+            onPressed: gallery,
+            icon: const Icon(Icons.photo_outlined),
+            label: const Text('Выбрать из галереи'),
+          ),
+          const Text('Фон профиля'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 9,
+            runSpacing: 8,
+            children: [
+              for (int i = 0; i < tones.length; i++)
+                InkWell(
+                  onTap: () => setState(() => tone = i),
+                  child: CircleAvatar(
+                    backgroundColor: Color(tones[i]),
+                    child: tone == i
+                        ? const Icon(Icons.check, color: Colors.white)
+                        : null,
+                  ),
                 ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        const SizedBox(height: 14),
-        const Text('Титул'),
-        Wrap(
-          spacing: 6,
-          children: [
-            for (final b in badges(widget.data))
-              ChoiceChip(
-                label: Text(b),
-                selected: b == chosen,
-                onSelected: (_) => setState(() => chosen = b),
-              ),
-          ],
-        ),
-        const Text('Сэнпай с уровня 5 · Мастер с уровня 16'),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Показывать профиль зрителям'),
-          subtitle: const Text(
-            'Другие участники увидят фото, ник, описание, титул, номер и статистику и смогут поставить лайк.',
+            ],
           ),
-          value: visible,
-          onChanged: (v) => setState(() => visible = v),
-        ),
-        if (error.isNotEmpty) Text(error),
-        FilledButton(
-          onPressed: busy ? null : save,
-          child: const Text('Сохранить'),
-        ),
-        if (widget.first)
-          TextButton(
-            onPressed: () => db.auth.signOut(scope: SignOutScope.local),
-            child: const Text('Выйти'),
+          const SizedBox(height: 14),
+          const SizedBox(height: 14),
+          const Text('Титул'),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final b in badges(widget.data))
+                ChoiceChip(
+                  label: Text(b),
+                  selected: b == chosen,
+                  onSelected: (_) => setState(() => chosen = b),
+                ),
+            ],
           ),
-      ],
+          const Text('Сэнпай с уровня 5 · Мастер с уровня 16'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Показывать профиль зрителям'),
+            subtitle: const Text(
+              'Другие участники увидят фото, ник, описание, титул, номер и статистику и смогут поставить лайк.',
+            ),
+            value: visible,
+            onChanged: (v) => setState(() => visible = v),
+          ),
+
+          FilledButton(
+            onPressed: busy ? null : save,
+            child: const Text('Сохранить'),
+          ),
+          if (widget.first)
+            TextButton(
+              onPressed: () => db.auth.signOut(scope: SignOutScope.local),
+              child: const Text('Выйти'),
+            ),
+        ],
+      ),
     ),
   );
 }
