@@ -1,3 +1,4 @@
+import 'mascot.dart';
 import 'bubble.dart';
 import 'talk.dart';
 import 'dart:async';
@@ -425,20 +426,18 @@ class _SocialPage extends State<SocialPage> {
                 style: caption,
               ),
             if (error.isNotEmpty) Text(error),
-            if (busy && rows.isEmpty) const LinearProgressIndicator(),
             Expanded(
               child: rows.isEmpty
-                  ? Center(
-                      child: Text(
-                        busy
-                            ? 'Загрузка…'
-                            : chat
-                            ? 'Начните разговор'
-                            : mode == 'clans'
-                            ? 'Создайте первый открытый клан'
-                            : 'Нет открытых профилей',
-                      ),
-                    )
+                  ? busy
+                        ? const Center(child: LuxPet(walking: true))
+                        : Notice(
+                            'empty_search',
+                            chat
+                                ? 'Начните разговор'
+                                : mode == 'clans'
+                                ? 'Создайте первый открытый клан'
+                                : 'Нет открытых профилей',
+                          )
                   : ListView.builder(
                       reverse: chat,
                       padding: const EdgeInsets.all(14),
@@ -705,7 +704,7 @@ class _RoomPage extends State<RoomPage> {
             onPressed: busy ? null : () => run(false),
             child: const Text('Присоединиться'),
           ),
-          if (busy) const LinearProgressIndicator(),
+          if (busy) const Center(child: LuxPet(walking: true, size: 64)),
           Text(error),
         ],
       ],
@@ -745,7 +744,7 @@ class _Roster extends State<Roster> {
               child: const Text('Повторить'),
             ),
           );
-        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        if (!s.hasData) return const Center(child: LuxPet(walking: true));
         final List rows = s.data;
         return ListView(
           padding: const EdgeInsets.all(14),

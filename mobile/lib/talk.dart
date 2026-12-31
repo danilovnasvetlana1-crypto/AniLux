@@ -1,3 +1,5 @@
+import 'design.dart' show Notice;
+import 'mascot.dart';
 import 'bubble.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -154,7 +156,7 @@ class _Talk extends State<Talk> {
         ),
         Expanded(
           child: filtered.isEmpty
-              ? const Center(child: Text('Здесь пока пусто'))
+              ? const Notice('empty_list', 'Здесь пока пусто')
               : ListView.builder(
                   itemCount: filtered.length,
                   itemBuilder: (_, i) {
@@ -278,19 +280,19 @@ class _Talk extends State<Talk> {
     body: SafeArea(
       child: Column(
         children: [
-          if (loading && rows.isEmpty) const LinearProgressIndicator(),
           Padding(padding: const EdgeInsets.all(12), child: Text(status)),
           Expanded(
             child: links && rows.isNotEmpty
                 ? friends()
                 : rows.isEmpty
-                ? Center(
-                    child: Text(
-                      links
-                          ? 'Найдите друзей в разделе «Зрители»'
-                          : 'Сообщений пока нет',
-                    ),
-                  )
+                ? loading
+                      ? const Center(child: LuxPet(walking: true))
+                      : Notice(
+                          'empty_list',
+                          links
+                              ? 'Найдите друзей в разделе «Зрители»'
+                              : 'Сообщений пока нет',
+                        )
                 : ListView.builder(
                     reverse: !links,
                     itemCount: rows.length,

@@ -1,3 +1,4 @@
+import 'mascot.dart';
 import 'library.dart';
 import 'member.dart';
 import 'package:flutter/services.dart';
@@ -25,7 +26,7 @@ class _Episodes extends State<Episodes> {
     future: data,
     builder: (ctx, snap) {
       if (snap.connectionState != ConnectionState.done)
-        return const LinearProgressIndicator();
+        return const Center(child: LuxPet(walking: true, size: 64));
       if (snap.hasError)
         return TextButton(
           onPressed: () => setState(() => data = load()),
@@ -176,7 +177,7 @@ class _Player extends State<Player> {
         future: fetch(other, query, 1).timeout(const Duration(seconds: 15)),
         builder: (_, s) {
           if (s.connectionState != ConnectionState.done)
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: LuxPet(walking: true));
           if (s.hasError || s.data!.isEmpty)
             return const ListTile(title: Text('Другая озвучка не найдена'));
           return ListView(
@@ -397,7 +398,7 @@ class _Player extends State<Player> {
                   ),
                 );
               if (s.connectionState != ConnectionState.done)
-                return const Center(child: CircularProgressIndicator());
+                return const Center(child: LuxPet(walking: true));
               return Center(
                 child: AspectRatio(
                   aspectRatio: controller.value.aspectRatio,

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'mascot.dart';
 import 'catalog.dart';
 
 const coral = Color(0xffff777c),
@@ -72,7 +72,7 @@ class Notice extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          SvgPicture.asset('assets/$asset.svg', width: 164, height: 164),
+          const LuxPet(),
           Text(message, style: heading, textAlign: TextAlign.center),
           if (button != null)
             Padding(padding: const EdgeInsets.only(top: 18), child: button),
@@ -95,7 +95,16 @@ class Poster extends StatelessWidget {
   final Json item;
   final bool saved;
   final VoidCallback open;
-  const Poster(this.item, this.saved, this.open, {super.key});
+  final VoidCallback? onSave;
+  final bool onShelf;
+  const Poster(
+    this.item,
+    this.saved,
+    this.open, {
+    this.onSave,
+    this.onShelf = false,
+    super.key,
+  });
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: open,
@@ -114,29 +123,57 @@ class Poster extends StatelessWidget {
                     left: 6,
                     top: 6,
                     child: box(
-                      Text(
-                        '★ ${item["score"].toStringAsFixed(1)}',
-                        style: caption.copyWith(
-                          color: gold,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.star_rounded, color: gold, size: 14),
+                          const SizedBox(width: 3),
+                          Text(
+                            item["score"].toStringAsFixed(1),
+                            style: caption.copyWith(
+                              color: gold,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                       color: Colors.black87,
                       pad: 5,
                       radius: 9,
                     ),
                   ),
-                if (saved)
-                  const Positioned(
+                if (onSave != null)
+                  Positioned(
                     right: 4,
-                    top: 4,
-                    child: Icon(Icons.bookmark, color: lilac),
+                    bottom: 5,
+                    child: Semantics(
+                      button: true,
+                      label: saved ? 'Удалить из списка' : 'Добавить в список',
+                      child: GestureDetector(
+                        onTap: onSave,
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: CircleAvatar(
+                            radius: 15,
+                            backgroundColor: saved
+                                ? const Color(0xff1759cb)
+                                : Colors.black87,
+                            child: Icon(
+                              saved ? Icons.check_rounded : Icons.add_rounded,
+                              size: 21,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: onShelf ? 21 : 8),
         SizedBox(
           height: 35,
           child: Text(
@@ -287,19 +324,28 @@ class Feature extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (item['score'] > 0)
-                    Text(
-                      '★ ${item["score"]}   ',
-                      style: caption.copyWith(color: gold),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.star_rounded, color: gold, size: 16),
+                        Text(
+                          ' ${item["score"]}   ',
+                          style: caption.copyWith(color: gold),
+                        ),
+                      ],
                     ),
                   Text(
                     '${item["year"]}  ·  ${item["format"]}   ',
                     style: caption,
                   ),
                   box(
-                    Text(item['source'], style: caption.copyWith(color: lilac)),
+                    Text(
+                      item['source'],
+                      style: caption.copyWith(color: const Color(0xff9ad1ff)),
+                    ),
                     pad: 4,
                     radius: 6,
-                    color: const Color(0xff211636),
+                    color: const Color(0xff172953),
                   ),
                 ],
               ),
@@ -311,10 +357,10 @@ class Feature extends StatelessWidget {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(16),
                         gradient: const LinearGradient(
-                          colors: [Color(0xffcd4363), Color(0xff973269)],
+                          colors: [Color(0xff387efa), Color(0xff2845ab)],
                         ),
                         boxShadow: const [
-                          BoxShadow(color: Color(0x44ff6b6b), blurRadius: 20),
+                          BoxShadow(color: Color(0x44276bff), blurRadius: 20),
                         ],
                       ),
                       child: FilledButton.icon(
@@ -324,8 +370,10 @@ class Feature extends StatelessWidget {
                         ),
                         onPressed: open,
                         icon: const Icon(Icons.play_arrow_rounded),
-                        label: const Text(
-                          'Смотреть',
+                        label: Text(
+                          item['key'] != null && !playable(item)
+                              ? 'Подробнее'
+                              : 'Смотреть',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -335,12 +383,16 @@ class Feature extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  box(
-                    Icon(
-                      saved ? Icons.bookmark : Icons.bookmark_border_rounded,
+                  Tooltip(
+                    message: saved ? 'Удалить из списка' : 'Добавить в список',
+                    child: box(
+                      Icon(saved ? Icons.check_rounded : Icons.add_rounded),
+                      tap: save,
+                      color: saved
+                          ? const Color(0xff2054c4)
+                          : const Color(0xff1b2a49),
+                      pad: 15,
                     ),
-                    tap: save,
-                    pad: 15,
                   ),
                 ],
               ),
@@ -453,7 +505,9 @@ class LuxBar extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(21),
                       color: tab == i
-                          ? const Color(0xff41283e)
+                          ? (i < 3
+                                ? const Color(0xff163565)
+                                : const Color(0xff41283e))
                           : Colors.transparent,
                     ),
                     child: Column(
@@ -468,7 +522,9 @@ class LuxBar extends StatelessWidget {
                             Icons.person_rounded,
                           ][i],
                           size: 22,
-                          color: tab == i ? coral : muted,
+                          color: tab == i
+                              ? (i < 3 ? const Color(0xff93cbff) : coral)
+                              : muted,
                         ),
                         const SizedBox(height: 4),
                         FittedBox(

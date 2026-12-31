@@ -28,7 +28,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.bookmark_border_rounded));
+    await tester.tap(find.byIcon(Icons.add_rounded));
     expect(saved, isTrue);
     expect(opened, isFalse);
     await tester.tap(find.text('Смотреть'));
@@ -56,7 +56,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 320));
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('Открыть каталог'));
       expect(tapped, isTrue);

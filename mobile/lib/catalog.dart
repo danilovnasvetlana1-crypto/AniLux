@@ -14,7 +14,16 @@ const graph = r'''query Catalog($page:Int!, $search:String){
  id title{romaji english native} coverImage{large} seasonYear status format genres episodes averageScore description(asHtml:false)
  }}}''';
 
-Future<List<Json>> fetch(Source s, String query, int page) async {
+Future<List<Json>> fetch(
+  Source s,
+  String query,
+  int page, {
+  String? genre,
+  String order = "popularity",
+  String? status,
+  bool movies = false,
+  bool rated = false,
+}) async {
   final client = HttpClient()..userAgent = 'AniLux/2.0 (Android)';
   final pages = {'page': '$page'};
   String? body;
@@ -40,7 +49,12 @@ Future<List<Json>> fetch(Source s, String query, int page) async {
         queryParameters: {
           'limit': '20',
           'censored': 'true',
-          if (query.isEmpty) 'order': 'popularity',
+          if (query.isEmpty || order != 'popularity') 'order': order,
+          if (genre != null && genreIds.containsKey(genre))
+            'genre': '${genreIds[genre]}',
+          if (status != null) 'status': status,
+          if (movies) 'kind': 'movie',
+          if (rated) 'score': '9',
           ...pages,
           if (query.isNotEmpty) 'search': query,
         },
@@ -214,4 +228,110 @@ List<Episode> playlist(dynamic raw, bool isVost) {
       ));
   }
   return result;
+}
+
+const categories = [
+  'Популярное',
+  'Сейчас смотрят',
+  'Топ за всё время',
+  'Скоро выйдут',
+];
+const genreIds = {
+  'Экшен': 1,
+  'Приключения': 2,
+  'Комедия': 4,
+  'Детектив': 7,
+  'Драма': 8,
+  'Фэнтези': 10,
+  'Игры': 11,
+  'Исторический': 13,
+  'Ужасы': 14,
+  'Магия': 16,
+  'Боевые искусства': 17,
+  'Меха': 18,
+  'Музыка': 19,
+  'Пародия': 20,
+  'Самураи': 21,
+  'Романтика': 22,
+  'Школа': 23,
+  'Фантастика': 24,
+  'Сёдзё': 25,
+  'Сёнен': 27,
+  'Космос': 29,
+  'Спорт': 30,
+  'Супер сила': 31,
+  'Вампиры': 32,
+  'Повседневность': 36,
+  'Сверхъестественное': 37,
+  'Военное': 38,
+  'Полиция': 39,
+  'Психологическое': 40,
+  'Триллер': 41,
+  'Сэйнэн': 42,
+};
+const discoveryQuery =
+    r'''{popular:animes(limit:12,order:popularity,censored:true){...Card videos{kind url}} watching:animes(limit:20,order:popularity,status:"ongoing",censored:true){...Card statusesStats{status count}} best:animes(limit:12,order:ranked,censored:true){...Card} soon:animes(limit:12,order:popularity,status:"anons",censored:true){...Card}} fragment Card on Anime{id name russian kind status score episodes airedOn{year} poster{originalUrl} genres{russian} description}''';
+String? videoId(String raw) {
+  final uri = Uri.tryParse(raw);
+  if (uri == null || uri.scheme != 'https') return null;
+  final path = uri.pathSegments;
+  final id = switch (uri.host) {
+    'youtu.be' => path.firstOrNull,
+    'www.youtube.com' || 'youtube.com' || 'm.youtube.com' =>
+      path.firstOrNull == 'embed' ? path.last : uri.queryParameters['v'],
+    _ => null,
+  };
+  return id != null && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(id) ? id : null;
+}
+
+List<List<Json>> parseDiscovery(Json data) {
+  final groups = <List<Json>>[];
+  for (final name in ['popular', 'watching', 'best', 'soon']) {
+    final rows = <Json>[];
+    for (final r in data[name] ?? []) {
+      final item = normalize(Source.shiki, {
+        ...r,
+        'image': {'original': r['poster']?['originalUrl']},
+        'aired_on': r['airedOn']?['year']?.toString(),
+        'genres': [for (final g in r['genres'] ?? []) g['russian'] ?? ''],
+      });
+      item['info'] = (r['description'] ?? '').toString().replaceAll(
+        RegExp(r'\[.*?\]'),
+        '',
+      );
+      for (final v in r['videos'] ?? []) {
+        if (v['kind'] != 'pv') continue;
+        final id = videoId(v['url'] ?? '');
+        if (id != null) {
+          item['trailer'] = id;
+          break;
+        }
+      }
+      item['viewers'] = 0;
+      for (final v in r['statusesStats'] ?? []) {
+        if (v['status'] == 'watching') item['viewers'] = v['count'] ?? 0;
+      }
+      rows.add(item);
+    }
+    if (name == 'watching')
+      rows.sort((a, b) => b['viewers'].compareTo(a['viewers']));
+    groups.add(rows);
+  }
+  return groups;
+}
+
+Future<List<List<Json>>> discover() async {
+  final client = HttpClient()..userAgent = 'AniLux/2.7 (Android)';
+  try {
+    final req = await client.postUrl(Uri.parse('$shiki/api/graphql'));
+    req.headers.contentType = ContentType.json;
+    req.add(utf8.encode(jsonEncode({'query': discoveryQuery})));
+    final res = await req.close();
+    if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+    return parseDiscovery(
+      jsonDecode(await utf8.decoder.bind(res).join())['data'],
+    );
+  } finally {
+    client.close(force: true);
+  }
 }
