@@ -52,7 +52,6 @@ void menu(
   SharedPreferences prefs,
   ValueChanged<String> select,
 ) {
-  final xp = prefs.getInt('xp') ?? 0;
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -83,17 +82,6 @@ void menu(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const AccountButton(),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Уровень ${1 + xp ~/ 100}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        Text('${xp % 100} / 100 XP', style: caption),
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(
-                          value: xp % 100 / 100,
-                          color: lilac,
-                        ),
                         const SizedBox(height: 16),
                         Row(
                           children: [
@@ -256,7 +244,12 @@ class _Quests extends State<Quests> {
             child: Image.asset('assets/season2-hero.webp'),
           ),
           const SizedBox(height: 16),
-          box(Text('Сезон 2   ·   ${p.getInt("xp") ?? 0} XP', style: heading)),
+          box(
+            Text(
+              'Квесты на устройстве   ·   ${p.getInt("xp") ?? 0} XP',
+              style: heading,
+            ),
+          ),
         ] else ...[
           box(
             Row(

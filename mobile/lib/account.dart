@@ -1,3 +1,4 @@
+import 'member.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -14,11 +15,9 @@ class AccountButton extends StatelessWidget {
   const AccountButton({super.key, this.compact = false});
   @override
   Widget build(BuildContext context) {
-    final auth = Supabase.instance.client.auth;
-    return StreamBuilder<AuthState>(
-      stream: auth.onAuthStateChange,
-      builder: (context, state) {
-        final email = auth.currentUser?.email;
+    return ValueListenableBuilder(
+      valueListenable: member,
+      builder: (context, m, _) {
         void open() => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const AccountPage()),
@@ -26,21 +25,15 @@ class AccountButton extends StatelessWidget {
         if (compact)
           return TextButton(
             onPressed: open,
-            child: Text(email == null ? 'Войти' : 'Профиль'),
+            child: m['avatar'] != null
+                ? face(m['avatar'], 36)
+                : const Text('Войти'),
           );
+        if (m['nick'] != null) return banner(m, tap: open);
         return ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const CircleAvatar(
-            radius: 25,
-            backgroundColor: Color(0xff8853c1),
-            child: Icon(Icons.person_outline),
-          ),
-          title: Text(email ?? 'Войти', overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            email == null ? 'Вход или регистрация' : 'Управление аккаунтом',
-          ),
-          trailing: const Icon(Icons.chevron_right),
           onTap: open,
+          title: const Text('Войти'),
+          subtitle: const Text('Сохраняйте уровень и достижения'),
         );
       },
     );
@@ -90,7 +83,7 @@ class _AccountPageState extends State<AccountPage> {
           password: password.text,
         );
       }
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
     } on AuthException catch (e) {
       message = switch (e.code) {
         'invalid_credentials' => 'Проверьте почту и пароль.',
@@ -117,9 +110,33 @@ class _AccountPageState extends State<AccountPage> {
       body: ListView(
         padding: const EdgeInsets.all(22),
         children: [
-          if (user != null)
-            Text(user.email ?? 'Аккаунт')
-          else ...[
+          if (user != null) ...[
+            if (member.value['nick'] != null) ...[
+              banner(member.value),
+              FilledButton.tonal(
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => Editor(member.value)),
+                  );
+                  if (mounted) setState(() {});
+                },
+                child: const Text('Изменить профиль'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const Awards()),
+                ),
+                child: const Text('Достижения и уровень'),
+              ),
+            ],
+            Text(user.email ?? 'Аккаунт'),
+          ] else ...[
+            if (register)
+              const Text(
+                'После подтверждения почты войдите и выберите ник, описание и аватар.',
+              ),
             TextField(
               controller: email,
               enabled: !busy,
@@ -160,7 +177,7 @@ class _AccountPageState extends State<AccountPage> {
               child: Text(register ? 'Уже есть аккаунт' : 'Регистрация'),
             ),
           const Text(
-            'Список, история и награды хранятся на устройстве и общие для всех аккаунтов на нём.',
+            'Список, история и монеты хранятся на устройстве и общие для всех аккаунтов на нём.',
           ),
         ],
       ),

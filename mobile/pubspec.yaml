@@ -1,13 +1,14 @@
 name: anilux
 description: AniLux для Android
 publish_to: none
-version: 2.2.0+4
+version: 2.3.0+5
 environment:
   sdk: ">=3.8.0 <4.0.0"
 dependencies:
   flutter:
     sdk: flutter
   supabase_flutter: ^2.10.0
+  image_picker: 1.1.2
   flutter_svg: 2.2.0
   video_player: 2.10.0
   shared_preferences: 2.5.3

@@ -1,3 +1,4 @@
+import 'member.dart';
 import 'account.dart';
 import 'dart:math';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'catalog.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await connectAccount();
+  listenAccount();
   final prefs = await SharedPreferences.getInstance();
   final visits = prefs.getStringList('visits') ?? [];
   if (!visits.contains(today())) {
@@ -23,7 +25,37 @@ Future<void> main() async {
       debugShowCheckedModeBanner: false,
       title: 'AniLux',
       theme: theme,
-      home: Home(prefs),
+      home: ValueListenableBuilder(
+        valueListenable: member,
+        builder: (context, m, _) {
+          if (m.isEmpty && db.auth.currentUser != null)
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          if (m['error'] == true)
+            return Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Профиль недоступен'),
+                    TextButton(
+                      onPressed: () => visit(),
+                      child: const Text('Повторить'),
+                    ),
+                    TextButton(
+                      onPressed: () => db.auth.signOut(),
+                      child: const Text('Выйти'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          if (m['id'] != null && m['nick'] == null)
+            return Editor(m, first: true);
+          return Home(prefs);
+        },
+      ),
     ),
   );
 }
@@ -1041,13 +1073,17 @@ class _Home extends State<Home> {
               tab = 2;
               showHistory = name == 'История';
             });
-          case 'Боевой пропуск':
-          case 'Ежедневный вход':
           case 'Достижения':
           case 'Уровни':
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const Awards()),
+            );
+          case 'Боевой пропуск':
+          case 'Ежедневный вход':
             setState(() {
               tab = 3;
-              pass = name == 'Боевой пропуск' || name == 'Уровни';
+              pass = name == 'Боевой пропуск';
             });
           default:
             unavailable(context, name);

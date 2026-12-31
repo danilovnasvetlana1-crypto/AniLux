@@ -1,3 +1,4 @@
+import 'member.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
 import 'design.dart';
@@ -92,10 +93,17 @@ class _Player extends State<Player> {
   late VideoPlayerController controller;
   late Future<void> ready;
   SharedPreferences? prefs;
+  final meter = WatchMeter();
   int last = 0;
   void save({bool force = false}) {
     final v = controller.value;
     if (!v.isInitialized || v.hasError) return;
+    meter.sample(
+      v.position.inMilliseconds,
+      v.isPlaying && !v.isBuffering,
+      v.playbackSpeed,
+    );
+    if (force) meter.flush();
     final seconds = v.position.inSeconds;
     if (!force && (seconds - last).abs() < 5) return;
     last = seconds;
