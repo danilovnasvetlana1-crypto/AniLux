@@ -6,8 +6,17 @@ Future<void> connectAccount() async {
   await Supabase.initialize(
     url: 'https://fpezsrqxcvrpmsoawzem.supabase.co',
     publishableKey: 'sb_publishable_IcA5NQZ9n7caaKbRjgBnwQ_syY05DnB',
-    authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
+    authOptions: const FlutterAuthClientOptions(detectSessionInUri: true),
   );
+  db.auth.onAuthStateChange.listen((state) {
+    if (state.event == AuthChangeEvent.passwordRecovery) {
+      recoveryPending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        showRecovery();
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
+  }, onError: (_) {});
 }
 
 class AccountButton extends StatelessWidget {
@@ -132,6 +141,25 @@ class _AccountPageState extends State<AccountPage> {
               ),
             ],
             Text(user.email ?? 'Аккаунт'),
+            TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PasswordPage()),
+              ),
+              child: const Text('Изменить пароль'),
+            ),
+            TextButton(
+              onPressed: () async {
+                try {
+                  await auth.signOut(scope: SignOutScope.others);
+                  if (mounted)
+                    setState(() => message = 'Другие сеансы завершены');
+                } catch (_) {
+                  if (mounted) setState(() => message = 'Попробуйте позже');
+                }
+              },
+              child: const Text('Выйти на других устройствах'),
+            ),
           ] else ...[
             if (register)
               const Text(
@@ -153,6 +181,39 @@ class _AccountPageState extends State<AccountPage> {
             ),
           ],
           const SizedBox(height: 22),
+          if (user == null && !register)
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final address = email.text.trim();
+                      if (!address.contains('@')) {
+                        setState(() => message = 'Введите почту аккаунта');
+                        return;
+                      }
+                      setState(() => busy = true);
+                      try {
+                        await auth.resetPasswordForEmail(
+                          address,
+                          redirectTo: 'io.anilux.mobile://recovery/',
+                        );
+                        if (mounted)
+                          setState(
+                            () => message =
+                                'Если почта зарегистрирована, откройте ссылку из письма на этом устройстве.',
+                          );
+                      } catch (_) {
+                        if (mounted)
+                          setState(
+                            () => message =
+                                'Не удалось запросить письмо. Попробуйте позже.',
+                          );
+                      } finally {
+                        if (mounted) setState(() => busy = false);
+                      }
+                    },
+              child: const Text('Забыли пароль?'),
+            ),
           if (message.isNotEmpty) Text(message),
           FilledButton(
             onPressed: busy ? null : () => submit(user != null),
@@ -177,10 +238,87 @@ class _AccountPageState extends State<AccountPage> {
               child: Text(register ? 'Уже есть аккаунт' : 'Регистрация'),
             ),
           const Text(
-            'Список, история и монеты хранятся на устройстве и общие для всех аккаунтов на нём.',
+            'Список, история и позиции просмотра синхронизируются после входа. У гостя данные остаются на устройстве. Монеты общие для этого устройства.',
           ),
         ],
       ),
     );
   }
+}
+
+final appNavigation = GlobalKey<NavigatorState>();
+bool recoveryPending = false;
+void showRecovery() {
+  if (!recoveryPending || appNavigation.currentState == null) return;
+  recoveryPending = false;
+  appNavigation.currentState!.push(
+    MaterialPageRoute(builder: (_) => const PasswordPage()),
+  );
+}
+
+class PasswordPage extends StatefulWidget {
+  const PasswordPage({super.key});
+  @override
+  State<PasswordPage> createState() => _PasswordPage();
+}
+
+class _PasswordPage extends State<PasswordPage> {
+  final pass = TextEditingController(), again = TextEditingController();
+  String error = '';
+  bool busy = false;
+  @override
+  void dispose() {
+    pass.dispose();
+    again.dispose();
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (pass.text != again.text || pass.text.length < 8) {
+      setState(
+        () => error = 'Пароли должны совпадать и содержать от 8 символов',
+      );
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await db.auth.updateUser(UserAttributes(password: pass.text));
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Пароль изменён')));
+      Navigator.popUntil(context, (r) => r.isFirst);
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          busy = false;
+          error = 'Попробуйте другой пароль или запросите новую ссылку.';
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Новый пароль')),
+    body: ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        TextField(
+          controller: pass,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'Новый пароль'),
+        ),
+        TextField(
+          controller: again,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'Повторите пароль'),
+        ),
+        Text(error),
+        FilledButton(
+          onPressed: busy ? null : save,
+          child: const Text('Сохранить пароль'),
+        ),
+      ],
+    ),
+  );
 }

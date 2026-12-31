@@ -1,3 +1,4 @@
+import 'library.dart';
 import 'member.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
@@ -33,6 +34,13 @@ class _Episodes extends State<Episodes> {
       final items = snap.requireData;
       if (items.isEmpty) return const Text('Нет доступных серий');
 
+      final owner = member.value['id'];
+      final resume =
+          (libraries[owner]?.p.getInt(
+                    scope(owner, 'last:${widget.item["key"]}'),
+                  ) ??
+                  0)
+              .clamp(0, items.length - 1);
       return FilledButton(
         onPressed: () {
           widget.onPlay();
@@ -54,7 +62,7 @@ class _Episodes extends State<Episodes> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Смотреть · ${items.first.name}',
+                    'Смотреть · ${items[resume].name}',
                     style: const TextStyle(fontSize: 16),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -145,7 +153,80 @@ class _Player extends State<Player> {
     }
   }
 
+  Future<void> voices() async {
+    if (widget.room != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Источник задаёт комната')));
+      return;
+    }
+    final other = widget.item['key'].startsWith('vost:')
+        ? Source.libria
+        : Source.vost;
+    final query = widget.item['title']
+        .toString()
+        .split(RegExp(r'\[| / '))
+        .first
+        .trim();
+    hide?.cancel();
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => FutureBuilder<List<Json>>(
+        future: fetch(other, query, 1).timeout(const Duration(seconds: 15)),
+        builder: (_, s) {
+          if (s.connectionState != ConnectionState.done)
+            return const Center(child: CircularProgressIndicator());
+          if (s.hasError || s.data!.isEmpty)
+            return const ListTile(title: Text('Другая озвучка не найдена'));
+          return ListView(
+            shrinkWrap: true,
+            children: [
+              for (final item in s.data!)
+                ListTile(
+                  title: Text(item['title']),
+                  subtitle: Text('${item["source"]} · ${item["year"]}'),
+                  onTap: () async {
+                    try {
+                      final list = await episodes(
+                        item,
+                      ).timeout(const Duration(seconds: 15));
+                      if (!mounted || !ctx.mounted) return;
+                      if (list.length <= index) throw StateError('episode');
+                      final start = controller.value.position.inSeconds;
+                      final cloud = libraryFor(prefs!, owner);
+                      cloud.number('last:${item["key"]}', index, send: false);
+                      cloud.number('${item["key"]}:${list[index].name}', start);
+                      final recent = cloud.rows('history')
+                        ..removeWhere((r) => r['key'] == item['key']);
+                      cloud.list('history', [item, ...recent.take(79)]);
+                      cloud.changes.value++;
+                      Navigator.pop(ctx);
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (_) => Player(item, list)),
+                      );
+                    } catch (_) {
+                      if (ctx.mounted) {
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Эта серия недоступна')),
+                        );
+                      }
+                    }
+                  },
+                ),
+            ],
+          );
+        },
+      ),
+    );
+    if (mounted) schedule();
+  }
+
+  final String? owner = member.value['id'];
   int index = 0;
+  bool advancing = false;
   String? quality;
   bool visible = true, locked = false;
   double speed = 1;
@@ -167,9 +248,24 @@ class _Player extends State<Player> {
     );
     if (force) meter.flush();
     final seconds = v.position.inSeconds;
-    if (!force && (seconds - last).abs() < 5) return;
+    if (v.isCompleted &&
+        !force &&
+        !advancing &&
+        index + 1 < widget.episodes.length &&
+        (widget.room == null || widget.host)) {
+      advancing = true;
+      final current = controller;
+      scheduleMicrotask(() {
+        if (mounted && current == controller) change(index + 1);
+      });
+    }
+    if (!force && !v.isCompleted && (seconds - last).abs() < 5) return;
     last = seconds;
-    prefs?.setInt(progressKey, v.isCompleted ? 0 : seconds);
+    if (prefs != null) {
+      final cloud = libraryFor(prefs!, owner);
+      cloud.number('last:${widget.item["key"]}', index, send: false);
+      cloud.number(progressKey, v.isCompleted ? 0 : seconds);
+    }
   }
 
   Future<void> start() async {
@@ -178,7 +274,7 @@ class _Player extends State<Player> {
     if (!mounted || current != controller) return;
     await controller.initialize().timeout(const Duration(seconds: 30));
     if (!mounted || current != controller) return;
-    final seconds = prefs!.getInt(progressKey) ?? 0;
+    final seconds = prefs!.getInt(scope(owner, progressKey)) ?? 0;
     if (seconds > 0 && seconds < controller.value.duration.inSeconds) {
       await controller.seekTo(Duration(seconds: seconds));
     }
@@ -204,6 +300,7 @@ class _Player extends State<Player> {
   }
 
   void load() {
+    advancing = false;
     last = 0;
     controller = VideoPlayerController.networkUrl(
       episode.streams[quality] ?? episode.streams.values.first,
@@ -232,9 +329,15 @@ class _Player extends State<Player> {
       DeviceOrientation.landscapeRight,
     ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (widget.room == null) {
+      final p = libraryForPlayer();
+      index = (p?.getInt(scope(owner, 'last:${widget.item["key"]}')) ?? 0)
+          .clamp(0, widget.episodes.length - 1);
+    }
     load();
   }
 
+  SharedPreferences? libraryForPlayer() => libraries[owner]?.p;
   @override
   void dispose() {
     sync?.cancel();
@@ -495,6 +598,7 @@ class _Player extends State<Player> {
                                       pill(
                                         widget.item['source'],
                                         icon: Icons.translate,
+                                        tap: voices,
                                       ),
                                       const SizedBox(width: 8),
                                       pill(

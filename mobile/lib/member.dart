@@ -136,19 +136,7 @@ Widget banner(Member m, {VoidCallback? tap, ImageProvider? wall}) {
             borderRadius: BorderRadius.circular(60),
             child: Stack(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: [Color(0xffe6caff), Color(0xff7140ff)],
-                    ),
-                    boxShadow: [
-                      BoxShadow(color: Colors.black45, blurRadius: 22),
-                    ],
-                  ),
-                  child: face(m['avatar'], 96),
-                ),
+                AvatarRing(m['frame'] ?? 0, face(m['avatar'], 96)),
                 if (tap != null)
                   const Positioned(
                     right: 0,
@@ -253,6 +241,7 @@ class _Editor extends State<Editor> {
   late String? pic = widget.data['avatar'] ?? '25';
   late bool visible = widget.data['visible'] == true;
   late String chosen = badge(widget.data);
+  late int frame = widget.data['frame'] ?? 0;
   late int tone = widget.data['theme'];
   String error = '';
   bool busy = false;
@@ -310,6 +299,7 @@ class _Editor extends State<Editor> {
     'bio': bio.text.trim().isEmpty ? null : bio.text.trim(),
     'avatar': pic,
     'theme': tone,
+    'frame': frame,
     'badge': chosen,
     'visible': visible,
   };
@@ -346,7 +336,9 @@ class _Editor extends State<Editor> {
       if (mounted)
         setState(() {
           busy = false;
-          error = e is PostgrestException
+          error = e is PostgrestException && e.code == '23505'
+              ? 'Ник уже занят. Выберите другой.'
+              : e is PostgrestException
               ? 'Не удалось сохранить профиль. Код ${e.code}. Повторите попытку.'
               : e is StateError
               ? 'Не удалось подтвердить сохранение. Откройте профиль заново.'
@@ -452,6 +444,18 @@ class _Editor extends State<Editor> {
           ),
           const SizedBox(height: 14),
           const SizedBox(height: 14),
+          const Text('Рамка аватара'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (int i = 0; i < 4; i++)
+                ChoiceChip(
+                  label: Text(['Ирис', 'Сакура', 'Лёд', 'Солнце'][i]),
+                  selected: frame == i,
+                  onSelected: (_) => setState(() => frame = i),
+                ),
+            ],
+          ),
           const Text('Титул'),
           Wrap(
             spacing: 6,
@@ -608,5 +612,78 @@ class WatchMeter {
     pending %= 1000;
     if (n > 0 && db.auth.currentUser != null) visit(n);
     if (!continuing) time = null;
+  }
+}
+
+class AvatarRing extends StatefulWidget {
+  final int frame;
+  final Widget child;
+  const AvatarRing(this.frame, this.child, {super.key});
+  @override
+  State<AvatarRing> createState() => _AvatarRing();
+}
+
+class _AvatarRing extends State<AvatarRing>
+    with SingleTickerProviderStateMixin {
+  late final spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 6),
+  );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    animate();
+  }
+
+  @override
+  void didUpdateWidget(AvatarRing old) {
+    super.didUpdateWidget(old);
+    animate();
+  }
+
+  void animate() {
+    if (widget.frame == 0 || MediaQuery.disableAnimationsOf(context)) {
+      spin.stop();
+    } else if (!spin.isAnimating) {
+      spin.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = [
+      Colors.deepPurpleAccent,
+      Colors.pinkAccent,
+      Colors.cyanAccent,
+      Colors.amber,
+    ][widget.frame];
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        RotationTransition(
+          turns: spin,
+          child: Container(
+            width: 104,
+            height: 104,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: SweepGradient(
+                colors: [color, Colors.white, color, Colors.indigo, color],
+              ),
+              boxShadow: [
+                BoxShadow(blurRadius: 16, color: color.withAlpha(100)),
+              ],
+            ),
+          ),
+        ),
+        widget.child,
+      ],
+    );
   }
 }

@@ -1,3 +1,4 @@
+import 'talk.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -341,6 +342,13 @@ class _SocialPage extends State<SocialPage> {
       body: SafeArea(
         child: Column(
           children: [
+            if (mode == 'people')
+              TextButton.icon(
+                icon: const Icon(Icons.people_outline),
+                onPressed: () =>
+                    pushPage(context, const Talk(title: 'Друзья и подписки')),
+                label: const Text('Друзья и сообщения'),
+              ),
             if (mode == 'clans' && clan != null)
               ListTile(
                 title: Text(clan),
@@ -384,6 +392,15 @@ class _SocialPage extends State<SocialPage> {
                               style: const TextStyle(color: lilac),
                             ),
                             subtitle: Text(r['body']),
+                            trailing: r['mine']
+                                ? null
+                                : IconButton(
+                                    icon: const Icon(Icons.more_vert),
+                                    onPressed: () async {
+                                      await interact(context, r, message: true);
+                                      if (mounted) load();
+                                    },
+                                  ),
                           );
                         if (mode == 'clans')
                           return ListTile(
@@ -401,6 +418,14 @@ class _SocialPage extends State<SocialPage> {
                         return Column(
                           children: [
                             banner(r),
+                            if (!r['mine'])
+                              TextButton(
+                                onPressed: () async {
+                                  await interact(context, r);
+                                  if (mounted) load();
+                                },
+                                child: const Text('Подписаться · Ещё'),
+                              ),
                             TextButton.icon(
                               onPressed: r['mine'] || busy
                                   ? null
@@ -426,13 +451,13 @@ class _SocialPage extends State<SocialPage> {
                     ? 360
                     : mode == 'clans'
                     ? 28
-                    : 12,
+                    : 24,
                 decoration: InputDecoration(
                   hintText: chat
                       ? 'Сообщение'
                       : mode == 'clans'
                       ? 'Создать или вступить по имени'
-                      : 'Номер профиля',
+                      : 'Ник или номер',
                   suffixIcon: IconButton(
                     onPressed: busy
                         ? null

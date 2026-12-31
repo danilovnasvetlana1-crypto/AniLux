@@ -1,3 +1,5 @@
+import 'library.dart';
+import 'talk.dart';
 import 'hub.dart';
 import 'member.dart';
 import 'account.dart';
@@ -21,8 +23,12 @@ Future<void> main() async {
     await prefs.setStringList('visits', [...visits, today()]);
     await prefs.setInt('coins', (prefs.getInt('coins') ?? 0) + 10);
   }
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    showRecovery();
+  });
   runApp(
     MaterialApp(
+      navigatorKey: appNavigation,
       debugShowCheckedModeBanner: false,
       title: 'AniLux',
       theme: theme,
@@ -54,7 +60,7 @@ Future<void> main() async {
             );
           if (m['id'] != null && m['nick'] == null)
             return Editor(m, first: true);
-          return Home(prefs);
+          return Home(prefs, key: ValueKey(m['id']));
         },
       ),
     ),
@@ -69,11 +75,156 @@ class Home extends StatefulWidget {
 }
 
 class _Home extends State<Home> {
+  late final cloud = libraryFor(widget.prefs, member.value['id']);
+  late final lifecycle = AppLifecycleListener(onResume: refreshCloud);
+  List<Json> alerts = [];
+  int buildNumber = 0;
+  void refreshCloud() {
+    cloud.sync(pull: true);
+    checkAlerts();
+  }
+
+  void restored() {
+    if (!mounted) return;
+    setState(() {
+      saved
+        ..clear()
+        ..addAll(cloud.rows('saved'));
+      history
+        ..clear()
+        ..addAll(cloud.rows('history'));
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    lifecycle;
+    cloud.changes.addListener(restored);
+    cloud.sync(pull: true).then((_) => checkAlerts());
+    latestBuild()
+        .then((n) {
+          if (mounted) setState(() => buildNumber = n);
+        })
+        .catchError((_) {});
+  }
+
+  bool checking = false;
+  Future<void> checkAlerts() async {
+    if (!mounted || checking) return;
+    checking = true;
+    final news = <Json>[];
+    for (final item in saved.where(playable).take(12).toList()) {
+      if (!mounted) break;
+      try {
+        final count = (await episodes(
+          item,
+        ).timeout(const Duration(seconds: 8))).length;
+        final k = cloud.key('known.${item["key"]}');
+        final previous = widget.prefs.getInt(k);
+        if (count > 0 && previous == null) widget.prefs.setInt(k, count);
+        if (previous != null && count > previous)
+          news.add({...item, 'newCount': count});
+      } catch (_) {}
+    }
+    if (mounted)
+      setState(() {
+        checking = false;
+        alerts = news;
+      });
+  }
+
+  void inbox() => showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(18),
+        children: [
+          const Text('Уведомления', style: heading),
+          for (final r in alerts)
+            ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: Text(r['title']),
+              subtitle: Text('Доступно серий  ${r["newCount"]}'),
+              onTap: () {
+                widget.prefs.setInt(
+                  cloud.key('known.${r["key"]}'),
+                  r['newCount'],
+                );
+                setState(() => alerts.remove(r));
+                Navigator.pop(ctx);
+                detail(r);
+              },
+            ),
+          if (alerts.isEmpty)
+            Text(
+              checking ? 'Проверяем серии…' : 'Новых серий пока нет',
+              style: caption,
+            ),
+          const Text(
+            'Проверяем до 12 сохранённых тайтлов AniLibria и AnimeVost при открытии приложения.',
+            style: caption,
+          ),
+          ListTile(
+            leading: const Icon(Icons.system_update),
+            title: Text(
+              buildNumber > 8
+                  ? 'В репозитории новая версия'
+                  : 'AniLux 2.5.0 · Сборки GitHub',
+            ),
+            onTap: openUpdates,
+          ),
+          ValueListenableBuilder(
+            valueListenable: cloud.status,
+            builder: (_, v, child) => ListTile(
+              title: Text(v),
+              leading: const Icon(Icons.cloud_sync),
+              onTap: () {
+                refreshCloud();
+                Navigator.pop(ctx);
+              },
+            ),
+          ),
+          if (cloud.id != null)
+            TextButton(
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: ctx,
+                  builder: (d) => AlertDialog(
+                    title: const Text('Перенести данные гостя?'),
+                    content: const Text(
+                      'Общий список, история, оценки и позиции просмотра с этого телефона будут скопированы в текущий аккаунт. Существующие записи сохранятся.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(d, false),
+                        child: const Text('Отмена'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(d, true),
+                        child: const Text('Импортировать'),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok == true && ctx.mounted) {
+                  cloud.importGuest();
+                  Navigator.pop(ctx);
+                }
+              },
+              child: const Text('Импорт данных гостя'),
+            ),
+        ],
+      ),
+    ),
+  );
   final search = TextEditingController();
   Source source = Source.shiki;
   String query = '';
   int page = 1, tab = 0;
-  late final saved = (widget.prefs.getStringList('saved') ?? [])
+  late final saved = (widget.prefs.getStringList(cloud.key('saved')) ?? [])
       .map((v) => jsonDecode(v) as Json)
       .toList();
   late Future<List<Json>> result = load();
@@ -87,13 +238,15 @@ class _Home extends State<Home> {
   });
   @override
   void dispose() {
+    lifecycle.dispose();
+    cloud.changes.removeListener(restored);
     carousel.dispose();
     search.dispose();
     super.dispose();
   }
 
   bool has(Json item) => saved.any((v) => v['key'] == item['key']);
-  late final history = (widget.prefs.getStringList('history') ?? [])
+  late final history = (widget.prefs.getStringList(cloud.key('history')) ?? [])
       .map((s) => jsonDecode(s) as Json)
       .toList();
   late Future<List<List<Json>>> feed = loadFeed();
@@ -111,7 +264,7 @@ class _Home extends State<Home> {
       history.insert(0, item);
       if (history.length > 80) history.removeLast();
     });
-    widget.prefs.setStringList('history', history.map(jsonEncode).toList());
+    cloud.list('history', history);
   }
 
   bool pass = false, ongoing = false, byScore = false, showHistory = false;
@@ -136,7 +289,8 @@ class _Home extends State<Home> {
               for (int i = 1; i <= 10; i++)
                 TextButton(
                   onPressed: () {
-                    p.setInt('score$key', i);
+                    cloud.number('score$key', i);
+                    if (cloud.id != null) rateOnline(ctx, key, i);
                     Navigator.pop(c);
                     refresh(() {});
                   },
@@ -161,7 +315,7 @@ class _Home extends State<Home> {
                   quest('list');
                 }
               });
-              p.setStringList('saved', saved.map(jsonEncode).toList());
+              cloud.list('saved', saved);
               refresh(() {});
             }
 
@@ -277,9 +431,9 @@ class _Home extends State<Home> {
                           spacing: 10,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            if (p.containsKey('score$key'))
+                            if (p.containsKey(cloud.key('score$key')))
                               box(
-                                Text('★ ${p.getInt("score$key")}'),
+                                Text('★ ${p.getInt(cloud.key("score$key"))}'),
                                 color: const Color(0xff201830),
                                 pad: 7,
                               ),
@@ -393,6 +547,15 @@ class _Home extends State<Home> {
                             ),
                           ],
                         ),
+                        if (cloud.id != null)
+                          OutlinedButton.icon(
+                            onPressed: () => pushPage(
+                              ctx,
+                              Talk(anime: key, title: item['title']),
+                            ),
+                            icon: const Icon(Icons.forum_outlined),
+                            label: const Text('Отзывы и рейтинг зрителей'),
+                          ),
                         if (item['info'] != '') ...[
                           const SizedBox(height: 22),
                           const Text('Описание', style: heading),
@@ -512,7 +675,7 @@ class _Home extends State<Home> {
         quest('list');
       }
     });
-    widget.prefs.setStringList('saved', saved.map(jsonEncode).toList());
+    cloud.list('saved', saved);
   }
 
   void collection() {
@@ -552,6 +715,10 @@ class _Home extends State<Home> {
     builder: (_, snapshot) {
       final lists = snapshot.data ?? [<Json>[], <Json>[], <Json>[]];
       final top = lists.expand((r) => r).take(6).toList();
+      final picks = recommend(lists.expand((v) => v).toList(), [
+        ...saved,
+        ...history,
+      ]);
       final active = lists[0].where((r) => r['ongoing'] == true).toList();
       return Stack(
         children: [
@@ -663,6 +830,7 @@ class _Home extends State<Home> {
                   ),
                 ),
                 section('●  НА ЧЁМ ОСТАНОВИЛИСЬ'),
+                if (picks.isNotEmpty) shelf('По вашим жанрам', picks, 1),
                 if (history.isNotEmpty)
                   shelf('Продолжить просмотр', history, 2)
                 else
@@ -867,6 +1035,13 @@ class _Home extends State<Home> {
                   style: heading,
                 ),
                 const Spacer(),
+                IconButton(
+                  onPressed: inbox,
+                  icon: Badge(
+                    isLabelVisible: alerts.isNotEmpty || buildNumber > 8,
+                    child: const Icon(Icons.notifications_none),
+                  ),
+                ),
                 box(
                   const Icon(Icons.search, size: 21),
                   pad: 9,
