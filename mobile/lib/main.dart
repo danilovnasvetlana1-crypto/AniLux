@@ -61,7 +61,8 @@ class _Home extends State<Home> {
   late final history = (widget.prefs.getStringList('history') ?? [])
       .map((s) => jsonDecode(s) as Json)
       .toList();
-  late final feed = Future.wait([
+  late Future<List<List<Json>>> feed = loadFeed();
+  Future<List<List<Json>>> loadFeed() => Future.wait([
     for (final s in [Source.libria, Source.shiki, Source.vost])
       fetch(
         s,
@@ -439,6 +440,9 @@ class _Home extends State<Home> {
                     showHistory = target == 2;
                     if (next != null) {
                       source = next;
+                      ongoing = title == 'Онгоинги';
+                      high = films = byScore = false;
+                      fresh = title == 'Новые серии';
                       search.clear();
                       reload(1);
                     }
@@ -461,49 +465,388 @@ class _Home extends State<Home> {
           ),
         ],
       );
+  int slide = 0;
+  bool films = false, high = false, fresh = false;
+  final carousel = PageController();
+  void bookmark(Json item) {
+    setState(() {
+      if (has(item)) {
+        saved.removeWhere((row) => row['key'] == item['key']);
+      } else {
+        saved.insert(0, item);
+        quest('list');
+      }
+    });
+    widget.prefs.setStringList('saved', saved.map(jsonEncode).toList());
+  }
+
+  void collection() {
+    if (saved.isEmpty) {
+      select(1);
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Моя коллекция')),
+          body: PageView.builder(
+            controller: PageController(viewportFraction: .83),
+            itemCount: saved.length,
+            itemBuilder: (_, i) => Padding(
+              padding: const EdgeInsets.all(10),
+              child: Center(
+                child: AspectRatio(aspectRatio: .65, child: poster(saved[i])),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget section(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 26, 16, 0),
+    child: Text(
+      title,
+      style: caption.copyWith(fontSize: 10, letterSpacing: 1.6),
+    ),
+  );
   Widget home() => FutureBuilder<List<List<Json>>>(
     future: feed,
     builder: (_, snapshot) {
-      if (!snapshot.hasData)
-        return const Center(child: CircularProgressIndicator());
-      final lists = snapshot.requireData;
-      final top = lists.expand((v) => v).take(5).toList();
-      if (top.isEmpty && history.isEmpty)
-        return Notice(
-          'error_state',
-          'Сервер сейчас не отвечает',
-          button: FilledButton(
-            onPressed: () => setState(() => tab = 1),
-            child: const Text('Открыть каталог'),
-          ),
-        );
-      return ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+      final lists = snapshot.data ?? [<Json>[], <Json>[], <Json>[]];
+      final top = lists.expand((r) => r).take(6).toList();
+      final active = lists[0].where((r) => r['ongoing'] == true).toList();
+      return Stack(
         children: [
-          if (top.isNotEmpty)
-            SizedBox(
-              height: 285,
-              child: PageView.builder(
-                controller: carousel,
-                itemCount: top.length,
-                itemBuilder: (_, i) => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  child: Feature(top[i], open: () => detail(top[i])),
+          RefreshIndicator(
+            onRefresh: () async {
+              setState(() => feed = loadFeed());
+              await feed;
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              key: const PageStorageKey('home'),
+              padding: const EdgeInsets.only(bottom: 32),
+              children: [
+                if (top.isNotEmpty) ...[
+                  SizedBox(
+                    height: (MediaQuery.sizeOf(context).height * .74).clamp(
+                      440.0,
+                      670.0,
+                    ),
+                    child: PageView.builder(
+                      controller: carousel,
+                      onPageChanged: (i) => setState(() => slide = i),
+                      itemCount: top.length,
+                      itemBuilder: (_, i) => Feature(
+                        top[i],
+                        open: () => detail(top[i]),
+                        saved: has(top[i]),
+                        save: () => bookmark(top[i]),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (int i = 0; i < top.length; i++)
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 12,
+                          ),
+                          width: i == slide ? 19 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            color: i == slide ? purple : Colors.white24,
+                          ),
+                        ),
+                    ],
+                  ),
+                ] else
+                  SizedBox(
+                    height: 385,
+                    child: snapshot.hasData
+                        ? Notice(
+                            'error_state',
+                            'Не удалось загрузить ленту',
+                            button: TextButton(
+                              onPressed: () =>
+                                  setState(() => feed = loadFeed()),
+                              child: const Text('Обновить'),
+                            ),
+                          )
+                        : const Center(child: CircularProgressIndicator()),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: box(
+                    Stack(
+                      children: [
+                        Positioned(
+                          right: -8,
+                          top: 0,
+                          child: Image.asset(
+                            'assets/mascot-trophy.png',
+                            width: 135,
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '✧  КВЕСТЫ',
+                              style: caption.copyWith(
+                                color: lilac,
+                                letterSpacing: 2,
+                              ),
+                            ),
+                            const SizedBox(height: 25),
+                            Text(
+                              'Задания\nдня',
+                              style: heading.copyWith(fontSize: 27),
+                            ),
+                            const SizedBox(height: 25),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton(
+                                onPressed: () => select(3),
+                                child: const Text('Перейти к квестам  →'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    color: const Color(0xff1b1233),
+                    pad: 17,
+                    radius: 20,
+                  ),
                 ),
+                section('●  НА ЧЁМ ОСТАНОВИЛИСЬ'),
+                if (history.isNotEmpty)
+                  shelf('Продолжить просмотр', history, 2)
+                else
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Продолжить просмотр', style: heading),
+                        const SizedBox(height: 12),
+                        box(
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.play_arrow_outlined),
+                            title: const Text('Начните смотреть'),
+                            subtitle: const Text(
+                              'Прогресс сохранится на устройстве',
+                              style: caption,
+                            ),
+                            onTap: () => select(1),
+                            trailing: const Icon(Icons.chevron_right),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: box(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '✧  Новое на AniLux',
+                          style: caption.copyWith(color: lilac),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Коллекционные карточки',
+                          style: heading.copyWith(fontSize: 23),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Добавляйте тайтлы в список и листайте свою коллекцию.',
+                        ),
+                        const SizedBox(height: 15),
+                        FilledButton(
+                          onPressed: collection,
+                          child: Text(
+                            saved.isEmpty
+                                ? 'Найти тайтлы  →'
+                                : 'Перейти к карточкам  →',
+                          ),
+                        ),
+                        if (top.length >= 3)
+                          SizedBox(
+                            height: 142,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                for (int i = 0; i < 3; i++)
+                                  Transform.rotate(
+                                    angle: (i - 1) * .14,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(9),
+                                      child: SizedBox(
+                                        width: 72,
+                                        height: i == 1 ? 120 : 100,
+                                        child: cover(top[i]),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    pad: 16,
+                  ),
+                ),
+                section('БЫСТРЫЙ ДОСТУП'),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Разделы', style: heading),
+                      const SizedBox(height: 10),
+                      box(
+                        Column(
+                          children: [
+                            for (final group in [
+                              [
+                                (Icons.explore_outlined, 'Каталог', 1),
+                                (Icons.event_available, 'Календарь', 3),
+                                (
+                                  Icons.collections_bookmark_outlined,
+                                  'Подборки',
+                                  2,
+                                ),
+                              ],
+                              [
+                                (Icons.history, 'История', 5),
+                                (Icons.style_outlined, 'Карточки', 6),
+                                (Icons.menu, 'Меню', 4),
+                              ],
+                            ])
+                              Row(
+                                children: [
+                                  for (final entry in group)
+                                    Expanded(
+                                      child: InkWell(
+                                        onTap: () {
+                                          if (entry.$3 == 6) {
+                                            collection();
+                                          } else if (entry.$3 == 5) {
+                                            setState(() {
+                                              tab = 2;
+                                              showHistory = true;
+                                            });
+                                          } else {
+                                            select(entry.$3);
+                                          }
+                                        },
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 15,
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Icon(entry.$1),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                entry.$2,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                          ],
+                        ),
+                        pad: 4,
+                      ),
+                    ],
+                  ),
+                ),
+                if (active.isNotEmpty) ...[
+                  section('ВЫХОДЯТ СЕЙЧАС'),
+                  shelf('Онгоинги', active, 1, Source.libria),
+                ],
+                if (lists[0].isNotEmpty)
+                  shelf('Новые серии', lists[0], 1, Source.libria),
+                if (lists[1].isNotEmpty) ...[
+                  shelf('Популярное', lists[1], 1, Source.shiki),
+                  section('ЧАРТ  ·  SHIKIMORI'),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Рейтинг аниме', style: heading),
+                        const SizedBox(height: 12),
+                        Ranking(lists[1], detail),
+                      ],
+                    ),
+                  ),
+                ],
+                if (lists[2].isNotEmpty)
+                  shelf('Новое на AnimeVost', lists[2], 1, Source.vost),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.black87, Colors.transparent],
               ),
             ),
-          if (history.isNotEmpty) shelf('Продолжить смотреть', history, 2),
-          if (lists[0].isNotEmpty)
-            shelf('Новое в каталоге', lists[0], 1, Source.libria),
-          if (lists[1].isNotEmpty)
-            shelf('Популярное', lists[1], 1, Source.shiki),
-          if (lists[2].isNotEmpty)
-            shelf('Новые серии', lists[2], 1, Source.vost),
+            child: Row(
+              children: [
+                Image.asset('assets/animeon_icon.png', width: 24),
+                const SizedBox(width: 7),
+                const Text.rich(
+                  TextSpan(
+                    text: 'Ani',
+                    children: [
+                      TextSpan(
+                        text: 'Lux',
+                        style: TextStyle(color: purple),
+                      ),
+                    ],
+                  ),
+                  style: heading,
+                ),
+                const Spacer(),
+                box(
+                  const Icon(Icons.search, size: 21),
+                  pad: 9,
+                  radius: 28,
+                  tap: () => select(1),
+                ),
+                const SizedBox(width: 8),
+                pill('Профиль', tap: () => select(4)),
+              ],
+            ),
+          ),
         ],
       );
     },
   );
-  final carousel = PageController(viewportFraction: .94);
   void sources() => showModalBottomSheet(
     context: context,
     showDragHandle: true,
@@ -521,7 +864,7 @@ class _Home extends State<Home> {
               onTap: () {
                 Navigator.pop(c);
                 source = s;
-                ongoing = false;
+                ongoing = films = high = byScore = fresh = false;
                 reload(1);
               },
             ),
@@ -532,9 +875,15 @@ class _Home extends State<Home> {
   Widget catalog() => FutureBuilder<List<Json>>(
     future: result,
     builder: (_, snap) {
-      final rows = [
-        ...?snap.data,
-      ].where((r) => !ongoing || r['ongoing'] == true).toList();
+      final rows = [...?snap.data]
+          .where(
+            (r) =>
+                (!ongoing || r['ongoing'] == true) &&
+                (!high || r['score'] >= 9) &&
+                (!films ||
+                    ['MOVIE', 'ФИЛЬМ', 'ПОЛНОМЕТРАЖНЫЙ'].contains(r['format'])),
+          )
+          .toList();
       if (byScore)
         rows.sort((a, b) => (b['score'] as num).compareTo(a['score']));
       return Column(
@@ -596,7 +945,11 @@ class _Home extends State<Home> {
             child: Row(
               children: [
                 pill(
-                  byScore ? 'По рейтингу' : 'Популярные',
+                  byScore
+                      ? 'По рейтингу'
+                      : fresh
+                      ? 'По обновлению'
+                      : 'Популярные',
                   icon: Icons.swap_vert,
                   tap: () => setState(() => byScore = !byScore),
                 ),
@@ -606,6 +959,32 @@ class _Home extends State<Home> {
                   icon: Icons.play_circle_outline,
                   active: ongoing,
                   tap: () => setState(() => ongoing = !ongoing),
+                ),
+                const SizedBox(width: 8),
+                pill(
+                  'Новые серии',
+                  icon: Icons.bolt_outlined,
+                  active: fresh,
+                  tap: () {
+                    fresh = !fresh;
+                    source = fresh ? Source.libria : Source.shiki;
+                    byScore = ongoing = films = high = false;
+                    reload(1);
+                  },
+                ),
+                const SizedBox(width: 8),
+                pill(
+                  'Оценка 9+',
+                  icon: Icons.star_rounded,
+                  active: high,
+                  tap: () => setState(() => high = !high),
+                ),
+                const SizedBox(width: 8),
+                pill(
+                  'Фильмы',
+                  icon: Icons.movie_outlined,
+                  active: films,
+                  tap: () => setState(() => films = !films),
                 ),
                 const SizedBox(width: 8),
                 pill(
@@ -683,23 +1062,6 @@ class _Home extends State<Home> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: tab == 0
-        ? AppBar(
-            title: Row(
-              children: [
-                Image.asset('assets/animeon_icon.png', height: 36),
-                const SizedBox(width: 9),
-                const Text('AniLux'),
-              ],
-            ),
-            actions: [
-              IconButton(
-                onPressed: () => select(1),
-                icon: const Icon(Icons.search),
-              ),
-            ],
-          )
-        : null,
     body: SafeArea(
       bottom: false,
       child: switch (tab) {

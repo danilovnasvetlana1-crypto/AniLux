@@ -191,71 +191,197 @@ Widget pill(
 
 class Feature extends StatelessWidget {
   final Json item;
-  final VoidCallback? open;
-  const Feature(this.item, {this.open, super.key});
+  final VoidCallback open, save;
+  final bool saved;
+  const Feature(
+    this.item, {
+    super.key,
+    required this.open,
+    required this.save,
+    required this.saved,
+  });
   @override
   Widget build(BuildContext context) => GestureDetector(
     onTap: open,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(open == null ? 0 : 22),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          cover(item),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.black26, Colors.transparent, Color(0xf5090811)],
-                stops: [0, .27, 1],
-              ),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        cover(item),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black54,
+                Colors.transparent,
+                Colors.black54,
+                bg,
+                bg,
+              ],
+              stops: [0, .24, .55, .82, 1],
             ),
           ),
-          Positioned(
-            bottom: 18,
-            left: 16,
-            right: 16,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item['source'].toString().toUpperCase(),
-                        style: caption.copyWith(
-                          color: lilac,
-                          letterSpacing: 1.6,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        item['title'],
-                        style: heading.copyWith(fontSize: 21),
-                        maxLines: open == null ? 4 : 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (item['meta'] != '')
-                        Text(
-                          item['meta'],
-                          style: caption.copyWith(color: Colors.white),
-                        ),
-                    ],
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              box(
+                Text(
+                  '${item["ongoing"] == true ? "● ОНГОИНГ" : "● " + item["source"]}   │   РЕКОМЕНДУЕМ',
+                  style: caption.copyWith(
+                    fontSize: 9,
+                    letterSpacing: 1.2,
+                    color: Colors.white,
                   ),
                 ),
-                if (open != null)
-                  const CircleAvatar(
-                    backgroundColor: purple,
-                    foregroundColor: Colors.white,
-                    child: Icon(Icons.arrow_forward_rounded),
+                pad: 6,
+                color: Colors.black54,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                item['title'],
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: heading.copyWith(fontSize: 28, height: 1.08),
+              ),
+              if (item['alt'] != null)
+                Text(
+                  item['alt'],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: caption,
+                ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  if (item['score'] > 0)
+                    Text(
+                      '★ ${item["score"]}   ',
+                      style: caption.copyWith(color: gold),
+                    ),
+                  Text(
+                    '${item["year"]}  ·  ${item["format"]}   ',
+                    style: caption,
                   ),
-              ],
-            ),
+                  box(
+                    Text(item['source'], style: caption.copyWith(color: lilac)),
+                    pad: 4,
+                    radius: 6,
+                    color: const Color(0xff211636),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        gradient: const LinearGradient(
+                          colors: [Color(0xff8865ff), Color(0xff6541ed)],
+                        ),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x447c4dff), blurRadius: 20),
+                        ],
+                      ),
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          minimumSize: const Size(48, 54),
+                        ),
+                        onPressed: open,
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: const Text(
+                          'Смотреть',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  box(
+                    Icon(
+                      saved ? Icons.bookmark : Icons.bookmark_border_rounded,
+                    ),
+                    tap: save,
+                    pad: 15,
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
+}
+
+class Ranking extends StatefulWidget {
+  final List<Json> rows;
+  final ValueChanged<Json> open;
+  const Ranking(this.rows, this.open, {super.key});
+  @override
+  State<Ranking> createState() => _Ranking();
+}
+
+class _Ranking extends State<Ranking> {
+  bool expanded = false;
+  @override
+  Widget build(BuildContext context) {
+    final sorted = widget.rows.where((e) => e['score'] > 0).toList()
+      ..sort((a, b) => b['score'].compareTo(a['score']));
+    return box(
+      Column(
+        children: [
+          for (final (i, row)
+              in sorted.take(expanded ? sorted.length : 5).indexed)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              onTap: () => widget.open(row),
+              leading: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${i + 1}',
+                    style: i == 0 ? heading.copyWith(color: lilac) : caption,
+                  ),
+                  const SizedBox(width: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox(width: 34, height: 50, child: cover(row)),
+                  ),
+                ],
+              ),
+              title: Text(
+                row['title'],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: LinearProgressIndicator(
+                value: (row['score'] / 10).clamp(0.0, 1.0),
+                color: i == 0 ? purple : muted,
+              ),
+              trailing: Text(
+                '★ ${row['score']}',
+                style: caption.copyWith(color: gold),
+              ),
+            ),
+          if (sorted.length > 5)
+            TextButton(
+              onPressed: () => setState(() => expanded = !expanded),
+              child: Text(expanded ? 'Свернуть' : 'Полная таблица'),
+            ),
+        ],
+      ),
+    );
+  }
 }
