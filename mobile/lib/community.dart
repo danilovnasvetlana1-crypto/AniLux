@@ -1,3 +1,4 @@
+import 'account.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,25 +82,7 @@ void menu(
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            radius: 25,
-                            backgroundColor: Color(0xff8853c1),
-                            child: Text(
-                              'A',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 25,
-                              ),
-                            ),
-                          ),
-                          title: Text(
-                            'AniLux',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          subtitle: Text('Локальный профиль', style: caption),
-                        ),
+                        const AccountButton(),
                         const SizedBox(height: 12),
                         Text(
                           'Уровень ${1 + xp ~/ 100}',

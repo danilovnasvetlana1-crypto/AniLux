@@ -1,3 +1,4 @@
+import 'account.dart';
 import 'dart:math';
 import 'package:flutter/services.dart';
 import 'community.dart';
@@ -10,6 +11,7 @@ import 'catalog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await connectAccount();
   final prefs = await SharedPreferences.getInstance();
   final visits = prefs.getStringList('visits') ?? [];
   if (!visits.contains(today())) {
@@ -839,7 +841,7 @@ class _Home extends State<Home> {
                   tap: () => select(1),
                 ),
                 const SizedBox(width: 8),
-                pill('Профиль', tap: () => select(4)),
+                const AccountButton(compact: true),
               ],
             ),
           ),
