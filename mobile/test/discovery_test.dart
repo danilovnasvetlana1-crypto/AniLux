@@ -6,34 +6,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test(
-    'Shikimori recommendations keep matching PVs and rank watching counts',
-    () {
-      Map<String, dynamic> row(int n) => {
-        'id': '$n',
-        'name': 'Name $n',
-        'russian': 'Тайтл $n',
-        'videos': [
-          {'kind': 'op', 'url': 'https://youtu.be/12345678901'},
-          {'kind': 'pv', 'url': 'https://youtu.be/abcdefghijk'},
-        ],
-        'statusesStats': [
-          {'status': 'watching', 'count': n},
-        ],
-      };
-      final groups = parseDiscovery({
-        'popular': [row(2)],
-        'watching': [row(1), row(4)],
-      });
-      expect(groups[0].single['pv'], isNull);
-      expect(
-        directPv('https://example.org/pv.mp4'),
-        'https://example.org/pv.mp4',
-      );
-      expect(groups[1].first['key'], 'shiki:4');
-      expect(directPv('https://example.org/watch?v=abcdefghijk'), isNull);
-    },
-  );
+  test('Shikimori recommendations rank watching counts', () {
+    Map<String, dynamic> row(int n) => {
+      'id': '$n',
+      'name': 'Name $n',
+      'russian': 'Тайтл $n',
+      'videos': [
+        {'kind': 'op', 'url': 'https://youtu.be/12345678901'},
+        {'kind': 'pv', 'url': 'https://youtu.be/abcdefghijk'},
+      ],
+      'statusesStats': [
+        {'status': 'watching', 'count': n},
+      ],
+    };
+    final groups = parseDiscovery({
+      'popular': [row(2)],
+      'watching': [row(1), row(4)],
+    });
+    expect(groups[1].first['key'], 'shiki:4');
+  });
   testWidgets('Books and mascot fit a small phone', (t) async {
     await t.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => t.binding.setSurfaceSize(null));

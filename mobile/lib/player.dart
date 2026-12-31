@@ -9,90 +9,18 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'catalog.dart';
 
-class Episodes extends StatefulWidget {
-  final Json item;
-  final VoidCallback onPlay;
-  const Episodes(this.item, {super.key, required this.onPlay});
-  @override
-  State<Episodes> createState() => _Episodes();
-}
-
-class _Episodes extends State<Episodes> {
-  late var data = load();
-  Future<List<Episode>> load() =>
-      episodes(widget.item).timeout(const Duration(seconds: 20));
-  @override
-  Widget build(BuildContext context) => FutureBuilder<List<Episode>>(
-    future: data,
-    builder: (ctx, snap) {
-      if (snap.connectionState != ConnectionState.done)
-        return const Center(child: LuxPet(walking: true, size: 64));
-      if (snap.hasError)
-        return TextButton(
-          onPressed: () => setState(() => data = load()),
-          child: const Text('Загрузить серии повторно'),
-        );
-      final items = snap.requireData;
-      if (items.isEmpty) return const Text('Нет доступных серий');
-
-      final owner = member.value['id'];
-      final resume =
-          (libraries[owner]?.p.getInt(
-                    scope(owner, 'last:${widget.item["key"]}'),
-                  ) ??
-                  0)
-              .clamp(0, items.length - 1);
-      return FilledButton(
-        onPressed: () {
-          widget.onPlay();
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => Player(widget.item, items)),
-          );
-        },
-        style: FilledButton.styleFrom(padding: const EdgeInsets.all(13)),
-        child: Row(
-          children: [
-            const CircleAvatar(
-              backgroundColor: Colors.white24,
-              child: Icon(Icons.play_arrow, color: Colors.white),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Смотреть · ${items[resume].name}',
-                    style: const TextStyle(fontSize: 16),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    widget.item['source'],
-                    style: caption.copyWith(color: Colors.white70),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right),
-          ],
-        ),
-      );
-    },
-  );
-}
-
 class Player extends StatefulWidget {
   final Json item;
   final List<Episode> episodes;
   final String? room;
+  final int? initialEpisode;
   final bool host;
   const Player(
     this.item,
     this.episodes, {
     super.key,
     this.room,
+    this.initialEpisode,
     this.host = false,
   });
   @override
@@ -346,8 +274,11 @@ class _Player extends State<Player> {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (widget.room == null) {
       final p = libraryForPlayer();
-      index = (p?.getInt(scope(owner, 'last:${widget.item["key"]}')) ?? 0)
-          .clamp(0, widget.episodes.length - 1);
+      index =
+          (widget.initialEpisode ??
+                  p?.getInt(scope(owner, 'last:${widget.item["key"]}')) ??
+                  0)
+              .clamp(0, widget.episodes.length - 1);
     }
     load();
   }

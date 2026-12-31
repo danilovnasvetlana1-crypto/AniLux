@@ -131,7 +131,7 @@ Json normalize(Source s, Json r) {
           : Uri.parse(shiki).resolve(r['image']?['original'] ?? '').toString();
       year = r['aired_on']?.split('-').first;
       score = r['score'];
-      info = r['name'];
+      info = r['description'];
     case Source.list:
       title =
           r['title']['romaji'] ?? r['title']['english'] ?? r['title']['native'];
@@ -141,6 +141,10 @@ Json normalize(Source s, Json r) {
       if (score != null) score = score / 10;
   }
   return {
+    if (s == Source.libria &&
+        r['shikimori'] is Map &&
+        r['shikimori']['id'] != null)
+      'sid': '${r['shikimori']['id']}',
     'key': '${s.name}:${r["id"]}',
     'source': labels[s.index],
     'title': title,
@@ -192,7 +196,7 @@ Json normalize(Source s, Json r) {
 }
 
 bool playable(Json item) => RegExp(r'^(libria|vost):').hasMatch(item['key']);
-typedef Episode = ({String name, Map<String, Uri> streams});
+typedef Episode = ({String name, String? still, Map<String, Uri> streams});
 Future<List<Episode>> episodes(Json item) async {
   final id = int.parse(item['key'].split(':').last);
   final isVost = item['key'].startsWith('vost:');
@@ -241,6 +245,7 @@ List<Episode> playlist(dynamic raw, bool isVost) {
     if (streams.isNotEmpty)
       result.add((
         name: isVost ? '${r["name"]}' : 'Серия ${r["ordinal"]}',
+        still: episodeStill(r['preview']),
         streams: streams,
       ));
   }
@@ -287,23 +292,7 @@ const genreIds = {
   'Сэйнэн': 42,
 };
 const discoveryQuery =
-    r'''{popular:animes(limit:12,order:popularity,censored:true){...Card} watching:animes(limit:20,order:popularity,status:"ongoing",censored:true){...Card statusesStats{status count}} best:animes(limit:12,order:ranked,censored:true){...Card} soon:animes(limit:12,order:popularity,status:"anons",censored:true){...Card}} fragment Card on Anime{videos{kind url} id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} genres{russian} description}''';
-String? directPv(String raw) {
-  final u = Uri.tryParse(raw);
-  if (u == null ||
-      u.scheme != 'https' ||
-      u.host.isEmpty ||
-      !RegExp(r'\.(mp4|m3u8)$', caseSensitive: false).hasMatch(u.path))
-    return null;
-  if ([
-    'youtube.com',
-    'youtu.be',
-    'googlevideo.com',
-  ].any((h) => u.host == h || u.host.endsWith('.$h')))
-    return null;
-  return raw;
-}
-
+    r'''{popular:animes(limit:12,order:popularity,censored:true){...Card} watching:animes(limit:20,order:popularity,status:"ongoing",censored:true){...Card statusesStats{status count}} best:animes(limit:12,order:ranked,censored:true){...Card} soon:animes(limit:12,order:popularity,status:"anons",censored:true){...Card}} fragment Card on Anime{ id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} genres{russian} description}''';
 List<List<Json>> parseDiscovery(Json data) {
   final groups = <List<Json>>[];
   for (final name in ['popular', 'watching', 'best', 'soon']) {
@@ -319,14 +308,6 @@ List<List<Json>> parseDiscovery(Json data) {
         RegExp(r'\[.*?\]'),
         '',
       );
-      for (final v in r['videos'] ?? []) {
-        if (v['kind'] != 'pv') continue;
-        final id = directPv(v['url'] ?? '');
-        if (id != null) {
-          item['pv'] = id;
-          break;
-        }
-      }
       item['viewers'] = 0;
       for (final v in r['statusesStats'] ?? []) {
         if (v['status'] == 'watching') item['viewers'] = v['count'] ?? 0;
@@ -386,7 +367,7 @@ Future<void> enhance(List<Json> rows) async {
   if (ids.isEmpty) return;
   try {
     final data = await shikiGraph(
-      '{animes(ids:"$ids",limit:50,censored:true){id poster{originalUrl mainUrl} airedOn{year month day} videos{kind url}}}',
+      '{animes(ids:"$ids",limit:50,censored:true){id poster{originalUrl mainUrl} airedOn{year month day} }}',
     ).timeout(const Duration(seconds: 4));
     for (final r in data['animes']) {
       final row = rows.where((v) => v['key'] == 'shiki:${r["id"]}').firstOrNull;
@@ -397,14 +378,6 @@ Future<void> enhance(List<Json> rows) async {
         row['small'] = r['poster']['mainUrl'];
       }
       if (r['airedOn'] != null) row['premiere'] = premiere(r['airedOn']);
-      for (final v in r['videos'] ?? []) {
-        if (v['kind'] != 'pv') continue;
-        final id = directPv(v['url'] ?? '');
-        if (id != null) {
-          row['pv'] = id;
-          break;
-        }
-      }
     }
   } catch (_) {
     /* REST poster remains available. */
@@ -413,7 +386,7 @@ Future<void> enhance(List<Json> rows) async {
 
 Future<List<Json>> premieres() async {
   final data = await shikiGraph(
-    '{popular:animes(limit:16,order:aired_on,status:"ongoing,released",censored:true){id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} videos{kind url} genres{russian} description}}',
+    '{popular:animes(limit:16,order:aired_on,status:"ongoing,released",censored:true){id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl}  genres{russian} description}}',
   );
   return parseDiscovery(data).first;
 }
@@ -518,4 +491,85 @@ List<Json> featured(List<List<Json>> sources, List<Json> popular) {
       result.add(r);
   }
   return result.take(8).toList();
+}
+
+String? episodeStill(dynamic value) {
+  final path = value is Map ? value['src'] ?? value['thumbnail'] : value;
+  if (path is! String || path.isEmpty) return null;
+  final u = Uri.tryParse(path);
+  if (u == null) return null;
+  if (path.startsWith('/') && !path.startsWith('//'))
+    return Uri.parse(libria).resolve(path).toString();
+  if (u.host.isEmpty || !['https', 'http'].contains(u.scheme)) return null;
+  return u.replace(scheme: 'https').toString();
+}
+
+String titleOnly(Json item) => item['title']
+    .toString()
+    .split(' / ')
+    .first
+    .replaceFirst(RegExp(r'\s*\[[0-9]+[^\]]*\]$'), '')
+    .trim();
+String genresLabel(Json item) => ((item['genres'] as List?) ?? [])
+    .whereType<String>()
+    .where((g) => g.trim().isNotEmpty)
+    .take(2)
+    .join('  ·  ');
+String? sid(Json item) => item['key'].toString().startsWith('shiki:')
+    ? item['key'].split(':').last
+    : item['sid']?.toString();
+Future<Json?> findTitle(Json item, Source source) async {
+  if (item['key'].toString().startsWith('${source.name}:')) return item;
+  try {
+    final rows = await fetch(
+      source,
+      titleOnly(item),
+      1,
+    ).timeout(const Duration(seconds: 9));
+    final found = rows
+        .where(
+          (r) => sid(item) != null && sid(r) != null
+              ? sid(item) == sid(r)
+              : sameRelease(item, r),
+        )
+        .toList();
+    if (found.length == 1) return found.first;
+  } catch (_) {}
+  return null;
+}
+
+Future<Json> credits(Json item) async {
+  try {
+    final id = sid(item) ?? sid(await findTitle(item, Source.shiki) ?? {});
+    if (id == null || int.tryParse(id) == null) return {};
+    final data = await shikiGraph(
+      '{animes(ids:"$id",censored:true){id description studios{name} personRoles{rolesRu person{russian name}}}}',
+    ).timeout(const Duration(seconds: 8));
+    final Json row = data['animes'].first;
+    final people = <String>[];
+    for (final role in [
+      'Автор оригинала',
+      'Режиссёр',
+      'Сценарист',
+      'Композитор',
+      'Продюсер',
+    ]) {
+      final names = <String>{};
+      for (final r in row['personRoles'] ?? []) {
+        if ((r['rolesRu'] ?? []).contains(role)) {
+          final name = r['person']?['russian'] ?? r['person']?['name'];
+          if (name is String) names.add(name);
+        }
+      }
+      if (names.isNotEmpty) people.add('$role · ${names.take(3).join(", ")}');
+    }
+    return {
+      'sid': id,
+      'info': row['description'],
+      'people': people,
+      'studios': [for (final v in row['studios'] ?? []) v['name']],
+    };
+  } catch (_) {
+    return {};
+  }
 }

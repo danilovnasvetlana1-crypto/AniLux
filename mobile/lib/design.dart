@@ -295,7 +295,7 @@ class Feature extends StatelessWidget {
             children: [
               box(
                 Text(
-                  '${item["ongoing"] == true ? "● ОНГОИНГ" : "● " + item["source"]}   │   РЕКОМЕНДУЕМ',
+                  '${item["ongoing"] == true ? "● ОНГОИНГ" : "✦  ВЫБОР ANILUX"}   │   РЕКОМЕНДУЕМ',
                   style: caption.copyWith(
                     fontSize: 9,
                     letterSpacing: 1.2,
@@ -307,17 +307,31 @@ class Feature extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                item['title'],
+                titleOnly(item),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: heading.copyWith(fontSize: 28, height: 1.08),
+                style: heading.copyWith(
+                  fontSize: 26,
+                  height: 1.13,
+                  letterSpacing: -.5,
+                  shadows: const [
+                    Shadow(color: Colors.black87, blurRadius: 12),
+                  ],
+                ),
               ),
-              if (item['alt'] != null)
-                Text(
-                  item['alt'],
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: caption,
+              if (genresLabel(item).isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    genresLabel(item),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xffafd9ff),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               const SizedBox(height: 8),
               Wrap(
@@ -337,15 +351,6 @@ class Feature extends StatelessWidget {
                   Text(
                     '${item["year"]}  ·  ${item["format"]}   ',
                     style: caption,
-                  ),
-                  box(
-                    Text(
-                      item['source'],
-                      style: caption.copyWith(color: const Color(0xff9ad1ff)),
-                    ),
-                    pad: 4,
-                    radius: 6,
-                    color: const Color(0xff172953),
                   ),
                 ],
               ),

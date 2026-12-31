@@ -44,7 +44,6 @@ const tiles = [
   (Icons.bolt, 'Битва'),
   (Icons.palette_outlined, 'Косметика'),
   (Icons.history, 'История'),
-  (Icons.settings_outlined, 'Источники'),
 ];
 
 class Quests extends StatefulWidget {

@@ -1,4 +1,4 @@
-import 'clip.dart';
+import 'title_page.dart';
 import 'artwork.dart';
 import 'leaderboard.dart';
 import 'winter.dart';
@@ -178,9 +178,9 @@ class _Home extends State<Home> {
           ListTile(
             leading: const Icon(Icons.system_update),
             title: Text(
-              buildNumber > 11
+              buildNumber > 13
                   ? 'В репозитории новая версия'
-                  : 'AniLux 2.8.0 · Сборки GitHub',
+                  : 'AniLux 3.0.0 · Сборки GitHub',
             ),
             onTap: openUpdates,
           ),
@@ -381,13 +381,7 @@ class _Home extends State<Home> {
 
   late var month = rankedPlays(false), allTime = rankedPlays(true);
   void detail(Json item) {
-    Future<Release?>? resolved;
-    Future<Release?> resolve() async {
-      final value = await (resolved ??= resolveRelease(item));
-      if (value == null) resolved = null;
-      return value;
-    }
-
+    final details = TitleData(item);
     final p = widget.prefs;
     final key = item['key'];
     void rate(BuildContext ctx, StateSetter refresh) => showDialog(
@@ -503,7 +497,7 @@ class _Home extends State<Home> {
                           children: [
                             box(
                               Text(
-                                '${item["ongoing"] == true ? "🟢 ОНГОИНГ   ·   " : ""}${item["source"]}'
+                                '${item["ongoing"] == true ? "🟢 ОНГОИНГ   ·   " : ""}${item["format"]}'
                                     .toUpperCase(),
                                 style: caption.copyWith(
                                   color: Colors.white,
@@ -596,28 +590,15 @@ class _Home extends State<Home> {
                             loved(item) ? 'В избранном' : 'В избранное',
                           ),
                         ),
-                        ShortClip(item, resolve),
-                        if (playable(item))
-                          Episodes(
-                            item,
-                            onPlay: () {
-                              remember(item);
+                        TitlePanel(
+                          details,
+                          onPlay: (release) {
+                            if (mounted) {
+                              remember(release);
                               quest('play');
-                            },
-                          )
-                        else
-                          FilledButton.icon(
-                            onPressed: () {
-                              Navigator.pop(ctx);
-                              source = Source.libria;
-                              clearFilters();
-                              tab = 1;
-                              search.text = item['title'];
-                              reload(1);
-                            },
-                            icon: const Icon(Icons.search),
-                            label: const Text('Найти озвучку'),
-                          ),
+                            }
+                          },
+                        ),
                         const SizedBox(height: 10),
                         Row(
                           children: [
@@ -677,27 +658,7 @@ class _Home extends State<Home> {
                             ),
                           ],
                         ),
-                        if (cloud.id != null)
-                          OutlinedButton.icon(
-                            onPressed: () => pushPage(
-                              ctx,
-                              Talk(anime: key, title: item['title']),
-                            ),
-                            icon: const Icon(Icons.forum_outlined),
-                            label: const Text('Отзывы и рейтинг зрителей'),
-                          ),
-                        if (item['info'] != '') ...[
-                          const SizedBox(height: 22),
-                          const Text('Описание', style: heading),
-                          const SizedBox(height: 10),
-                          Text(
-                            item['info'],
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              height: 1.55,
-                            ),
-                          ),
-                        ],
+                        Comments(item),
                         const SizedBox(height: 40),
                       ],
                     ),
@@ -1066,9 +1027,11 @@ class _Home extends State<Home> {
                     ),
                     child: Text(
                       ranked
-                          ? '№ ${i + 1}  ·  Shikimori'
+                          ? '№ ${i + 1}  ·  ${item["year"]}'
                           : voices
-                          ? item['source']
+                          ? (genresLabel(item).isEmpty
+                                ? item['year']
+                                : genresLabel(item))
                           : dates
                           ? (item['premiere'] ?? 'Дата уточняется')
                           : '',
@@ -1120,7 +1083,7 @@ class _Home extends State<Home> {
               tooltip: 'Уведомления',
               onPressed: inbox,
               icon: Badge(
-                isLabelVisible: alerts.isNotEmpty || buildNumber > 11,
+                isLabelVisible: alerts.isNotEmpty || buildNumber > 13,
                 child: const Icon(Icons.notifications_none_rounded),
               ),
             ),
@@ -1364,7 +1327,7 @@ class _Home extends State<Home> {
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 16),
                         child: Text(
-                          'Популярные онгоинги · статус «Смотрю» на Shikimori',
+                          'Популярные онгоинги · статус «Смотрю»',
                           style: caption,
                         ),
                       ),
@@ -1468,31 +1431,6 @@ class _Home extends State<Home> {
       ),
     ],
   );
-  void sources() => showModalBottomSheet(
-    context: context,
-    showDragHandle: true,
-    builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('Источник каталога', style: heading),
-          for (final s in Source.values)
-            ListTile(
-              title: Text(labels[s.index]),
-              trailing: source == s
-                  ? const Icon(Icons.check, color: purple)
-                  : null,
-              onTap: () {
-                Navigator.pop(c);
-                source = s;
-                clearFilters();
-                reload(1);
-              },
-            ),
-        ],
-      ),
-    ),
-  );
   String? genre;
   String sort = 'popularity';
   bool soon = false;
@@ -1510,7 +1448,8 @@ class _Home extends State<Home> {
 
   void mode(int i) {
     clearFilters();
-    source = i == 2 ? Source.libria : Source.shiki;
+    source = Source.shiki;
+    if (i == 2) sort = 'aired_on';
     ongoing = i == 1;
     fresh = i == 2;
     soon = i == 3;
@@ -1612,13 +1551,6 @@ class _Home extends State<Home> {
             child: Row(
               children: [
                 const Expanded(child: Text('Каталог', style: heading)),
-                TextButton(
-                  onPressed: sources,
-                  child: Text(
-                    labels[source.index],
-                    style: const TextStyle(color: skyBlue),
-                  ),
-                ),
                 IconButton(
                   tooltip: 'Случайное из найденного',
                   onPressed: rows.isEmpty
@@ -1679,7 +1611,7 @@ class _Home extends State<Home> {
                   ongoing,
                   () => mode(1),
                 ),
-                Glow('Новые серии', Icons.bolt, fresh, () => mode(2)),
+                Glow('Новинки', Icons.bolt, fresh, () => mode(2)),
                 Glow('Скоро', Icons.calendar_month, soon, () => mode(3)),
                 Glow('Оценка 9+', Icons.star_outline, high, () {
                   high = !high;
@@ -1735,7 +1667,7 @@ class _Home extends State<Home> {
                 : snap.hasError
                 ? Notice(
                     'error_state',
-                    '${labels[source.index]} сейчас недоступен',
+                    'Каталог сейчас недоступен',
                     button: FilledButton(
                       onPressed: () => reload(page),
                       child: const Text('Повторить'),
@@ -1776,8 +1708,6 @@ class _Home extends State<Home> {
   );
   void chooseMenu(String name) {
     switch (name) {
-      case 'Источники':
-        sources();
       case 'История':
       case 'Моя коллекция':
         setState(() {

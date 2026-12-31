@@ -27,7 +27,5 @@ void main() {
       ).first,
       dub,
     );
-    expect(directPv('https://www.youtube.com/watch?v=abc'), isNull);
-    expect(directPv('https://example.org/pv.m3u8?x=1'), isNotNull);
   });
 }
