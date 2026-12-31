@@ -83,7 +83,8 @@ class Notice extends StatelessWidget {
   );
 }
 
-Widget cover(Json item) => Artwork(item, key: ValueKey(item['photo']));
+Widget cover(Json item) =>
+    Artwork(item, key: ValueKey((item['key'], item['photo'])));
 
 class Poster extends StatelessWidget {
   final Json item;
@@ -249,7 +250,7 @@ Widget pill(
 class Feature extends StatelessWidget {
   final Json item;
   final VoidCallback open, save;
-  final VoidCallback? onFavorite;
+  final VoidCallback? watch, onFavorite;
   final bool favorite;
   final bool saved;
   const Feature(
@@ -257,6 +258,7 @@ class Feature extends StatelessWidget {
     super.key,
     required this.open,
     required this.save,
+    this.watch,
     this.onFavorite,
     this.favorite = false,
     required this.saved,
@@ -367,14 +369,12 @@ class Feature extends StatelessWidget {
                           minimumSize: const Size(48, 54),
                           padding: const EdgeInsets.symmetric(horizontal: 5),
                         ),
-                        onPressed: open,
+                        onPressed: watch ?? open,
                         icon: const Icon(Icons.play_arrow_rounded),
                         label: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            item['key'] != null && !playable(item)
-                                ? 'Подробнее'
-                                : 'Смотреть',
+                            'Смотреть',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -527,11 +527,27 @@ class LuxBar extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(21),
-                      color: tab == i
-                          ? (i < 3
-                                ? const Color(0xff163565)
-                                : const Color(0xff41283e))
-                          : Colors.transparent,
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: tab == i
+                            ? const [Color(0xff184b9d), Color(0xff081531)]
+                            : const [Colors.transparent, Colors.transparent],
+                      ),
+                      border: Border.all(
+                        color: tab == i
+                            ? const Color(0xff56aaff)
+                            : Colors.transparent,
+                      ),
+                      boxShadow: tab == i
+                          ? const [
+                              BoxShadow(
+                                color: Color(0x802578ff),
+                                blurRadius: 15,
+                                spreadRadius: 1,
+                              ),
+                            ]
+                          : const [],
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -545,9 +561,7 @@ class LuxBar extends StatelessWidget {
                             Icons.person_rounded,
                           ][i],
                           size: 22,
-                          color: tab == i
-                              ? (i < 3 ? const Color(0xff93cbff) : coral)
-                              : muted,
+                          color: tab == i ? const Color(0xff93cbff) : muted,
                         ),
                         const SizedBox(height: 4),
                         FittedBox(
@@ -570,5 +584,26 @@ class LuxBar extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+class SparkTitle extends StatelessWidget {
+  final String text;
+  const SparkTitle(this.text, {super.key});
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Icon(
+        Icons.auto_awesome_rounded,
+        size: 19,
+        color: Color(0xff98dcff),
+        shadows: [
+          Shadow(color: Color(0xff167cff), blurRadius: 13),
+          Shadow(color: Color(0xff167cff), blurRadius: 6),
+        ],
+      ),
+      const SizedBox(width: 8),
+      Flexible(child: Text(text, style: heading)),
+    ],
   );
 }

@@ -238,6 +238,13 @@ class _Player extends State<Player> {
   late Future<void> ready;
   SharedPreferences? prefs;
   final meter = WatchMeter();
+  bool reported = false;
+  Future<void> recordPlay() async {
+    try {
+      await db.rpc('ani_play', params: {'release_id': widget.item['key']});
+    } catch (_) {}
+  }
+
   int last = 0;
   void save({bool force = false}) {
     final v = controller.value;
@@ -247,6 +254,13 @@ class _Player extends State<Player> {
       v.isPlaying && !v.isBuffering,
       v.playbackSpeed,
     );
+    if (!reported &&
+        meter.watchedMs >= 30000 &&
+        owner != null &&
+        owner == db.auth.currentUser?.id) {
+      reported = true;
+      unawaited(recordPlay());
+    }
     if (force) meter.flush();
     final seconds = v.position.inSeconds;
     if (v.isCompleted &&

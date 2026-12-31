@@ -25,9 +25,13 @@ void main() {
         'popular': [row(2)],
         'watching': [row(1), row(4)],
       });
-      expect(groups[0].single['trailer'], 'abcdefghijk');
+      expect(groups[0].single['pv'], isNull);
+      expect(
+        directPv('https://example.org/pv.mp4'),
+        'https://example.org/pv.mp4',
+      );
       expect(groups[1].first['key'], 'shiki:4');
-      expect(videoId('https://example.org/watch?v=abcdefghijk'), isNull);
+      expect(directPv('https://example.org/watch?v=abcdefghijk'), isNull);
     },
   );
   testWidgets('Books and mascot fit a small phone', (t) async {

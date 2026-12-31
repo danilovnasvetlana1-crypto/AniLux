@@ -1,3 +1,4 @@
+import 'clip.dart';
 import 'artwork.dart';
 import 'leaderboard.dart';
 import 'winter.dart';
@@ -339,7 +340,54 @@ class _Home extends State<Home> {
     p.setInt('xp', (p.getInt('xp') ?? 0) + 10);
   }
 
+  bool launching = false;
+  Future<void> watch(Json item) async {
+    if (launching) return;
+    setState(() => launching = true);
+    final match = await resolveRelease(item);
+    if (!mounted) return;
+    setState(() => launching = false);
+    if (ModalRoute.of(context)?.isCurrent != true || tab != 0) return;
+    if (match == null) {
+      detail(item);
+      feedbackMessage(context, 'Серии недоступны. Попробуйте позже.');
+      return;
+    }
+    remember(match.item);
+    quest('play');
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => Player(match.item, match.parts)),
+    );
+  }
+
+  Future<List<Json>> rankedPlays(bool lifetime) async {
+    try {
+      final List keys = await db
+          .rpc('ani_charts', params: {'lifetime': lifetime})
+          .timeout(const Duration(seconds: 8));
+      final rows = await Future.wait(
+        keys.map(
+          (r) => byReleaseKey(
+            r['release_key'],
+          ).timeout(const Duration(seconds: 9), onTimeout: () => null),
+        ),
+      );
+      return rows.whereType<Json>().toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  late var month = rankedPlays(false), allTime = rankedPlays(true);
   void detail(Json item) {
+    Future<Release?>? resolved;
+    Future<Release?> resolve() async {
+      final value = await (resolved ??= resolveRelease(item));
+      if (value == null) resolved = null;
+      return value;
+    }
+
     final p = widget.prefs;
     final key = item['key'];
     void rate(BuildContext ctx, StateSetter refresh) => showDialog(
@@ -548,6 +596,7 @@ class _Home extends State<Home> {
                             loved(item) ? 'В избранном' : 'В избранное',
                           ),
                         ),
+                        ShortClip(item, resolve),
                         if (playable(item))
                           Episodes(
                             item,
@@ -716,7 +765,7 @@ class _Home extends State<Home> {
             padding: const EdgeInsets.fromLTRB(16, 14, 6, 5),
             child: Row(
               children: [
-                Expanded(child: Text(title, style: heading)),
+                Expanded(child: SparkTitle(title)),
                 IconButton(
                   onPressed: () => setState(() {
                     tab = target;
@@ -848,7 +897,7 @@ class _Home extends State<Home> {
           height: MediaQuery.sizeOf(ctx).height * .72,
           child: Column(
             children: [
-              const Text('Быстрый доступ', style: heading),
+              const SparkTitle('Быстрый доступ'),
               const SizedBox(height: 12),
               Expanded(
                 child: GridView.builder(
@@ -973,7 +1022,7 @@ class _Home extends State<Home> {
         padding: const EdgeInsets.fromLTRB(16, 16, 10, 6),
         child: Row(
           children: [
-            Expanded(child: Text(title, style: heading)),
+            Expanded(child: SparkTitle(title)),
             TextButton(
               onPressed: () => pushPage(
                 context,
@@ -1090,7 +1139,7 @@ class _Home extends State<Home> {
           builder: (_, snap) {
             final groups = snap.data;
             final popular = groups?.first ?? <Json>[];
-            final top = popular.take(8).toList();
+
             final picks = recommend(
               groups?.expand((g) => g).toList() ?? <Json>[],
               [...favorites, ...saved, ...history],
@@ -1102,6 +1151,8 @@ class _Home extends State<Home> {
                   feed = loadFeed();
                   recent = recentTitles();
                   rankKey++;
+                  month = rankedPlays(false);
+                  allTime = rankedPlays(true);
                   slide = 0;
                 });
                 if (carousel.hasClients) carousel.jumpToPage(0);
@@ -1112,88 +1163,100 @@ class _Home extends State<Home> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: 30),
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 7, 16, 12),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text('Наши рекомендации', style: heading),
-                        ),
-                        if (top.isNotEmpty)
-                          Text(
-                            '${min(slide + 1, top.length)} / ${top.length}',
-                            style: caption.copyWith(color: skyBlue),
+                  FutureBuilder<List<List<Json>>>(
+                    future: feed,
+                    builder: (_, releases) {
+                      if (!releases.hasData)
+                        return const SizedBox(
+                          height: 255,
+                          child: Center(child: LuxPet(walking: true)),
+                        );
+                      final top = featured(releases.requireData, popular);
+                      if (top.isEmpty)
+                        return Notice(
+                          'error_state',
+                          'Нет доступных озвучек',
+                          button: TextButton(
+                            onPressed: () => setState(() => feed = loadFeed()),
+                            child: const Text('Повторить'),
                           ),
-                      ],
-                    ),
+                        );
+                      return Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 7, 16, 12),
+                            child: Row(
+                              children: [
+                                const Expanded(
+                                  child: SparkTitle('Наши рекомендации'),
+                                ),
+                                if (top.isNotEmpty)
+                                  Text(
+                                    '${min(slide + 1, top.length)} / ${top.length}',
+                                    style: caption.copyWith(color: skyBlue),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (top.isNotEmpty) ...[
+                            SizedBox(
+                              height: (MediaQuery.sizeOf(context).height * .54)
+                                  .clamp(365.0, 555.0),
+                              child: PageView.builder(
+                                controller: carousel,
+                                itemCount: top.length,
+                                onPageChanged: (i) => setState(() => slide = i),
+                                itemBuilder: (_, i) => Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(28),
+                                    child: Feature(
+                                      top[i],
+                                      open: () => detail(top[i]),
+                                      watch: () => watch(top[i]),
+                                      saved: has(top[i]),
+                                      favorite: loved(top[i]),
+                                      onFavorite: () => love(top[i]),
+                                      save: () => bookmark(top[i]),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                for (int i = 0; i < top.length; i++)
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 220),
+                                    width: i == slide ? 24 : 6,
+                                    height: 5,
+                                    margin: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                      horizontal: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: i == slide
+                                          ? skyBlue
+                                          : Colors.white24,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (launching) const LinearProgressIndicator(),
+                          ],
+                        ],
+                      );
+                    },
                   ),
-                  if (top.isNotEmpty) ...[
-                    SizedBox(
-                      height: (MediaQuery.sizeOf(context).height * .54).clamp(
-                        365.0,
-                        555.0,
-                      ),
-                      child: PageView.builder(
-                        controller: carousel,
-                        itemCount: top.length,
-                        onPageChanged: (i) => setState(() => slide = i),
-                        itemBuilder: (_, i) => Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(28),
-                            child: Feature(
-                              top[i],
-                              open: () => detail(top[i]),
-                              saved: has(top[i]),
-                              favorite: loved(top[i]),
-                              onFavorite: () => love(top[i]),
-                              save: () => bookmark(top[i]),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (int i = 0; i < top.length; i++)
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            width: i == slide ? 24 : 6,
-                            height: 5,
-                            margin: const EdgeInsets.symmetric(
-                              vertical: 12,
-                              horizontal: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: i == slide ? skyBlue : Colors.white24,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                      ],
-                    ),
-                    TrailerStrip(top, slide),
-                  ] else if (snap.connectionState != ConnectionState.done)
-                    const SizedBox(
-                      height: 255,
-                      child: Center(child: LuxPet(walking: true)),
-                    )
-                  else
-                    Notice(
-                      'error_state',
-                      'Нет связи с Shikimori',
-                      button: TextButton(
-                        onPressed: () => setState(() => charts = loadCharts()),
-                        child: const Text('Обновить'),
-                      ),
-                    ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 6, 12, 0),
                     child: Row(
                       children: [
-                        const Expanded(
-                          child: Text('Быстрый доступ', style: heading),
-                        ),
+                        const Expanded(child: SparkTitle('Быстрый доступ')),
                         TextButton(
                           onPressed: shortcuts,
                           child: const Text('Все функции'),
@@ -1242,6 +1305,40 @@ class _Home extends State<Home> {
                   ),
                   if (history.isNotEmpty)
                     shelf('Продолжить просмотр', history, 2),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+                    child: SparkTitle('Жанры'),
+                  ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        for (final name in {
+                          'Романтика',
+                          'Экшен',
+                          'Фэнтези',
+                          'Комедия',
+                          ...genreIds.keys,
+                        })
+                          Glow(
+                            name,
+                            name == 'Романтика'
+                                ? Icons.favorite_border
+                                : Icons.tag,
+                            genre == name,
+                            () {
+                              source = Source.shiki;
+                              clearFilters();
+                              genre = name;
+                              search.clear();
+                              tab = 1;
+                              reload(1);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
                   if (groups != null) ...[
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
@@ -1309,7 +1406,7 @@ class _Home extends State<Home> {
                   FutureBuilder<List<Json>>(
                     future: recent,
                     builder: (_, s) => s.hasData && s.requireData.isNotEmpty
-                        ? showcase('Новые аниме', s.requireData, dates: true)
+                        ? showcase('Премьеры аниме', s.requireData, dates: true)
                         : const SizedBox.shrink(),
                   ),
                   FutureBuilder<List<List<Json>>>(
@@ -1324,27 +1421,44 @@ class _Home extends State<Home> {
                       return Column(
                         children: [
                           if (mixed.isNotEmpty)
-                            showcase('Новые серии', mixed, voices: true),
-                          if (lists.first.isNotEmpty)
-                            shelf(
-                              'Новое на AniLibria',
-                              lists.first,
-                              1,
-                              Source.libria,
-                            ),
-                          if (lists.last.isNotEmpty)
-                            shelf(
-                              'Новое на AnimeVost',
-                              lists.last,
-                              1,
-                              Source.vost,
-                            ),
+                            showcase('Всё новое', mixed, voices: true),
                         ],
                       );
                     },
                   ),
                   if (groups != null && groups[3].isNotEmpty)
                     showcase('Скоро выйдут', groups[3], dates: true),
+                  for (final lifetime in [false, true])
+                    FutureBuilder<List<Json>>(
+                      future: lifetime ? allTime : month,
+                      builder: (_, snap) {
+                        final label = lifetime
+                            ? 'Смотрят за всё время'
+                            : 'Смотрят в этом месяце';
+                        if (snap.hasData && snap.requireData.isNotEmpty)
+                          return showcase(
+                            label,
+                            snap.requireData,
+                            voices: true,
+                          );
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SparkTitle(label),
+                              const SizedBox(height: 6),
+                              Text(
+                                snap.hasData
+                                    ? 'В AniLux пока нет данных о просмотрах'
+                                    : 'Загружаем статистику…',
+                                style: caption,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   WatchTop(key: ValueKey(rankKey)),
                 ],
               ),

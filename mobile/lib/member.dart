@@ -838,6 +838,7 @@ class WatchMeter {
   final clock = Stopwatch()..start();
   int? position, time;
   int pending = 0;
+  int watchedMs = 0;
   void sample(int ms, bool playing, double speed) {
     final now = clock.elapsedMilliseconds;
     if (playing && time != null) {
@@ -846,7 +847,9 @@ class WatchMeter {
           elapsed > 0 &&
           elapsed < 3000 &&
           delta <= elapsed * speed + 350) {
-        pending += (delta / speed).round().clamp(0, elapsed);
+        final added = (delta / speed).round().clamp(0, elapsed);
+        pending += added;
+        watchedMs += added;
       }
     }
     position = ms;

@@ -116,7 +116,9 @@ Json normalize(Source s, Json r) {
   switch (s) {
     case Source.libria:
       title = r['name']['main'];
-      photo = Uri.parse(libria).resolve(r['poster']?['src'] ?? '').toString();
+      photo = r['poster']?['src'] == null
+          ? ''
+          : Uri.parse(libria).resolve(r['poster']['src']).toString();
       count = r['episodes_total'];
       score = r['rating']?['average'];
     case Source.vost:
@@ -124,9 +126,9 @@ Json normalize(Source s, Json r) {
       photo = r['urlImage'] ?? r['urlImagePreview'] ?? '';
     case Source.shiki:
       title = (r['russian'] ?? '').isEmpty ? r['name'] : r['russian'];
-      photo = Uri.parse(
-        shiki,
-      ).resolve(r['image']?['original'] ?? '').toString();
+      photo = r['image']?['original'] == null
+          ? ''
+          : Uri.parse(shiki).resolve(r['image']?['original'] ?? '').toString();
       year = r['aired_on']?.split('-').first;
       score = r['score'];
       info = r['name'];
@@ -285,18 +287,21 @@ const genreIds = {
   'Сэйнэн': 42,
 };
 const discoveryQuery =
-    r'''{popular:animes(limit:12,order:popularity,censored:true){...Card videos{kind url}} watching:animes(limit:20,order:popularity,status:"ongoing",censored:true){...Card statusesStats{status count}} best:animes(limit:12,order:ranked,censored:true){...Card} soon:animes(limit:12,order:popularity,status:"anons",censored:true){...Card}} fragment Card on Anime{id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} genres{russian} description}''';
-String? videoId(String raw) {
-  final uri = Uri.tryParse(raw);
-  if (uri == null || uri.scheme != 'https') return null;
-  final path = uri.pathSegments;
-  final id = switch (uri.host) {
-    'youtu.be' => path.firstOrNull,
-    'www.youtube.com' || 'youtube.com' || 'm.youtube.com' =>
-      path.firstOrNull == 'embed' ? path.last : uri.queryParameters['v'],
-    _ => null,
-  };
-  return id != null && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(id) ? id : null;
+    r'''{popular:animes(limit:12,order:popularity,censored:true){...Card} watching:animes(limit:20,order:popularity,status:"ongoing",censored:true){...Card statusesStats{status count}} best:animes(limit:12,order:ranked,censored:true){...Card} soon:animes(limit:12,order:popularity,status:"anons",censored:true){...Card}} fragment Card on Anime{videos{kind url} id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} genres{russian} description}''';
+String? directPv(String raw) {
+  final u = Uri.tryParse(raw);
+  if (u == null ||
+      u.scheme != 'https' ||
+      u.host.isEmpty ||
+      !RegExp(r'\.(mp4|m3u8)$', caseSensitive: false).hasMatch(u.path))
+    return null;
+  if ([
+    'youtube.com',
+    'youtu.be',
+    'googlevideo.com',
+  ].any((h) => u.host == h || u.host.endsWith('.$h')))
+    return null;
+  return raw;
 }
 
 List<List<Json>> parseDiscovery(Json data) {
@@ -316,9 +321,9 @@ List<List<Json>> parseDiscovery(Json data) {
       );
       for (final v in r['videos'] ?? []) {
         if (v['kind'] != 'pv') continue;
-        final id = videoId(v['url'] ?? '');
+        final id = directPv(v['url'] ?? '');
         if (id != null) {
-          item['trailer'] = id;
+          item['pv'] = id;
           break;
         }
       }
@@ -394,9 +399,9 @@ Future<void> enhance(List<Json> rows) async {
       if (r['airedOn'] != null) row['premiere'] = premiere(r['airedOn']);
       for (final v in r['videos'] ?? []) {
         if (v['kind'] != 'pv') continue;
-        final id = videoId(v['url'] ?? '');
+        final id = directPv(v['url'] ?? '');
         if (id != null) {
-          row['trailer'] = id;
+          row['pv'] = id;
           break;
         }
       }
@@ -408,7 +413,7 @@ Future<void> enhance(List<Json> rows) async {
 
 Future<List<Json>> premieres() async {
   final data = await shikiGraph(
-    '{popular:animes(limit:16,order:aired_on,status:"ongoing,released",censored:true){id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} genres{russian} description}}',
+    '{popular:animes(limit:16,order:aired_on,status:"ongoing,released",censored:true){id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} videos{kind url} genres{russian} description}}',
   );
   return parseDiscovery(data).first;
 }
@@ -424,4 +429,93 @@ List<Json> mixReleases(List<List<Json>> sources) {
     }
   }
   return result;
+}
+
+bool sameRelease(Json a, Json b) {
+  String clean(String s) => s
+      .replaceFirst(RegExp(r'\s*\[[^\]]*\]$'), '')
+      .toLowerCase()
+      .replaceAll('ё', 'е')
+      .replaceAll(RegExp(r'[^a-zа-я0-9]'), '');
+  Set<String> names(Json r) => [r['title'], r['alt']]
+      .whereType<String>()
+      .expand((v) => v.split(' / '))
+      .map(clean)
+      .where((v) => v.isNotEmpty)
+      .toSet();
+  return RegExp(r'^\d{4}$').hasMatch('${a['year']}') &&
+      a['year'] == b['year'] &&
+      names(a).intersection(names(b)).isNotEmpty;
+}
+
+typedef Release = ({Json item, List<Episode> parts});
+Future<Release?> resolveRelease(Json item) async {
+  Future<Release?> attempt(Source s) async {
+    try {
+      final choices = playable(item)
+          ? [item]
+          : (await fetch(s, item['title'], 1).timeout(
+              const Duration(seconds: 7),
+            )).where((r) => sameRelease(item, r)).toList();
+      if (choices.length != 1) return null;
+      final parts = await episodes(
+        choices.single,
+      ).timeout(const Duration(seconds: 12));
+      if (parts.isNotEmpty) return (item: choices.single, parts: parts);
+    } catch (_) {}
+    return null;
+  }
+
+  if (playable(item)) return attempt(Source.libria);
+  final vostResult = attempt(Source.vost);
+  return await attempt(Source.libria) ?? await vostResult;
+}
+
+Future<Json?> byReleaseKey(String key) async {
+  if (!RegExp(r'^(vost|libria):[0-9]+$').hasMatch(key)) return null;
+  final client = HttpClient();
+  try {
+    final id = key.split(':').last;
+    final isVost = key.startsWith('vost:');
+    final req = isVost
+        ? await client.postUrl(Uri.parse('$vost/info'))
+        : await client.getUrl(Uri.parse('$libria/api/v1/anime/releases/$id'));
+    if (isVost) {
+      req.headers.contentType = ContentType(
+        'application',
+        'x-www-form-urlencoded',
+      );
+      req.write('id=$id');
+    }
+    final res = await req.close();
+    if (res.statusCode != 200) return null;
+    final raw = jsonDecode(await utf8.decoder.bind(res).join());
+    final rows = parse(
+      isVost ? Source.vost : Source.libria,
+      isVost ? raw : [raw],
+    );
+    return rows.where((r) => r['key'] == key).firstOrNull;
+  } catch (_) {
+    return null;
+  } finally {
+    client.close(force: true);
+  }
+}
+
+List<Json> featured(List<List<Json>> sources, List<Json> popular) {
+  final rows = mixReleases(
+    sources,
+  ).where((r) => playable(r) && (r['photo'] ?? '').isNotEmpty).toList();
+  final result = <Json>[];
+  for (final title in popular) {
+    final matches = rows.where((r) => sameRelease(title, r));
+    if (matches.isNotEmpty && !result.contains(matches.first))
+      result.add(matches.first);
+  }
+  for (final r in rows) {
+    if (result.length >= 8) break;
+    if (!result.any((v) => v['key'] == r['key'] || sameRelease(r, v)))
+      result.add(r);
+  }
+  return result.take(8).toList();
 }

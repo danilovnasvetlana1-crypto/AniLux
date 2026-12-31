@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'catalog.dart';
+
 import 'design.dart';
 
 const skyBlue = Color(0xff93cbff), night = Color(0xff090f22);
@@ -140,116 +139,6 @@ class BlueShelf extends StatelessWidget {
       );
     },
   );
-}
-
-class TrailerStrip extends StatelessWidget {
-  final List<Json> rows;
-  final int slide;
-  const TrailerStrip(this.rows, this.slide, {super.key});
-  @override
-  Widget build(BuildContext context) {
-    final trailers = rows.where((r) => r['trailer'] != null).toList();
-    if (trailers.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: Row(
-            children: [
-              Icon(Icons.smart_display_rounded, color: skyBlue, size: 19),
-              SizedBox(width: 8),
-              Text('Трейлеры', style: heading),
-              Spacer(),
-              Text('YouTube ↗', style: caption),
-            ],
-          ),
-        ),
-        SizedBox(
-          height: 132,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: trailers.length,
-            separatorBuilder: (_, i) => const SizedBox(width: 10),
-            itemBuilder: (_, i) {
-              final row = trailers[i], id = row['trailer'];
-              final current =
-                  slide < rows.length && row['key'] == rows[slide]['key'];
-              return SizedBox(
-                width: 146,
-                child: InkWell(
-                  onTap: () async {
-                    try {
-                      if (await launchUrl(
-                        Uri.https('www.youtube.com', '/watch', {'v': id}),
-                        mode: LaunchMode.externalApplication,
-                      ))
-                        return;
-                    } catch (_) {}
-                    if (context.mounted)
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Не удалось открыть трейлер'),
-                        ),
-                      );
-                  },
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        height: 84,
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          color: current ? skyBlue : Colors.white12,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Image.network(
-                                'https://i.ytimg.com/vi/$id/hqdefault.jpg',
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, e, t) => cover(row),
-                              ),
-                              const ColoredBox(color: Colors.black26),
-                              const Center(
-                                child: CircleAvatar(
-                                  radius: 16,
-                                  backgroundColor: Colors.black54,
-                                  child: Icon(
-                                    Icons.play_arrow_rounded,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        row['title'],
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: current ? skyBlue : Colors.white,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 Future<String?> pickGenre(BuildContext context, List<String> genres) =>
