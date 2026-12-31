@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'catalog.dart';
 
-const purple = Color(0xff7c4dff),
-    lilac = Color(0xffbc9dff),
-    bg = Color(0xff09090e),
-    panel = Color(0xff15151d),
-    muted = Color(0xffaaa7bd);
+const coral = Color(0xffff777c),
+    purple = Color(0xffb53959),
+    lilac = Color(0xffffa3a4),
+    bg = Color(0xff0d0d1a),
+    panel = Color(0xff1b1b31),
+    muted = Color(0xffb7b6ce);
 const heading = TextStyle(fontFamily: 'Dela', fontSize: 18, height: 1.25);
 const caption = TextStyle(fontFamily: 'Mono', fontSize: 11, color: muted);
 final theme = ThemeData(
@@ -15,7 +16,7 @@ final theme = ThemeData(
   scaffoldBackgroundColor: bg,
   colorScheme: const ColorScheme.dark(
     primary: lilac,
-    secondary: lilac,
+    secondary: Color(0xffaca2ff),
     surface: panel,
   ),
   appBarTheme: const AppBarTheme(
@@ -32,8 +33,19 @@ final theme = ThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
   ),
+  listTileTheme: const ListTileThemeData(iconColor: lilac),
+  chipTheme: ChipThemeData(
+    selectedColor: const Color(0xff71314b),
+    backgroundColor: panel,
+    side: const BorderSide(color: Colors.white12),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  ),
   inputDecorationTheme: InputDecorationTheme(
     filled: true,
+    focusedBorder: OutlineInputBorder(
+      borderSide: const BorderSide(color: coral),
+      borderRadius: BorderRadius.circular(16),
+    ),
     fillColor: panel,
     enabledBorder: OutlineInputBorder(
       borderSide: const BorderSide(color: Colors.white12),
@@ -92,11 +104,28 @@ class Poster extends StatelessWidget {
       children: [
         Expanded(
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(17),
             child: Stack(
               fit: StackFit.expand,
               children: [
                 cover(item),
+                if ((item['score'] ?? 0) > 0)
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: box(
+                      Text(
+                        '★ ${item["score"].toStringAsFixed(1)}',
+                        style: caption.copyWith(
+                          color: gold,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      color: Colors.black87,
+                      pad: 5,
+                      radius: 9,
+                    ),
+                  ),
                 if (saved)
                   const Positioned(
                     right: 4,
@@ -136,11 +165,8 @@ class Poster extends StatelessWidget {
                 ),
               ),
             ),
-            if ((item['score'] ?? 0) > 0)
-              Text(
-                ' ★ ${item["score"].toStringAsFixed(1)}',
-                style: caption.copyWith(color: gold),
-              ),
+            if (item['ongoing'] == true)
+              const Icon(Icons.circle, size: 7, color: Color(0xff63efc3)),
           ],
         ),
       ],
@@ -153,7 +179,7 @@ Widget box(
   Widget child, {
   VoidCallback? tap,
   Color color = panel,
-  double radius = 14,
+  double radius = 20,
   double pad = 12,
 }) => Material(
   color: color,
@@ -215,9 +241,9 @@ class Feature extends StatelessWidget {
               colors: [
                 Colors.black54,
                 Colors.transparent,
-                Colors.black54,
-                bg,
-                bg,
+                Color(0x85131222),
+                Color(0xf119172d),
+                panel,
               ],
               stops: [0, .24, .55, .82, 1],
             ),
@@ -226,7 +252,7 @@ class Feature extends StatelessWidget {
         Positioned(
           left: 16,
           right: 16,
-          bottom: 4,
+          bottom: 15,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -285,10 +311,10 @@ class Feature extends StatelessWidget {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(16),
                         gradient: const LinearGradient(
-                          colors: [Color(0xff8865ff), Color(0xff6541ed)],
+                          colors: [Color(0xffcd4363), Color(0xff973269)],
                         ),
                         boxShadow: const [
-                          BoxShadow(color: Color(0x447c4dff), blurRadius: 20),
+                          BoxShadow(color: Color(0x44ff6b6b), blurRadius: 20),
                         ],
                       ),
                       child: FilledButton.icon(
@@ -385,4 +411,85 @@ class _Ranking extends State<Ranking> {
       ),
     );
   }
+}
+
+class LuxBar extends StatelessWidget {
+  final int tab;
+  final ValueChanged<int> select;
+  const LuxBar(this.tab, this.select, {super.key});
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Container(
+      margin: const EdgeInsets.fromLTRB(10, 5, 10, 8),
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(
+        children: [
+          for (final (i, name) in [
+            'Главная',
+            'Каталог',
+            'Список',
+            'Квесты',
+            'Профиль',
+          ].indexed)
+            Expanded(
+              child: Semantics(
+                selected: tab == i,
+                button: true,
+                child: InkWell(
+                  onTap: () => select(i),
+                  borderRadius: BorderRadius.circular(21),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 230),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 9,
+                      horizontal: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(21),
+                      color: tab == i
+                          ? const Color(0xff41283e)
+                          : Colors.transparent,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          [
+                            Icons.home_rounded,
+                            Icons.explore_rounded,
+                            Icons.bookmarks_rounded,
+                            Icons.emoji_events_rounded,
+                            Icons.person_rounded,
+                          ][i],
+                          size: 22,
+                          color: tab == i ? coral : muted,
+                        ),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            name,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: tab == i ? Colors.white : muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }

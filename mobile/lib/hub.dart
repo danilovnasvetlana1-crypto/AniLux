@@ -1,3 +1,4 @@
+import 'bubble.dart';
 import 'talk.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -130,13 +131,42 @@ class _Hub extends State<Hub> {
           ),
           if (logged) ...[
             banner(m, wall: wall, tap: () => open('Косметика')),
-            FilledButton.tonalIcon(
-              onPressed: () => open('Косметика'),
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Изменить профиль'),
-            ),
+            const SizedBox(height: 10),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => open('Косметика'),
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    label: const FittedBox(child: Text('Оформление')),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.forum_outlined, size: 17),
+                    label: const FittedBox(child: Text('Друзья')),
+                    onPressed: () => pushPage(
+                      context,
+                      const Talk(title: 'Друзья и подписки'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (m['clan'] != null)
+              ListTile(
+                leading: const Icon(Icons.shield),
+                title: Text(m['clan']),
+                subtitle: const Text('Перейти в чат клана'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    pushPage(context, SocialPage('Клан · ${m["clan"]}')),
+              ),
+
+            Wrap(
+              alignment: WrapAlignment.spaceAround,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 FutureBuilder(
                   future: likes,
@@ -306,7 +336,7 @@ class _SocialPage extends State<SocialPage> {
           ? await social('find', arg)
           : data;
       error = '';
-      if (arg.isNotEmpty && chat) input.clear();
+      if (arg.isNotEmpty && chat && input.text.trim() == arg) input.clear();
     } catch (_) {
       error = 'Не удалось выполнить запрос. Попробуйте ещё раз.';
     } finally {
@@ -315,6 +345,30 @@ class _SocialPage extends State<SocialPage> {
   }
 
   Future<void> join(String? clan) async {
+    if (member.value['clan'] != null) {
+      final agreed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(clan == null ? 'Выйти из клана?' : 'Сменить клан?'),
+          content: Text(
+            clan == null
+                ? 'Доступ к чату клана закроется.'
+                : 'Вы покинете текущий клан и вступите в «$clan».',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Подтвердить'),
+            ),
+          ],
+        ),
+      );
+      if (agreed != true || !mounted) return;
+    }
     try {
       member.value = await db
           .from('ani_members')
@@ -359,13 +413,19 @@ class _SocialPage extends State<SocialPage> {
                   child: const Text('Выйти'),
                 ),
               ),
+            if (mode == 'clans' && clan != null)
+              TextButton.icon(
+                onPressed: () => pushPage(context, const Roster()),
+                icon: const Icon(Icons.groups_rounded),
+                label: const Text('Состав и рейтинг клана'),
+              ),
             if (chat)
               const Text(
-                'В чате видны ваш ник и номер. Не публикуйте личные данные.',
+                'Ник и @юзернейм видны в чате. Не публикуйте личные данные.',
                 style: caption,
               ),
             if (error.isNotEmpty) Text(error),
-            if (busy) const LinearProgressIndicator(),
+            if (busy && rows.isEmpty) const LinearProgressIndicator(),
             Expanded(
               child: rows.isEmpty
                   ? Center(
@@ -386,26 +446,20 @@ class _SocialPage extends State<SocialPage> {
                       itemBuilder: (_, i) {
                         final r = rows[i];
                         if (chat)
-                          return ListTile(
-                            title: Text(
-                              '${r["nick"]}  ·  №${r["place"]}',
-                              style: const TextStyle(color: lilac),
-                            ),
-                            subtitle: Text(r['body']),
-                            trailing: r['mine']
-                                ? null
-                                : IconButton(
-                                    icon: const Icon(Icons.more_vert),
-                                    onPressed: () async {
-                                      await interact(context, r, message: true);
-                                      if (mounted) load();
-                                    },
-                                  ),
-                          );
+                          return Bubble(r, input, () async {
+                            await interact(context, r, message: true);
+                            if (mounted) load();
+                          }, limit: 360);
                         if (mode == 'clans')
                           return ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: i < 3
+                                  ? const Color(0xff71314b)
+                                  : panel,
+                              child: Text('${i + 1}'),
+                            ),
                             title: Text(r['clan']),
-                            subtitle: Text('Участников  ${r["size"]}'),
+                            subtitle: Text('${r["size"]} чел. · ${r["xp"]} XP'),
                             trailing: TextButton(
                               onPressed: clan == r['clan']
                                   ? null
@@ -451,13 +505,13 @@ class _SocialPage extends State<SocialPage> {
                     ? 360
                     : mode == 'clans'
                     ? 28
-                    : 24,
+                    : 25,
                 decoration: InputDecoration(
                   hintText: chat
                       ? 'Сообщение'
                       : mode == 'clans'
                       ? 'Создать или вступить по имени'
-                      : 'Ник или номер',
+                      : '@юзернейм, ник или номер',
                   suffixIcon: IconButton(
                     onPressed: busy
                         ? null
@@ -655,6 +709,65 @@ class _RoomPage extends State<RoomPage> {
           Text(error),
         ],
       ],
+    ),
+  );
+}
+
+class Roster extends StatefulWidget {
+  const Roster({super.key});
+  @override
+  State<Roster> createState() => _Roster();
+}
+
+class _Roster extends State<Roster> {
+  late Future<dynamic> result = social('roster');
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(member.value['clan'] ?? 'Клан'),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.copy_rounded),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: member.value['clan'] ?? ''));
+            feedbackMessage(context, 'Название скопировано');
+          },
+        ),
+      ],
+    ),
+    body: FutureBuilder(
+      future: result,
+      builder: (_, s) {
+        if (s.hasError)
+          return Center(
+            child: TextButton(
+              onPressed: () => setState(() => result = social('roster')),
+              child: const Text('Повторить'),
+            ),
+          );
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        final List rows = s.data;
+        return ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            const Text('Рейтинг участников', style: heading),
+            const Text(
+              'Здесь видны открытые профили и ваш результат.',
+              style: caption,
+            ),
+            for (final (i, r) in rows.indexed)
+              ListTile(
+                leading: monogram(r),
+                title: Text('${i + 1}. ${r["nick"]}'),
+                subtitle: Text(tag(r)),
+                trailing: Text(
+                  '${r["xp"]} XP',
+                  style: const TextStyle(color: lilac),
+                ),
+              ),
+          ],
+        );
+      },
     ),
   );
 }

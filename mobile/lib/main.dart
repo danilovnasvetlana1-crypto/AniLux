@@ -170,9 +170,9 @@ class _Home extends State<Home> {
           ListTile(
             leading: const Icon(Icons.system_update),
             title: Text(
-              buildNumber > 8
+              buildNumber > 9
                   ? 'В репозитории новая версия'
-                  : 'AniLux 2.5.0 · Сборки GitHub',
+                  : 'AniLux 2.6.0 · Сборки GitHub',
             ),
             onTap: openUpdates,
           ),
@@ -665,7 +665,7 @@ class _Home extends State<Home> {
       );
   int slide = 0;
   bool films = false, high = false, fresh = false;
-  final carousel = PageController();
+  final carousel = PageController(viewportFraction: .94);
   void bookmark(Json item) {
     setState(() {
       if (has(item)) {
@@ -707,7 +707,12 @@ class _Home extends State<Home> {
     padding: const EdgeInsets.fromLTRB(16, 26, 16, 0),
     child: Text(
       title,
-      style: caption.copyWith(fontSize: 10, letterSpacing: 1.6),
+      style: caption.copyWith(
+        color: coral,
+        fontSize: 11,
+        letterSpacing: 1.8,
+        fontWeight: FontWeight.bold,
+      ),
     ),
   );
   Widget home() => FutureBuilder<List<List<Json>>>(
@@ -730,11 +735,11 @@ class _Home extends State<Home> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               key: const PageStorageKey('home'),
-              padding: const EdgeInsets.only(bottom: 32),
+              padding: const EdgeInsets.only(top: 64, bottom: 32),
               children: [
                 if (top.isNotEmpty) ...[
                   SizedBox(
-                    height: (MediaQuery.sizeOf(context).height * .74).clamp(
+                    height: (MediaQuery.sizeOf(context).height * .65).clamp(
                       440.0,
                       670.0,
                     ),
@@ -742,11 +747,17 @@ class _Home extends State<Home> {
                       controller: carousel,
                       onPageChanged: (i) => setState(() => slide = i),
                       itemCount: top.length,
-                      itemBuilder: (_, i) => Feature(
-                        top[i],
-                        open: () => detail(top[i]),
-                        saved: has(top[i]),
-                        save: () => bookmark(top[i]),
+                      itemBuilder: (_, i) => Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(30),
+                          child: Feature(
+                            top[i],
+                            open: () => detail(top[i]),
+                            saved: has(top[i]),
+                            save: () => bookmark(top[i]),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -764,7 +775,7 @@ class _Home extends State<Home> {
                           height: 6,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(6),
-                            color: i == slide ? purple : Colors.white24,
+                            color: i == slide ? coral : Colors.white24,
                           ),
                         ),
                     ],
@@ -1022,23 +1033,28 @@ class _Home extends State<Home> {
               children: [
                 Image.asset('assets/animeon_icon.png', width: 24),
                 const SizedBox(width: 7),
-                const Text.rich(
-                  TextSpan(
-                    text: 'Ani',
-                    children: [
+                const Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text.rich(
                       TextSpan(
-                        text: 'Lux',
-                        style: TextStyle(color: purple),
+                        text: 'Ani',
+                        children: [
+                          TextSpan(
+                            text: 'Lux',
+                            style: TextStyle(color: coral),
+                          ),
+                        ],
                       ),
-                    ],
+                      style: heading,
+                    ),
                   ),
-                  style: heading,
                 ),
-                const Spacer(),
                 IconButton(
                   onPressed: inbox,
                   icon: Badge(
-                    isLabelVisible: alerts.isNotEmpty || buildNumber > 8,
+                    isLabelVisible: alerts.isNotEmpty || buildNumber > 9,
                     child: const Icon(Icons.notifications_none),
                   ),
                 ),
@@ -1102,10 +1118,7 @@ class _Home extends State<Home> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Row(
               children: [
-                const Text(
-                  'Каталог',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 21),
-                ),
+                const Text('Каталог', style: heading),
                 const SizedBox(width: 9),
                 box(Text('${rows.length}', style: caption), pad: 5),
                 const Spacer(),
@@ -1131,7 +1144,7 @@ class _Home extends State<Home> {
               onSubmitted: (_) => reload(1),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Найти аниме',
+                hintText: 'Поиск · ${labels[source.index]}',
                 contentPadding: EdgeInsets.zero,
                 prefixIcon: IconButton(
                   onPressed: () => reload(1),
@@ -1316,30 +1329,6 @@ class _Home extends State<Home> {
         _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
       },
     ),
-    bottomNavigationBar: BottomNavigationBar(
-      currentIndex: tab,
-      onTap: select,
-      selectedFontSize: 11,
-      unselectedFontSize: 11,
-      items: const [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.home_outlined),
-          label: 'Главная',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.explore_outlined),
-          label: 'Каталог',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.playlist_play),
-          label: 'Список',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.emoji_events_outlined),
-          label: 'Квесты',
-        ),
-        BottomNavigationBarItem(icon: Icon(Icons.menu), label: 'Меню'),
-      ],
-    ),
+    bottomNavigationBar: LuxBar(tab, select),
   );
 }

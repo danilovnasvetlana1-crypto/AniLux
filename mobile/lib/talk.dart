@@ -1,3 +1,4 @@
+import 'bubble.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'member.dart';
@@ -111,15 +112,121 @@ class Talk extends StatefulWidget {
 class _Talk extends State<Talk> {
   final input = TextEditingController();
   bool loading = false;
+  int filter = 0;
   List rows = [];
   String status = '';
   Timer? timer;
+  Widget friends() {
+    final filtered = rows.where((r) {
+      final friend = r['kind'] == 'follow' && r['follows'];
+      return switch (filter) {
+        1 => friend,
+        2 => r['kind'] == null,
+        3 => r['kind'] == 'follow' && !friend,
+        4 => r['kind'] == 'block',
+        _ => r['kind'] != 'block',
+      };
+    }).toList();
+    return Column(
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              for (final (i, label) in [
+                'Все',
+                'Друзья',
+                'Подписчики',
+                'Подписки',
+                'Блокировки',
+              ].indexed)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(label),
+                    selected: i == filter,
+                    onSelected: (_) => setState(() => filter = i),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? const Center(child: Text('Здесь пока пусто'))
+              : ListView.builder(
+                  itemCount: filtered.length,
+                  itemBuilder: (_, i) {
+                    final r = filtered[i];
+                    final blocked = r['kind'] == 'block',
+                        friend = r['kind'] == 'follow' && r['follows'];
+                    return ListTile(
+                      leading: Badge(
+                        isLabelVisible: (r['unread'] ?? 0) > 0,
+                        label: Text('${r["unread"]}'),
+                        child: monogram(r),
+                      ),
+                      title: Text(r['nick'], overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                        '${tag(r)}\n${blocked
+                            ? "Заблокирован"
+                            : friend
+                            ? r["preview"] ?? "Начать диалог"
+                            : r["follows"]
+                            ? "Подписчик"
+                            : "Подписка"}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      isThreeLine: true,
+                      onTap: friend
+                          ? () async {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      Talk(title: tag(r), person: r['place']),
+                                ),
+                              );
+                              if (mounted) load();
+                            }
+                          : null,
+                      trailing: TextButton(
+                        onPressed: () async {
+                          try {
+                            await talk(
+                              r['kind'] == null ? 'follow' : 'remove',
+                              person: r['place'],
+                            );
+                            if (mounted) load();
+                          } catch (_) {
+                            if (mounted)
+                              feedbackMessage(context, 'Действие недоступно');
+                          }
+                        },
+                        child: Text(
+                          blocked
+                              ? 'Вернуть'
+                              : r['kind'] == null
+                              ? 'Взаимно'
+                              : 'Отписаться',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
   bool get links => widget.person == null && widget.anime.isEmpty;
   @override
   void initState() {
     super.initState();
     load();
-    if (widget.person != null)
+    if (widget.person != null || links)
       timer = Timer.periodic(const Duration(seconds: 6), (_) => load());
   }
 
@@ -132,6 +239,7 @@ class _Talk extends State<Talk> {
 
   Future<void> load({bool send = false}) async {
     if (loading) return;
+    final draft = input.text;
     setState(() => loading = true);
     try {
       final data = await talk(
@@ -146,7 +254,7 @@ class _Talk extends State<Talk> {
       );
       if (!mounted) return;
       rows = links ? data : data['rows'];
-      if (send) input.clear();
+      if (send && input.text == draft) input.clear();
       status = links
           ? 'Взаимная подписка открывает личные сообщения'
           : widget.person == null
@@ -170,10 +278,12 @@ class _Talk extends State<Talk> {
     body: SafeArea(
       child: Column(
         children: [
-          if (loading) const LinearProgressIndicator(),
+          if (loading && rows.isEmpty) const LinearProgressIndicator(),
           Padding(padding: const EdgeInsets.all(12), child: Text(status)),
           Expanded(
-            child: rows.isEmpty
+            child: links && rows.isNotEmpty
+                ? friends()
+                : rows.isEmpty
                 ? Center(
                     child: Text(
                       links
@@ -186,70 +296,10 @@ class _Talk extends State<Talk> {
                     itemCount: rows.length,
                     itemBuilder: (_, i) {
                       final r = rows[i];
-                      if (links) {
-                        final blocked = r['kind'] == 'block',
-                            friend = r['kind'] == 'follow' && r['follows'];
-                        return ListTile(
-                          title: Text('${r["nick"]} · №${r["place"]}'),
-                          subtitle: Text(
-                            blocked
-                                ? 'Заблокирован'
-                                : friend
-                                ? 'Друг · написать'
-                                : r['follows']
-                                ? 'Подписчик'
-                                : 'Подписка',
-                          ),
-                          onTap: friend
-                              ? () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => Talk(
-                                      title: r['nick'],
-                                      person: r['place'],
-                                    ),
-                                  ),
-                                )
-                              : null,
-                          trailing: TextButton(
-                            onPressed: () async {
-                              try {
-                                await talk(
-                                  r['kind'] == null ? 'follow' : 'remove',
-                                  person: r['place'],
-                                );
-                                if (mounted) load();
-                              } catch (_) {
-                                if (context.mounted)
-                                  feedbackMessage(
-                                    context,
-                                    'Действие недоступно',
-                                  );
-                              }
-                            },
-                            child: Text(
-                              blocked
-                                  ? 'Разблокировать'
-                                  : r['kind'] == null
-                                  ? 'Взаимно'
-                                  : 'Отписаться',
-                            ),
-                          ),
-                        );
-                      }
-                      return ListTile(
-                        title: Text('${r["nick"]} · №${r["place"]}'),
-                        subtitle: Text(r['body']),
-                        trailing: r['mine']
-                            ? null
-                            : IconButton(
-                                icon: const Icon(Icons.more_vert),
-                                onPressed: () async {
-                                  await interact(context, r, message: true);
-                                  if (mounted) load();
-                                },
-                              ),
-                      );
+                      return Bubble(r, input, () async {
+                        await interact(context, r, message: true);
+                        if (mounted) load();
+                      });
                     },
                   ),
           ),

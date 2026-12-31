@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -95,6 +96,12 @@ Widget face(String? key, [double size = 54]) {
 
 List<String> badges(Member m) => [
   'Зритель',
+  'Новичок',
+  if (m['days'] >= 3) 'Странник',
+  if (m['seconds'] >= 3600) 'Киноман',
+  if (m['days'] >= 14) 'Хранитель',
+  if (points(m) >= 900) 'Звезда',
+  if (points(m) >= 3000) 'Легенда',
   if (founder(m)) 'Олд',
   if (points(m) >= 400) 'Сэнпай',
   if (points(m) >= 1500) 'Мастер',
@@ -105,104 +112,247 @@ String badge(Member m) => badges(m).contains(m['badge'])
     : founder(m)
     ? 'Олд'
     : 'Зритель';
+String cleanHandle(String value) =>
+    value.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
+bool validHandle(String h, int place) =>
+    RegExp(r'^[a-z][a-z0-9_]{2,23}$').hasMatch(h) &&
+    (!h.startsWith('lux_') || h == 'lux_$place');
+
+class Horizon extends CustomPainter {
+  final int tone;
+  Horizon(this.tone);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final sun = Offset(w * .77, h * .4);
+    final color = Color.lerp(Color(tones[tone]), const Color(0xffffbca6), .76)!;
+    canvas.drawCircle(sun, 36, Paint()..color = color);
+    final stars = Paint()..color = Colors.white70;
+    for (int i = 1; i <= 32; i++) {
+      canvas.drawCircle(
+        Offset(w * ((i * 47) % 101) / 101, h * ((i * i * 23) % 97) / 136),
+        i % 3 == 0 ? 1.3 : .6,
+        stars,
+      );
+    }
+    for (int i = 0; i < 3; i++) {
+      final path = Path()..moveTo(0, h);
+      for (int j = 0; j <= 14; j++) {
+        path.lineTo(
+          w * j / 14,
+          h * (.31 + .13 * i + ((j * 29 + i * 13) % 17) / 60),
+        );
+      }
+      path
+        ..lineTo(w, h)
+        ..close();
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = Color.lerp(
+            Color(tones[tone]),
+            const Color(0xff151527),
+            .49 + .24 * i,
+          )!,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(Horizon old) => tone != old.tone;
+}
+
 Widget banner(Member m, {VoidCallback? tap, ImageProvider? wall}) {
-  final xp = points(m), title = badge(m);
+  final xp = points(m), title = badge(m), tone = m['theme'] as int;
+  Widget stat(String a, String b) => Expanded(
+    child: Column(
+      children: [
+        FittedBox(
+          child: Text(
+            a,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+        ),
+        Text(b, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+      ],
+    ),
+  );
   return Container(
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(28),
-      image: wall == null
-          ? null
-          : DecorationImage(image: wall, fit: BoxFit.cover),
-      gradient: LinearGradient(
-        colors: [Color(tones[m['theme']]), const Color(0xff100f18)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
+      color: const Color(0xff17172a),
+      border: Border.all(color: Colors.white12),
     ),
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(18, 28, 18, 18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x11090910), Color(0xeb100e1d), Color(0xff100f19)],
-        ),
-      ),
-      child: Column(
-        children: [
-          InkWell(
-            onTap: tap,
-            borderRadius: BorderRadius.circular(60),
-            child: Stack(
-              children: [
-                AvatarRing(m['frame'] ?? 0, face(m['avatar'], 96)),
-                if (tap != null)
-                  const Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: CircleAvatar(
-                      radius: 15,
-                      backgroundColor: Colors.deepPurpleAccent,
-                      child: Icon(Icons.edit, size: 16, color: Colors.white),
+    child: Column(
+      children: [
+        SizedBox(
+          height: 182,
+          child: Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              Positioned.fill(
+                bottom: 56,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [const Color(0xff16112f), Color(tones[tone])],
+                    ),
+                    image: wall == null
+                        ? null
+                        : DecorationImage(image: wall, fit: BoxFit.cover),
+                  ),
+                  child: wall == null
+                      ? CustomPaint(painter: Horizon(tone))
+                      : null,
+                ),
+              ),
+              Positioned(
+                left: 12,
+                top: 12,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      '№ ${m["place"]}',
+                      style: const TextStyle(fontFamily: 'Mono', fontSize: 11),
                     ),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            m['nick'] ?? 'Ваш профиль',
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontFamily: 'Dela', fontSize: 21),
-          ),
-          if (title != 'Без титула')
-            Text(
-              '✦  $title  ✦',
-              style: TextStyle(
-                color: title == 'Олд'
-                    ? const Color(0xffffdc80)
-                    : const Color(0xffc9b7ff),
-                fontWeight: FontWeight.w900,
-                fontSize: 17,
-                shadows: [
-                  Shadow(
-                    color: title == 'Олд' ? Colors.orange : Colors.purpleAccent,
-                    blurRadius: 14,
+                ),
+              ),
+              Positioned(
+                bottom: 5,
+                child: InkWell(
+                  onTap: tap,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      AvatarRing(m['frame'] ?? 0, face(m['avatar'], 96)),
+                      if (tap != null)
+                        const Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: CircleAvatar(
+                            radius: 15,
+                            backgroundColor: Color(0xffb53959),
+                            child: Icon(
+                              Icons.edit,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+          child: Column(
+            children: [
+              Text(
+                m['nick'] ?? 'Ваш профиль',
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontFamily: 'Dela', fontSize: 21),
+              ),
+              InkWell(
+                onTap: () async {
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text: '@${m["handle"] ?? "lux_${m["place"]}"}',
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Text(
+                    '@${m["handle"] ?? "lux_${m["place"]}"}',
+                    style: const TextStyle(
+                      fontFamily: 'Mono',
+                      fontSize: 13,
+                      color: Color(0xffffa2a4),
+                    ),
+                  ),
+                ),
+              ),
+              if (title != 'Без титула')
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: title == 'Олд' ? Colors.amber : Colors.white24,
+                    ),
+                    color: Colors.white.withAlpha(10),
+                  ),
+                  child: Text(
+                    '✦  $title  ✦',
+                    style: TextStyle(
+                      color: title == 'Олд'
+                          ? Colors.amberAccent
+                          : const Color(0xffe2ccff),
+                      fontWeight: FontWeight.bold,
+                      shadows: [
+                        Shadow(
+                          color: title == 'Олд'
+                              ? Colors.orange
+                              : Colors.deepPurpleAccent,
+                          blurRadius: 12,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (m['bio'] != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(m['bio'], textAlign: TextAlign.center),
+                ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  stat('${1 + xp ~/ 100}', 'Уровень'),
+                  stat(
+                    '${m["seconds"] ~/ 3600} ч ${m["seconds"] ~/ 60 % 60} м',
+                    'Просмотр',
+                  ),
+                  stat('${m["days"]}', 'Дней входа'),
                 ],
               ),
-            ),
-          if (m['bio'] != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
-              child: Text(
-                m['bio'],
-                textAlign: TextAlign.center,
-                maxLines: 6,
-                overflow: TextOverflow.ellipsis,
+              const SizedBox(height: 16),
+              LinearProgressIndicator(
+                value: xp % 100 / 100,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(10),
+                color: const Color(0xffff858c),
+                backgroundColor: Colors.white12,
               ),
-            ),
-          const Divider(color: Colors.white12),
-          Text(
-            'Уровень ${1 + xp ~/ 100}    ·    ${xp % 100} / 100 XP    ·    №${m["place"]}',
+              const SizedBox(height: 6),
+              Text(
+                '${xp % 100} / 100 XP   ·   до следующего уровня ${100 - xp % 100} XP',
+                style: const TextStyle(fontSize: 11, color: Colors.white70),
+              ),
+            ],
           ),
-          const SizedBox(height: 9),
-          LinearProgressIndicator(
-            value: xp % 100 / 100,
-            color: const Color(0xffb59aff),
-            minHeight: 6,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            '${m["seconds"] ~/ 3600} ч ${m["seconds"] ~/ 60 % 60} мин в аниме    •    Дней входа  ${m["days"]}',
-            style: const TextStyle(color: Colors.white70),
-          ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }
@@ -236,6 +386,10 @@ class Editor extends StatefulWidget {
 }
 
 class _Editor extends State<Editor> {
+  int page = 0;
+  late final handle = TextEditingController(
+    text: widget.data['handle'] ?? 'lux_${widget.data["place"]}',
+  );
   late final nick = TextEditingController(text: widget.data['nick']),
       bio = TextEditingController(text: widget.data['bio']);
   late String? pic = widget.data['avatar'] ?? '25';
@@ -247,6 +401,7 @@ class _Editor extends State<Editor> {
   bool busy = false;
   @override
   void dispose() {
+    handle.dispose();
     nick.dispose();
     bio.dispose();
     super.dispose();
@@ -296,6 +451,7 @@ class _Editor extends State<Editor> {
 
   Member get draft => {
     'nick': nick.text.trim(),
+    'handle': cleanHandle(handle.text),
     'bio': bio.text.trim().isEmpty ? null : bio.text.trim(),
     'avatar': pic,
     'theme': tone,
@@ -307,10 +463,19 @@ class _Editor extends State<Editor> {
     if (busy) return;
     FocusScope.of(context).unfocus();
     final fields = draft;
+    if (!validHandle(fields['handle'], widget.data['place'])) {
+      page = 0;
+      setState(
+        () => error =
+            'Юзернейм от 3 до 24 символов. Начните с латинской буквы, далее буквы, цифры или _. Префикс lux_ зарезервирован.',
+      );
+      return;
+    }
     final name = nick.text.trim();
     if (name.characters.length < 2 ||
         name.runes.length > 24 ||
         bio.text.trim().runes.length > 180) {
+      page = 0;
       setState(
         () => error = bio.text.trim().runes.length > 180
             ? 'Сократите описание до 180 символов'
@@ -337,7 +502,7 @@ class _Editor extends State<Editor> {
         setState(() {
           busy = false;
           error = e is PostgrestException && e.code == '23505'
-              ? 'Ник уже занят. Выберите другой.'
+              ? 'Ник или @юзернейм уже занят. Выберите другой.'
               : e is PostgrestException
               ? 'Не удалось сохранить профиль. Код ${e.code}. Повторите попытку.'
               : e is StateError
@@ -374,110 +539,171 @@ class _Editor extends State<Editor> {
       child: ListView(
         padding: const EdgeInsets.all(18),
         children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (i, label) in ['Профиль', 'Аватар', 'Стиль'].indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6, bottom: 10),
+                    child: ChoiceChip(
+                      showCheckmark: false,
+                      label: Text(label),
+                      selected: page == i,
+                      onSelected: (_) {
+                        FocusScope.of(context).unfocus();
+                        setState(() => page = i);
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
           banner({
             ...widget.data,
             ...draft,
             if (nick.text.trim().isEmpty) 'nick': 'Ваш ник',
           }),
-          TextField(
-            controller: nick,
-            maxLength: 24,
-            decoration: const InputDecoration(
-              labelText: 'Ник',
-              hintText: 'От 2 до 24 символов',
+          const SizedBox(height: 16),
+          if (page == 0) ...[
+            TextField(
+              controller: nick,
+              maxLength: 24,
+              decoration: const InputDecoration(
+                labelText: 'Ник',
+                hintText: 'От 2 до 24 символов',
+              ),
+              onChanged: (_) => setState(() {}),
             ),
-            onChanged: (_) => setState(() {}),
-          ),
-          TextField(
-            controller: bio,
-            maxLength: 180,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'О себе (необязательно)',
+            TextField(
+              controller: handle,
+              maxLength: 24,
+              inputFormatters: [FilteringTextInputFormatter.deny('@')],
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(
+                prefixText: '@',
+                labelText: 'Юзернейм',
+                helperText: '3–24 символа · a–z, 0–9 и _',
+              ),
+              onChanged: (_) => setState(() {}),
             ),
-            onChanged: (_) => setState(() {}),
-          ),
-          const Text('Аватар  ·  Pokémon / PokeAPI'),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final p in portraits.entries)
-                Tooltip(
-                  message: p.value,
-                  child: InkWell(
-                    onTap: () => setState(() => pic = p.key.toString()),
-                    child: CircleAvatar(
-                      radius: 30,
-                      backgroundColor: pic == p.key.toString()
-                          ? Colors.deepPurpleAccent
-                          : Colors.transparent,
-                      child: face(p.key.toString()),
+            TextField(
+              controller: bio,
+              maxLength: 180,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'О себе (необязательно)',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ] else if (page == 1) ...[
+            const Text(
+              'Аватар',
+              style: TextStyle(fontFamily: 'Dela', fontSize: 17),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final p in portraits.entries)
+                  Tooltip(
+                    message: p.value,
+                    child: InkWell(
+                      onTap: () => setState(() => pic = p.key.toString()),
+                      child: CircleAvatar(
+                        radius: 30,
+                        backgroundColor: pic == p.key.toString()
+                            ? Colors.deepPurpleAccent
+                            : Colors.transparent,
+                        child: face(p.key.toString()),
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
-          TextButton.icon(
-            onPressed: gallery,
-            icon: const Icon(Icons.photo_outlined),
-            label: const Text('Выбрать из галереи'),
-          ),
-          const Text('Фон профиля'),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 9,
-            runSpacing: 8,
-            children: [
-              for (int i = 0; i < tones.length; i++)
-                InkWell(
-                  onTap: () => setState(() => tone = i),
-                  child: CircleAvatar(
-                    backgroundColor: Color(tones[i]),
-                    child: tone == i
-                        ? const Icon(Icons.check, color: Colors.white)
-                        : null,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const SizedBox(height: 14),
-          const Text('Рамка аватара'),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (int i = 0; i < 4; i++)
-                ChoiceChip(
-                  label: Text(['Ирис', 'Сакура', 'Лёд', 'Солнце'][i]),
-                  selected: frame == i,
-                  onSelected: (_) => setState(() => frame = i),
-                ),
-            ],
-          ),
-          const Text('Титул'),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final b in badges(widget.data))
-                ChoiceChip(
-                  label: Text(b),
-                  selected: b == chosen,
-                  onSelected: (_) => setState(() => chosen = b),
-                ),
-            ],
-          ),
-          const Text('Сэнпай с уровня 5 · Мастер с уровня 16'),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Показывать профиль зрителям'),
-            subtitle: const Text(
-              'Другие участники увидят фото, ник, описание, титул, номер и статистику и смогут поставить лайк.',
+              ],
             ),
-            value: visible,
-            onChanged: (v) => setState(() => visible = v),
-          ),
+            TextButton.icon(
+              onPressed: gallery,
+              icon: const Icon(Icons.photo_outlined),
+              label: const Text('Выбрать из галереи'),
+            ),
+            const Text('Фон профиля'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 9,
+              runSpacing: 8,
+              children: [
+                for (int i = 0; i < tones.length; i++)
+                  InkWell(
+                    onTap: () => setState(() => tone = i),
+                    child: CircleAvatar(
+                      backgroundColor: Color(tones[i]),
+                      child: tone == i
+                          ? const Icon(Icons.check, color: Colors.white)
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Рамка аватара',
+              style: TextStyle(fontFamily: 'Dela', fontSize: 17),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (int i = 0; i < 8; i++)
+                  ChoiceChip(
+                    label: Text(
+                      [
+                        'Ирис',
+                        'Сакура',
+                        'Лёд',
+                        'Солнце',
+                        'Мята',
+                        'Затмение',
+                        'Аврора',
+                        'Пламя',
+                      ][i],
+                    ),
+                    selected: frame == i,
+                    onSelected: (_) => setState(() => frame = i),
+                  ),
+              ],
+            ),
+          ] else ...[
+            const Text(
+              'Титул',
+              style: TextStyle(fontFamily: 'Dela', fontSize: 17),
+            ),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final b in badges(widget.data))
+                  ChoiceChip(
+                    label: Text(b),
+                    selected: b == chosen,
+                    onSelected: (_) => setState(() => chosen = b),
+                  ),
+              ],
+            ),
+            const Text(
+              'Странник за 3 дня входа · Киноман за 1 час просмотра · Хранитель за 14 дней входа\nСэнпай с уровня 5 · Звезда с 10 · Мастер с 16 · Легенда с 31',
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (page == 0)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Показывать профиль зрителям'),
+              subtitle: const Text(
+                'Открывает поиск по @юзернейму, фото, описание, титул, статистику и лайки. Ник и @юзернейм видны в чатах независимо от настройки.',
+              ),
+              value: visible,
+              onChanged: (v) => setState(() => visible = v),
+            ),
 
           FilledButton(
             onPressed: busy ? null : save,
@@ -662,6 +888,10 @@ class _AvatarRing extends State<AvatarRing>
       Colors.pinkAccent,
       Colors.cyanAccent,
       Colors.amber,
+      Colors.tealAccent,
+      const Color(0xffa19cff),
+      const Color(0xff82eaff),
+      const Color(0xffff634e),
     ][widget.frame];
     return Stack(
       alignment: Alignment.center,
@@ -682,8 +912,54 @@ class _AvatarRing extends State<AvatarRing>
             ),
           ),
         ),
+        if (widget.frame >= 4)
+          RotationTransition(
+            turns: spin,
+            child: CustomPaint(
+              size: const Size.square(110),
+              painter: Orbit(color, widget.frame),
+            ),
+          ),
         widget.child,
       ],
     );
   }
+}
+
+class Orbit extends CustomPainter {
+  final Color color;
+  final int kind;
+  Orbit(this.color, this.kind);
+  @override
+  void paint(Canvas c, Size size) {
+    c.translate(55, 55);
+    final n = [12, 4, 8, 16][kind - 4];
+    for (int i = 0; i < n; i++) {
+      c.rotate(6.283185307 / n);
+      final paint = Paint()..color = i.isEven ? color : Colors.white;
+      if (kind == 5 || kind == 6) {
+        c.drawPath(
+          Path()
+            ..moveTo(0, 59)
+            ..lineTo(4, 52)
+            ..lineTo(0, 48)
+            ..lineTo(-4, 52)
+            ..close(),
+          paint,
+        );
+      } else {
+        c.drawOval(
+          Rect.fromCenter(
+            center: const Offset(0, 53),
+            width: kind == 7 ? 3 : 5,
+            height: kind == 7 ? 11 : 5,
+          ),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(Orbit old) => kind != old.kind;
 }
