@@ -302,20 +302,41 @@ Widget banner(Member m, {VoidCallback? tap, ImageProvider? wall}) {
                     ),
                     color: Colors.white.withAlpha(10),
                   ),
-                  child: Text(
-                    '✦  $title  ✦',
-                    style: TextStyle(
+                  child: IconTheme(
+                    data: IconThemeData(
+                      size: 14,
                       color: title == 'Олд'
                           ? Colors.amberAccent
                           : const Color(0xffe2ccff),
-                      fontWeight: FontWeight.bold,
-                      shadows: [
-                        Shadow(
-                          color: title == 'Олд'
-                              ? Colors.orange
-                              : Colors.deepPurpleAccent,
-                          blurRadius: 12,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.auto_awesome),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: title == 'Олд'
+                                  ? Colors.amberAccent
+                                  : const Color(0xffe2ccff),
+                              shadows: [
+                                Shadow(
+                                  color: title == 'Олд'
+                                      ? Colors.orange
+                                      : Colors.deepPurpleAccent,
+                                  blurRadius: 12,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.auto_awesome),
                       ],
                     ),
                   ),
