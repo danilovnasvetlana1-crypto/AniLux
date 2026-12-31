@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" fill="none">
+  <!-- Фоновый ореол -->
+  <circle cx="95" cy="90" r="72" fill="#7C4DFF" fill-opacity="0.06"/>
+
+  <!-- Линза лупы -->
+  <circle
+    cx="88"
+    cy="86"
+    r="38"
+    stroke="#7C4DFF"
+    stroke-opacity="0.4"
+    stroke-width="2.5"
+    fill="#7C4DFF"
+    fill-opacity="0.06"
+  />
+
+  <!-- Внутренний круг линзы — отблеск -->
+  <circle cx="88" cy="86" r="28" stroke="#7C4DFF" stroke-opacity="0.12" stroke-width="1" fill="none"/>
+
+  <!-- Ручка лупы -->
+  <line
+    x1="116"
+    y1="114"
+    x2="148"
+    y2="148"
+    stroke="#7C4DFF"
+    stroke-opacity="0.4"
+    stroke-width="4"
+    stroke-linecap="round"
+  />
+
+  <!-- Вопросительный знак внутри линзы -->
+  <path
+    d="M83 96 C83 90 88 88 88 84 C88 80 85 78 82 79"
+    stroke="#7C4DFF"
+    stroke-opacity="0.35"
+    stroke-width="2.5"
+    stroke-linecap="round"
+    fill="none"
+  />
+  <circle cx="88" cy="99" r="2" fill="#7C4DFF" fill-opacity="0.35"/>
+
+  <!-- Декоративные точки вокруг — «ничего не найдено» -->
+  <circle cx="52" cy="60" r="3" fill="#7C4DFF" fill-opacity="0.15"/>
+  <circle cx="130" cy="58" r="2" fill="#7C4DFF" fill-opacity="0.12"/>
+  <circle cx="46" cy="110" r="2.5" fill="#7C4DFF" fill-opacity="0.12"/>
+  <circle cx="136" cy="112" r="2" fill="#7C4DFF" fill-opacity="0.1"/>
+  <circle cx="90" cy="46" r="2" fill="#7C4DFF" fill-opacity="0.1"/>
+</svg>

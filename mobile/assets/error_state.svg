@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" fill="none">
+  <!-- Фоновый ореол — красноватый для ошибки, но через violet tint -->
+  <circle cx="100" cy="100" r="80" fill="#7C4DFF" fill-opacity="0.05"/>
+  <circle cx="100" cy="100" r="55" fill="#E74B4B" fill-opacity="0.04"/>
+
+  <!-- Треугольник предупреждения -->
+  <path
+    d="M100 42 L160 148 L40 148 Z"
+    stroke="#E74B4B"
+    stroke-opacity="0.45"
+    stroke-width="2.5"
+    fill="#E74B4B"
+    fill-opacity="0.07"
+    stroke-linejoin="round"
+  />
+
+  <!-- Внутренний треугольник — глубина -->
+  <path
+    d="M100 56 L150 140 L50 140 Z"
+    stroke="#E74B4B"
+    stroke-opacity="0.12"
+    stroke-width="1"
+    fill="none"
+    stroke-linejoin="round"
+  />
+
+  <!-- Восклицательный знак -->
+  <rect x="96.5" y="80" width="7" height="34" rx="3.5" fill="#E74B4B" fill-opacity="0.5"/>
+  <circle cx="100" cy="126" r="4" fill="#E74B4B" fill-opacity="0.5"/>
+
+  <!-- Декоративные молнии по углам — разрыв соединения -->
+  <path d="M42 56 L38 68 L45 68 L39 80" stroke="#7C4DFF" stroke-opacity="0.2"
+        stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M158 54 L154 66 L161 66 L155 78" stroke="#7C4DFF" stroke-opacity="0.2"
+        stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- Орбитальная дуга — что-то пошло не так -->
+  <path
+    d="M62 100 C62 70 138 70 138 100"
+    stroke="#7C4DFF"
+    stroke-opacity="0.15"
+    stroke-width="1"
+    stroke-dasharray="4 3"
+    fill="none"
+  />
+</svg>

@@ -1,3 +1,4 @@
+import 'design.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -5,7 +6,8 @@ import 'catalog.dart';
 
 class Episodes extends StatefulWidget {
   final Json item;
-  const Episodes(this.item, {super.key});
+  final VoidCallback onPlay;
+  const Episodes(this.item, {super.key, required this.onPlay});
   @override
   State<Episodes> createState() => _Episodes();
 }
@@ -34,19 +36,22 @@ class _Episodes extends State<Episodes> {
           itemCount: items.length,
           separatorBuilder: (_, i) => const SizedBox(width: 8),
           itemBuilder: (_, i) => Center(
-            child: OutlinedButton.icon(
+            child: FilledButton.icon(
               icon: const Icon(Icons.play_arrow),
               label: Text(items[i].name),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => Player(
-                    items[i],
-                    '${widget.item['key']}:${items[i].name}',
-                    items[i].streams.keys.first,
+              onPressed: () {
+                widget.onPlay();
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Player(
+                      items[i],
+                      '${widget.item['key']}:${items[i].name}',
+                      items[i].streams.keys.first,
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ),
@@ -135,7 +140,10 @@ class _Player extends State<Player> {
             ],
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(widget.quality),
+              child: Text(
+                widget.quality,
+                style: caption.copyWith(color: lilac),
+              ),
             ),
           ),
         ],
@@ -164,8 +172,14 @@ class _Player extends State<Player> {
                       ),
                       if (v.isBuffering) const LinearProgressIndicator(),
                       VideoProgressIndicator(
+                        /* colors set below */
                         controller,
                         allowScrubbing: true,
+                        colors: const VideoProgressColors(
+                          playedColor: purple,
+                          bufferedColor: Colors.white30,
+                          backgroundColor: panel,
+                        ),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                       Row(
