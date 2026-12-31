@@ -11,7 +11,7 @@ const vost = 'https://api.animevost.org/v1';
 const graph = r'''query Catalog($page:Int!, $search:String){
  Page(page:$page, perPage:20){
  media(type:ANIME,isAdult:false,search:$search,sort:POPULARITY_DESC){
- id title{romaji english native} coverImage{large} seasonYear episodes averageScore description(asHtml:false)
+ id title{romaji english native} coverImage{large} seasonYear status format genres episodes averageScore description(asHtml:false)
  }}}''';
 
 Future<List<Json>> fetch(Source s, String query, int page) async {
@@ -125,6 +125,32 @@ Json normalize(Source s, Json r) {
     'source': labels[s.index],
     'title': title,
     'photo': photo,
+    'year': year?.toString() ?? '',
+    'score': double.tryParse('$score') ?? 0.0,
+    'format':
+        (r['kind'] ??
+                r['format'] ??
+                (r['type'] is Map ? r['type']['value'] : r['type']) ??
+                '')
+            .toString()
+            .toUpperCase(),
+    'ongoing':
+        r['is_ongoing'] == true ||
+        ['ongoing', 'RELEASING'].contains(r['status']),
+    'alt': s == Source.libria
+        ? r['name']['english']
+        : s == Source.shiki
+        ? r['name']
+        : s == Source.list
+        ? r['title']['native']
+        : null,
+    'genres': r['genres'] is List
+        ? [for (final g in r['genres']) g is Map ? g['name'] : g]
+        : (r['genre'] ?? '')
+              .toString()
+              .split(', ')
+              .where((v) => v.isNotEmpty)
+              .toList(),
     'meta': [
       if (year != null) '$year',
       if (count != null && count != 0) '$count эп.',

@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'dart:async';
 import 'design.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
@@ -29,31 +31,42 @@ class _Episodes extends State<Episodes> {
         );
       final items = snap.requireData;
       if (items.isEmpty) return const Text('Нет доступных серий');
-      return SizedBox(
-        height: 58,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: items.length,
-          separatorBuilder: (_, i) => const SizedBox(width: 8),
-          itemBuilder: (_, i) => Center(
-            child: FilledButton.icon(
-              icon: const Icon(Icons.play_arrow),
-              label: Text(items[i].name),
-              onPressed: () {
-                widget.onPlay();
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => Player(
-                      items[i],
-                      '${widget.item['key']}:${items[i].name}',
-                      items[i].streams.keys.first,
-                    ),
-                  ),
-                );
-              },
+
+      return FilledButton(
+        onPressed: () {
+          widget.onPlay();
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => Player(widget.item, items)),
+          );
+        },
+        style: FilledButton.styleFrom(padding: const EdgeInsets.all(13)),
+        child: Row(
+          children: [
+            const CircleAvatar(
+              backgroundColor: Colors.white24,
+              child: Icon(Icons.play_arrow, color: Colors.white),
             ),
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Смотреть · ${items.first.name}',
+                    style: const TextStyle(fontSize: 16),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    widget.item['source'],
+                    style: caption.copyWith(color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right),
+          ],
         ),
       );
     },
@@ -61,18 +74,23 @@ class _Episodes extends State<Episodes> {
 }
 
 class Player extends StatefulWidget {
-  final Episode episode;
-  final String progressKey, quality;
-  const Player(this.episode, this.progressKey, this.quality, {super.key});
+  final Json item;
+  final List<Episode> episodes;
+  const Player(this.item, this.episodes, {super.key});
   @override
   State<Player> createState() => _Player();
 }
 
 class _Player extends State<Player> {
-  late final controller = VideoPlayerController.networkUrl(
-    widget.episode.streams[widget.quality]!,
-  );
-  late final Future<void> ready;
+  int index = 0;
+  String? quality;
+  bool visible = true, locked = false;
+  double speed = 1;
+  Timer? hide;
+  Episode get episode => widget.episodes[index];
+  String get progressKey => '${widget.item["key"]}:${episode.name}';
+  late VideoPlayerController controller;
+  late Future<void> ready;
   SharedPreferences? prefs;
   int last = 0;
   void save({bool force = false}) {
@@ -81,129 +99,382 @@ class _Player extends State<Player> {
     final seconds = v.position.inSeconds;
     if (!force && (seconds - last).abs() < 5) return;
     last = seconds;
-    prefs?.setInt(widget.progressKey, v.isCompleted ? 0 : seconds);
+    prefs?.setInt(progressKey, v.isCompleted ? 0 : seconds);
   }
 
   Future<void> start() async {
+    final current = controller;
     prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
+    if (!mounted || current != controller) return;
     await controller.initialize().timeout(const Duration(seconds: 30));
-    if (!mounted) return;
-    final seconds = prefs!.getInt(widget.progressKey) ?? 0;
+    if (!mounted || current != controller) return;
+    final seconds = prefs!.getInt(progressKey) ?? 0;
     if (seconds > 0 && seconds < controller.value.duration.inSeconds) {
       await controller.seekTo(Duration(seconds: seconds));
     }
-    if (!mounted) return;
+    if (!mounted || current != controller) return;
     controller.addListener(save);
-    await controller.play();
+    await controller.setPlaybackSpeed(speed);
+    if (mounted && current == controller) {
+      await current.play();
+      schedule();
+    }
+  }
+
+  void schedule() {
+    hide?.cancel();
+    hide = Timer(const Duration(seconds: 4), () {
+      if (mounted && controller.value.isPlaying)
+        setState(() => visible = false);
+    });
+  }
+
+  void load() {
+    last = 0;
+    controller = VideoPlayerController.networkUrl(
+      episode.streams[quality] ?? episode.streams.values.first,
+    );
+    ready = start();
+  }
+
+  void change(int i, [String? q]) {
+    save(force: true);
+    controller.removeListener(save);
+    controller.dispose();
+    setState(() {
+      index = i;
+      quality = q;
+      load();
+    });
   }
 
   @override
   void initState() {
     super.initState();
-    ready = start();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    load();
   }
 
   @override
   void dispose() {
+    hide?.cancel();
     save(force: true);
     controller.removeListener(save);
     controller.dispose();
+    SystemChrome.setPreferredOrientations([]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
-  String time(Duration d) => d.toString().split('.').first;
+  String time(Duration d) =>
+      '${d.inMinutes.toString().padLeft(2, "0")}:${(d.inSeconds % 60).toString().padLeft(2, "0")}';
+  void choices(List<String> options, ValueChanged<int> select) {
+    hide?.cancel();
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => ListView.builder(
+        shrinkWrap: true,
+        itemCount: options.length,
+        itemBuilder: (_, i) => ListTile(
+          title: Text(options[i]),
+          onTap: () {
+            Navigator.pop(c);
+            select(i);
+          },
+        ),
+      ),
+    ).whenComplete(schedule);
+  }
+
+  void qualities() => choices(
+    ['Авто', ...episode.streams.keys],
+    (i) => change(index, i == 0 ? null : episode.streams.keys.elementAt(i - 1)),
+  );
   @override
-  Widget build(BuildContext context) {
-    const error = Text('Источник не смог воспроизвести серию');
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: Text(widget.episode.name),
-        actions: [
-          PopupMenuButton<String>(
-            initialValue: widget.quality,
-            onSelected: (quality) {
-              save(force: true);
-              controller.pause();
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      Player(widget.episode, widget.progressKey, quality),
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    body: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        setState(() => visible = !visible);
+        schedule();
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          FutureBuilder<void>(
+            future: ready,
+            builder: (_, s) {
+              if (s.hasError)
+                return const Center(
+                  child: Text(
+                    'Не удалось загрузить видео. Выберите другое качество.',
+                  ),
+                );
+              if (s.connectionState != ConnectionState.done)
+                return const Center(child: CircularProgressIndicator());
+              return Center(
+                child: AspectRatio(
+                  aspectRatio: controller.value.aspectRatio,
+                  child: VideoPlayer(controller),
                 ),
               );
             },
-            itemBuilder: (_) => [
-              for (final quality in widget.episode.streams.keys)
-                PopupMenuItem(value: quality, child: Text(quality)),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                widget.quality,
-                style: caption.copyWith(color: lilac),
+          ),
+          if (visible && locked)
+            Center(
+              child: IconButton.filled(
+                onPressed: () => setState(() => locked = false),
+                icon: const Icon(Icons.lock_open),
               ),
             ),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: FutureBuilder<void>(
-            future: ready,
-            builder: (_, snap) {
-              if (snap.hasError) return error;
-              if (snap.connectionState != ConnectionState.done)
-                return const CircularProgressIndicator();
-              return ValueListenableBuilder<VideoPlayerValue>(
-                valueListenable: controller,
-                builder: (_, v, child) {
-                  if (v.hasError) return error;
-                  return Column(
-                    children: [
-                      Expanded(
-                        child: Center(
-                          child: AspectRatio(
-                            aspectRatio: v.aspectRatio,
-                            child: VideoPlayer(controller),
-                          ),
-                        ),
+          if (visible && !locked)
+            DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black87,
+                    Colors.transparent,
+                    Colors.transparent,
+                    Colors.black,
+                  ],
+                  stops: [0, .32, .62, 1],
+                ),
+              ),
+              child: SafeArea(
+                child: ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable: controller,
+                  builder: (_, v, child) {
+                    void jump(int d) {
+                      controller.seekTo(v.position + Duration(seconds: d));
+                      schedule();
+                    }
+
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
                       ),
-                      if (v.isBuffering) const LinearProgressIndicator(),
-                      VideoProgressIndicator(
-                        /* colors set below */
-                        controller,
-                        allowScrubbing: true,
-                        colors: const VideoProgressColors(
-                          playedColor: purple,
-                          bufferedColor: Colors.white30,
-                          backgroundColor: panel,
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      child: Stack(
                         children: [
-                          IconButton(
-                            onPressed: v.isPlaying
-                                ? controller.pause
-                                : controller.play,
-                            icon: Icon(
-                              v.isPlaying ? Icons.pause : Icons.play_arrow,
+                          Align(
+                            alignment: Alignment.topCenter,
+                            child: Row(
+                              children: [
+                                const BackButton(),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        widget.item['title'],
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${episode.name.toUpperCase()} · ${widget.item["source"]}',
+                                        style: caption.copyWith(
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () =>
+                                      setState(() => locked = true),
+                                  icon: const Icon(Icons.lock_outline),
+                                ),
+                                IconButton(
+                                  onPressed: qualities,
+                                  icon: const Icon(Icons.settings_outlined),
+                                ),
+                              ],
                             ),
                           ),
-                          Text('${time(v.position)} / ${time(v.duration)}'),
+                          if (v.isInitialized && !v.hasError)
+                            Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    onPressed: () => jump(-10),
+                                    icon: const Icon(Icons.replay_10, size: 30),
+                                  ),
+                                  const SizedBox(width: 28),
+                                  IconButton.filled(
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: purple,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.all(13),
+                                    ),
+                                    onPressed: () {
+                                      v.isPlaying
+                                          ? controller.pause()
+                                          : controller.play();
+                                      schedule();
+                                    },
+                                    icon: Icon(
+                                      v.isPlaying
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                      size: 40,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 28),
+                                  IconButton(
+                                    onPressed: () => jump(10),
+                                    icon: const Icon(
+                                      Icons.forward_10,
+                                      size: 30,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (v.hasError)
+                            const Center(child: Text('Ошибка воспроизведения')),
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      time(v.position),
+                                      style: caption.copyWith(
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Slider(
+                                        activeColor: Colors.white,
+                                        inactiveColor: Colors.white24,
+                                        value: v.position.inMilliseconds
+                                            .toDouble()
+                                            .clamp(
+                                              0.0,
+                                              v.duration.inMilliseconds
+                                                  .toDouble(),
+                                            ),
+                                        max: v.duration.inMilliseconds
+                                            .toDouble(),
+                                        onChanged: (ms) {
+                                          controller.seekTo(
+                                            Duration(milliseconds: ms.round()),
+                                          );
+                                          schedule();
+                                        },
+                                      ),
+                                    ),
+                                    Text(
+                                      time(v.duration),
+                                      style: caption.copyWith(
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    children: [
+                                      IconButton(
+                                        onPressed: index == 0
+                                            ? null
+                                            : () => change(index - 1),
+                                        icon: const Icon(
+                                          Icons.skip_previous_outlined,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        onPressed:
+                                            index + 1 == widget.episodes.length
+                                            ? null
+                                            : () => change(index + 1),
+                                        icon: const Icon(
+                                          Icons.skip_next_outlined,
+                                        ),
+                                      ),
+                                      SizedBox(
+                                        width:
+                                            MediaQuery.sizeOf(context).width *
+                                            .22,
+                                      ),
+                                      pill(
+                                        widget.item['source'],
+                                        icon: Icons.translate,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      pill(
+                                        '${index + 1} / ${widget.episodes.length}',
+                                        icon: Icons.playlist_play,
+                                        tap: () => choices(
+                                          widget.episodes
+                                              .map((e) => e.name)
+                                              .toList(),
+                                          (i) => change(i),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      pill(
+                                        '${speed}×',
+                                        icon: Icons.speed,
+                                        tap: () {
+                                          const speeds = [
+                                            .5,
+                                            .75,
+                                            1.0,
+                                            1.25,
+                                            1.5,
+                                            2.0,
+                                          ];
+                                          choices(
+                                            [for (final x in speeds) '${x}×'],
+                                            (i) {
+                                              setState(() => speed = speeds[i]);
+                                              controller.setPlaybackSpeed(
+                                                speed,
+                                              );
+                                            },
+                                          );
+                                        },
+                                      ),
+                                      const SizedBox(width: 8),
+                                      pill(
+                                        quality ?? 'Авто',
+                                        icon: Icons.ondemand_video,
+                                        tap: qualities,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
-                    ],
-                  );
-                },
-              );
-            },
-          ),
-        ),
+                    );
+                  },
+                ),
+              ),
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

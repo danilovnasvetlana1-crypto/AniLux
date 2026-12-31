@@ -4,8 +4,8 @@ import 'catalog.dart';
 
 const purple = Color(0xff7c4dff),
     lilac = Color(0xffbc9dff),
-    bg = Color(0xff0d0d13),
-    panel = Color(0xff1a1924),
+    bg = Color(0xff09090e),
+    panel = Color(0xff15151d),
     muted = Color(0xffaaa7bd);
 const heading = TextStyle(fontFamily: 'Dela', fontSize: 18, height: 1.25);
 const caption = TextStyle(fontFamily: 'Mono', fontSize: 11, color: muted);
@@ -35,18 +35,18 @@ final theme = ThemeData(
   inputDecorationTheme: InputDecorationTheme(
     filled: true,
     fillColor: panel,
-    border: OutlineInputBorder(
-      borderSide: BorderSide.none,
+    enabledBorder: OutlineInputBorder(
+      borderSide: const BorderSide(color: Colors.white12),
       borderRadius: BorderRadius.circular(16),
     ),
   ),
   bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-    backgroundColor: Color(0xff14131d),
-    selectedItemColor: lilac,
+    backgroundColor: Color(0xff0c0c13),
+    selectedItemColor: purple,
     unselectedItemColor: muted,
     type: BottomNavigationBarType.fixed,
-    selectedFontSize: 11,
-    unselectedFontSize: 11,
+    selectedLabelStyle: TextStyle(fontSize: 11),
+    unselectedLabelStyle: TextStyle(fontSize: 11),
   ),
 );
 
@@ -85,78 +85,109 @@ class Poster extends StatelessWidget {
   final VoidCallback open;
   const Poster(this.item, this.saved, this.open, {super.key});
   @override
-  Widget build(BuildContext context) {
-    final meta = item['meta'].toString().split('  ·  ');
-    return InkWell(
-      onTap: open,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  cover(item),
-                  if (meta.last.startsWith('★'))
-                    Positioned(
-                      top: 7,
-                      left: 7,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black87,
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: Text(
-                          meta.last,
-                          style: caption.copyWith(
-                            color: const Color(0xffffd36b),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (saved)
-                    const Positioned(
-                      right: 5,
-                      top: 4,
-                      child: Icon(
-                        Icons.bookmark_rounded,
-                        color: lilac,
-                        shadows: [Shadow(blurRadius: 6)],
-                      ),
-                    ),
-                ],
-              ),
+  Widget build(BuildContext context) => InkWell(
+    onTap: open,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(11),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                cover(item),
+                if (saved)
+                  const Positioned(
+                    right: 4,
+                    top: 4,
+                    child: Icon(Icons.bookmark, color: lilac),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 7),
-          SizedBox(
-            height: 37,
-            child: Text(
-              item['title'],
-              style: const TextStyle(fontWeight: FontWeight.w700, height: 1.22),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 35,
+          child: Text(
+            item['title'],
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
             ),
-          ),
-          Text(
-            meta.first.isEmpty
-                ? item['source']
-                : meta.where((e) => !e.startsWith('★')).join(' · '),
-            style: caption,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-        ],
-      ),
-    );
-  }
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  [
+                    item['year'],
+                    item['format'],
+                  ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
+                  style: caption,
+                ),
+              ),
+            ),
+            if ((item['score'] ?? 0) > 0)
+              Text(
+                ' ★ ${item["score"].toStringAsFixed(1)}',
+                style: caption.copyWith(color: gold),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
+
+const gold = Color(0xffffc419);
+Widget box(
+  Widget child, {
+  VoidCallback? tap,
+  Color color = panel,
+  double radius = 14,
+  double pad = 12,
+}) => Material(
+  color: color,
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(radius),
+    side: const BorderSide(color: Colors.white10),
+  ),
+  clipBehavior: Clip.antiAlias,
+  child: InkWell(
+    onTap: tap,
+    child: Padding(padding: EdgeInsets.all(pad), child: child),
+  ),
+);
+Widget pill(
+  String label, {
+  IconData? icon,
+  VoidCallback? tap,
+  bool active = false,
+}) => box(
+  Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (icon != null) ...[Icon(icon, size: 15), const SizedBox(width: 6)],
+      Text(
+        label,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      ),
+    ],
+  ),
+  tap: tap,
+  radius: 30,
+  pad: 10,
+  color: active ? purple : panel,
+);
 
 class Feature extends StatelessWidget {
   final Json item;
