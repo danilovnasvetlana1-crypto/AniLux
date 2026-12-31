@@ -1,0 +1,191 @@
+import 'dart:convert';
+import 'dart:io';
+
+enum Source { libria, vost, shiki, list }
+
+const labels = ['AniLibria', 'AnimeVost', 'Shikimori', 'AniList'];
+typedef Json = Map<String, dynamic>;
+const libria = 'https://api.anilibria.app';
+const shiki = 'https://shikimori.io';
+const vost = 'https://api.animevost.org/v1';
+const graph = r'''query Catalog($page:Int!, $search:String){
+ Page(page:$page, perPage:20){
+ media(type:ANIME,isAdult:false,search:$search,sort:POPULARITY_DESC){
+ id title{romaji english native} coverImage{large} seasonYear episodes averageScore description(asHtml:false)
+ }}}''';
+
+Future<List<Json>> fetch(Source s, String query, int page) async {
+  final client = HttpClient()..userAgent = 'AniLux/2.0 (Android)';
+  final pages = {'page': '$page'};
+  String? body;
+  late Uri uri;
+  switch (s) {
+    case Source.libria:
+      uri = query.isEmpty
+          ? Uri.parse(
+              '$libria/api/v1/anime/catalog/releases',
+            ).replace(queryParameters: {...pages, 'limit': '20'})
+          : Uri.parse(
+              '$libria/api/v1/app/search/releases',
+            ).replace(queryParameters: {'query': query});
+    case Source.vost:
+      final args = {...pages, 'quantity': '20'};
+      uri = Uri.parse('$vost/last').replace(queryParameters: args);
+      if (query.isNotEmpty) {
+        uri = Uri.parse('$vost/search');
+        body = Uri(queryParameters: {...args, 'name': query}).query;
+      }
+    case Source.shiki:
+      uri = Uri.parse('$shiki/api/animes').replace(
+        queryParameters: {
+          'limit': '20',
+          'censored': 'true',
+          if (query.isEmpty) 'order': 'popularity',
+          ...pages,
+          if (query.isNotEmpty) 'search': query,
+        },
+      );
+    case Source.list:
+      uri = Uri.https('graphql.anilist.co', '/');
+      body = jsonEncode({
+        'query': graph,
+        'variables': {'page': page, if (query.isNotEmpty) 'search': query},
+      });
+  }
+  try {
+    final req = await client.openUrl(body == null ? 'GET' : 'POST', uri);
+    req.headers.set('Accept', 'application/json');
+    if (body != null) {
+      req.headers.contentType = s == Source.list
+          ? ContentType.json
+          : ContentType('application', 'x-www-form-urlencoded');
+      req.add(utf8.encode(body));
+    }
+    final res = await req.close();
+    if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+    return parse(s, jsonDecode(await utf8.decoder.bind(res).join()));
+  } finally {
+    client.close(force: true);
+  }
+}
+
+List<Json> parse(Source s, dynamic raw) {
+  if (raw is Map &&
+      (raw['errors'] != null || raw['state']?['status'] == 'error'))
+    throw const FormatException();
+  final List rows = s == Source.list
+      ? raw['data']['Page']['media']
+      : raw is List
+      ? raw
+      : raw['data'];
+  return [
+    for (final Json r in rows)
+      if (r['age_rating']?['is_adult'] != true &&
+          !RegExp(
+            'хентай|hentai',
+            caseSensitive: false,
+          ).hasMatch(r['genre'] ?? ''))
+        normalize(s, r),
+  ];
+}
+
+Json normalize(Source s, Json r) {
+  String title, photo;
+  dynamic year = r['year'],
+      count = r['episodes'],
+      score,
+      info = r['description'];
+  switch (s) {
+    case Source.libria:
+      title = r['name']['main'];
+      photo = Uri.parse(libria).resolve(r['poster']?['src'] ?? '').toString();
+      count = r['episodes_total'];
+      score = r['rating']?['average'];
+    case Source.vost:
+      title = r['title'];
+      photo = r['urlImagePreview'] ?? '';
+    case Source.shiki:
+      title = (r['russian'] ?? '').isEmpty ? r['name'] : r['russian'];
+      photo = Uri.parse(
+        shiki,
+      ).resolve(r['image']?['original'] ?? '').toString();
+      year = r['aired_on']?.split('-').first;
+      score = r['score'];
+      info = r['name'];
+    case Source.list:
+      title =
+          r['title']['romaji'] ?? r['title']['english'] ?? r['title']['native'];
+      photo = r['coverImage']?['large'] ?? '';
+      year = r['seasonYear'];
+      score = (r['averageScore'] as num?)?.toDouble();
+      if (score != null) score = score / 10;
+  }
+  return {
+    'key': '${s.name}:${r["id"]}',
+    'source': labels[s.index],
+    'title': title,
+    'photo': photo,
+    'meta': [
+      if (year != null) '$year',
+      if (count != null && count != 0) '$count эп.',
+      if (score != null && '$score' != '0.0') '★ $score',
+    ].join('  ·  '),
+    'info': '${info ?? ""}'.replaceAll(RegExp(r'<[^>]*>'), ' ').trim(),
+  };
+}
+
+bool playable(Json item) => RegExp(r'^(libria|vost):').hasMatch(item['key']);
+typedef Episode = ({String name, Map<String, Uri> streams});
+Future<List<Episode>> episodes(Json item) async {
+  final id = int.parse(item['key'].split(':').last);
+  final isVost = item['key'].startsWith('vost:');
+  final client = HttpClient();
+  try {
+    final req = isVost
+        ? await client.postUrl(Uri.parse('$vost/playlist'))
+        : await client.getUrl(Uri.parse('$libria/api/v1/anime/releases/$id'));
+    if (isVost) {
+      req.headers.contentType = ContentType(
+        'application',
+        'x-www-form-urlencoded',
+      );
+      req.write('id=$id');
+    }
+    final res = await req.close();
+    if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
+    return playlist(jsonDecode(await utf8.decoder.bind(res).join()), isVost);
+  } finally {
+    client.close(force: true);
+  }
+}
+
+List<Episode> playlist(dynamic raw, bool isVost) {
+  if (!isVost &&
+      (raw['is_blocked_by_geo'] == true ||
+          raw['is_blocked_by_copyrights'] == true))
+    return [];
+  final List rows = isVost ? raw : raw['episodes'];
+  if (!isVost) rows.sort((a, b) => a['ordinal'].compareTo(b['ordinal']));
+  final result = <Episode>[];
+  for (final r in rows) {
+    final streams = <String, Uri>{};
+    for (final key
+        in isVost ? ['hd', 'std'] : ['hls_720', 'hls_480', 'hls_1080']) {
+      final url = Uri.tryParse(r[key] ?? '');
+      if (url == null ||
+          url.host.isEmpty ||
+          !['http', 'https'].contains(url.scheme))
+        continue;
+      final quality = isVost
+          ? (key == 'hd' ? 'HD' : 'SD')
+          : key.substring(4) + 'p';
+      streams[quality] = url.replace(scheme: 'https');
+    }
+    if (streams.isNotEmpty)
+      result.add((
+        name: isVost ? '${r["name"]}' : 'Серия ${r["ordinal"]}',
+        streams: streams,
+      ));
+  }
+  return result;
+}
