@@ -257,7 +257,8 @@ class Feature extends StatelessWidget {
                   style: caption,
                 ),
               const SizedBox(height: 8),
-              Row(
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (item['score'] > 0)
                     Text(
