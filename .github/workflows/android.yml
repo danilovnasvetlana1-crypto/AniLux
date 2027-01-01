@@ -70,5 +70,7 @@ jobs:
           target: default
           profile: pixel_2
           disable-animations: true
-          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -camera-back none
+          ram-size: 1536M
+          cores: 2
+          emulator-options: -feature -Vulkan -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -camera-back none
           script: bash mobile/android-smoke.sh
