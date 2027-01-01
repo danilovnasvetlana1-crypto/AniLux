@@ -779,16 +779,23 @@ class LuxBar extends StatelessWidget {
                               const SizedBox(height: 3),
                               SizedBox(
                                 height: 17,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    labels[i],maxLines:1,softWrap:false,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: tab == ids[i]
-                                          ? (light ? dayAccent : ice)
-                                          : (light ? dayInk : muted),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      labels[i],
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: tab == ids[i]
+                                            ? (light ? dayAccent : ice)
+                                            : (light ? dayInk : muted),
+                                      ),
                                     ),
                                   ),
                                 ),
