@@ -2810,7 +2810,7 @@ class _Home extends State<Home> {
     final shelves = cloud.rows('shelves');
     final states = {for (final row in shelves) row['key']: row};
     final base = [
-      <Json>{
+      <String, Json>{
         for (final row in [...saved, ...shelves]) row['key']: row,
       }.values.toList(),
       favorites,
