@@ -1,7 +1,7 @@
 name: anilux
 description: AniLux для Android
 publish_to: none
-version: 3.1.0+14
+version: 3.2.0+15
 environment:
   sdk: ">=3.8.0 <4.0.0"
 dependencies:
@@ -9,6 +9,10 @@ dependencies:
     sdk: flutter
   supabase_flutter: ^2.10.0
   image_picker: 1.1.2
+  path_provider: 2.1.5
+  file_picker: 10.2.0
+  archive: 4.0.7
+  crypto: ^3.0.6
   cached_network_image: 3.4.1
   url_launcher: 6.3.2
   flutter_svg: 2.2.0
@@ -33,3 +37,9 @@ flutter:
     - family: Mono
       fonts:
         - asset: assets/JetBrainsMono-Medium.ttf
+    - family: Manrope
+      fonts:
+        - asset: assets/manrope.ttf
+    - family: Unbounded
+      fonts:
+        - asset: assets/unbounded.ttf

@@ -59,6 +59,23 @@ class _AccountPageState extends State<AccountPage> {
   final email = TextEditingController(), password = TextEditingController();
   final auth = Supabase.instance.client.auth;
   bool register = false, busy = false;
+  static const googleReady = bool.fromEnvironment('ANILUX_GOOGLE');
+  Future<void> google() async {
+    try {
+      final ok = await auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: 'io.anilux.mobile://auth/',
+      );
+      if (!ok) throw StateError('OAuth');
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => message =
+              'Не удалось открыть Google. Используйте электронную почту.',
+        );
+    }
+  }
+
   String message = '';
   @override
   void dispose() {
@@ -213,6 +230,12 @@ class _AccountPageState extends State<AccountPage> {
                       }
                     },
               child: const Text('Забыли пароль?'),
+            ),
+          if (user == null && googleReady)
+            OutlinedButton.icon(
+              onPressed: busy ? null : google,
+              icon: const Icon(Icons.login),
+              label: const Text('Войти через Google'),
             ),
           if (message.isNotEmpty) Text(message),
           FilledButton(

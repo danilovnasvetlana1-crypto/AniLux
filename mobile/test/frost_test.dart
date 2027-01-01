@@ -43,7 +43,7 @@ void main() {
                   child: PageView.builder(
                     controller: c,
                     itemCount: 3,
-                    itemBuilder: (_, i) => FrostSlide(
+                    itemBuilder: (_, i) => AuroraSlide(
                       c,
                       i,
                       Feature(
@@ -56,7 +56,7 @@ void main() {
                     ),
                   ),
                 ),
-                FrostTrack(c, 3),
+                LuxOrbit(c, 3),
               ],
             ),
           ),
@@ -66,7 +66,7 @@ void main() {
     );
     await t.pump();
     expect(find.text('148 сер.'), findsWidgets);
-    expect(find.textContaining('2011'), findsNothing);
+    expect(find.textContaining('2011'), findsWidgets);
     expect(find.textContaining('AniLibria'), findsNothing);
     expect(find.textContaining('РЕКОМЕНДУЕМ'), findsNothing);
     await t.drag(find.byType(PageView), const Offset(-215, 0));

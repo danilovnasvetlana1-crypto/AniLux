@@ -1,3 +1,5 @@
+import 'member.dart';
+import 'library.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -59,6 +61,16 @@ class _Quests extends State<Quests> {
   @override
   Widget build(BuildContext context) {
     final p = widget.prefs;
+    final lib = libraryFor(p, member.value['id']);
+    final genres = lib
+        .rows('history')
+        .expand((r) => (r['genres'] as List?) ?? [])
+        .toSet();
+    final books = lib.rows('reading');
+    final pages = books.fold<int>(
+      0,
+      (sum, r) => sum + (p.getInt(lib.key('page:${r["key"]}')) ?? 0) + 1,
+    );
     final days = p.getStringList('visits') ?? [];
     final completed = [
       'search',
@@ -131,6 +143,40 @@ class _Quests extends State<Quests> {
             },
           ),
         const SizedBox(height: 18),
+        if (!pass)
+          Container(
+            padding: const EdgeInsets.all(15),
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              gradient: Aurora.aurora,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Личные открытия', style: heading),
+                Text(
+                  'В истории чтения ${books.length} · Страниц по позиции $pages',
+                  style: caption,
+                ),
+                for (final goal in {
+                  'Первый просмотр': lib.rows('history').isNotEmpty,
+                  'Знакомство с мангой': books.isNotEmpty,
+                  'Моя подборка': lib.rows('saved').length >= 3,
+                  'Три жанра': genres.length >= 3,
+                }.entries)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      goal.value ? Icons.verified : Icons.circle_outlined,
+                      color: goal.value ? ice : muted,
+                    ),
+                    title: Text(goal.key),
+                  ),
+              ],
+            ),
+          ),
         if (pass) ...[
           ClipRRect(
             borderRadius: BorderRadius.circular(18),

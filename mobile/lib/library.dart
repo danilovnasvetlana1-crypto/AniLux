@@ -80,7 +80,19 @@ class Library {
           for (final row in data) {
             final String k = row['k'];
             if (p.containsKey(key('dirty.$k'))) continue;
-            if ((k == 'saved' || k == 'history' || k == 'favorites') &&
+            if ([
+                  'saved',
+                  'history',
+                  'favorites',
+                  'books',
+                  'bookFav',
+                  'reading',
+                  'shelves',
+                  'subscriptions',
+                  'ignored',
+                  'genres',
+                  'searches',
+                ].contains(k) &&
                 row['v'] is List) {
               final values = List<String>.from(row['v']);
               for (final s in values) {

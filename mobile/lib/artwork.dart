@@ -20,7 +20,7 @@ List<String> artworkUrls(Json item) {
 }
 
 void warmArtwork(BuildContext context, List<Json> rows) {
-  for (final r in rows.take(8)) {
+  for (final r in rows.take(2)) {
     final url = artworkUrls(r).firstOrNull;
     if (url != null)
       precacheImage(
@@ -33,7 +33,8 @@ void warmArtwork(BuildContext context, List<Json> rows) {
 
 class Artwork extends StatefulWidget {
   final Json item;
-  const Artwork(this.item, {super.key});
+  final bool banner;
+  const Artwork(this.item, {super.key, this.banner = false});
   @override
   State<Artwork> createState() => _Artwork();
 }
@@ -43,6 +44,9 @@ class _Artwork extends State<Artwork> {
   @override
   Widget build(BuildContext context) {
     final urls = artworkUrls(widget.item);
+    if (widget.banner &&
+        widget.item['wide']?.toString().startsWith('https://') == true)
+      urls.insert(0, widget.item['wide']);
     return show(urls, 0);
   }
 
@@ -63,6 +67,7 @@ class _Artwork extends State<Artwork> {
       key: ValueKey('$url/$retry'),
       image: retry == 0 ? CachedNetworkImageProvider(url) : NetworkImage(url),
       fit: BoxFit.cover,
+      alignment: widget.banner ? const Alignment(0, -.65) : Alignment.center,
       filterQuality: FilterQuality.high,
       frameBuilder: (_, child, frame, sync) => frame == null
           ? const ColoredBox(

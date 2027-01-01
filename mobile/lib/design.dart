@@ -5,18 +5,24 @@ import 'package:flutter/material.dart';
 import 'mascot.dart';
 import 'catalog.dart';
 part 'frost.dart';
+part 'aurora.dart';
 
 const coral = Color(0xffff777c),
-    purple = Color(0xffb53959),
-    lilac = Color(0xffffa3a4),
-    bg = Color(0xff070b16),
-    panel = Color(0xff121e36),
-    muted = Color(0xffa8b8d5);
-const heading = TextStyle(fontFamily: 'Dela', fontSize: 18, height: 1.25);
-const caption = TextStyle(fontFamily: 'Mono', fontSize: 11, color: muted);
+    purple = Aurora.royal,
+    lilac = Aurora.light,
+    bg = Aurora.sky,
+    panel = Aurora.surface,
+    muted = Aurora.secondary;
+const heading = TextStyle(
+  fontFamily: 'Manrope',
+  fontWeight: FontWeight.w700,
+  fontSize: 20,
+  height: 1.25,
+);
+const caption = TextStyle(fontFamily: 'Manrope', fontSize: 13, color: muted);
 final theme = ThemeData(
   brightness: Brightness.dark,
-  fontFamily: 'Outfit',
+  fontFamily: 'Manrope',
   scaffoldBackgroundColor: bg,
   colorScheme: const ColorScheme.dark(
     primary: lilac,
@@ -39,7 +45,7 @@ final theme = ThemeData(
   ),
   listTileTheme: const ListTileThemeData(iconColor: lilac),
   chipTheme: ChipThemeData(
-    selectedColor: const Color(0xff71314b),
+    selectedColor: const Color(0xff214778),
     backgroundColor: panel,
     side: const BorderSide(color: Colors.white12),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -270,73 +276,67 @@ class Feature extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final status =
-        item['statusLabel'] ?? (item['ongoing'] == true ? 'Онгоинг' : null);
-    final dot = status == 'Онгоинг'
-        ? const Color(0xff42e8b4)
-        : status == 'Не вышел'
-        ? const Color(0xffbd97ff)
-        : ice;
-    final count = item['episodeCount'];
+    final d =
+        context.dependOnInheritedWidgetOfExactType<_Parallax>()?.shift ?? 0;
+    final name = titleOnly(item);
+    final alt =
+        item['alt'] ??
+        (item['title'].toString().split(' / ').skip(1).firstOrNull ?? '')
+            .split(' [')
+            .first;
+    final desc = (item['info'] ?? '')
+        .toString()
+        .replaceAll(RegExp(r'\[[^\]]*\]|<[^>]*>'), '')
+        .trim();
+    final poster = Artwork(item, banner: true, key: ValueKey(item['key']));
     return GestureDetector(
       onTap: open,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (heroTag == null)
-            cover(item)
-          else
-            Hero(tag: heroTag!, child: cover(item)),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0x00070b16),
-                  Color(0x14070b16),
-                  Color(0xc2091022),
-                  Color(0xff0b1429),
-                ],
-                stops: [0, .32, .7, 1],
-              ),
-            ),
+          Transform.translate(
+            offset: Offset(d * 42, 0),
+            child: heroTag == null
+                ? poster
+                : Hero(tag: heroTag!, child: poster),
           ),
+          const DecoratedBox(decoration: BoxDecoration(gradient: Aurora.mist)),
           Positioned(
-            left: 15,
-            right: 15,
-            bottom: 17,
+            left: Aurora.inset,
+            right: Aurora.inset,
+            bottom: 6,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  titleOnly(item),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: heading.copyWith(
-                    fontSize: 27,
-                    height: 1.12,
-                    letterSpacing: -.45,
-                    shadows: const [
-                      Shadow(color: Colors.black, blurRadius: 13),
-                    ],
+                const Text(
+                  'ОТКРОЙ НОВЫЙ МИР',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                    letterSpacing: 2,
+                    color: ice,
                   ),
                 ),
-                if (genresLabel(item).isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 7),
-                    child: iceText(
-                      genresLabel(item),
-                      const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
-                    ),
+                const SizedBox(height: 7),
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Aurora.title.copyWith(
+                    fontSize: name.length > 26 ? 28 : 33,
+                  ),
+                ),
+                if (alt != '' && alt != name)
+                  Text(
+                    alt,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: caption,
                   ),
                 const SizedBox(height: 9),
                 Wrap(
-                  spacing: 13,
-                  runSpacing: 5,
+                  spacing: 12,
+                  runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if ((item['score'] ?? 0) > 0)
@@ -344,41 +344,60 @@ class Feature extends StatelessWidget {
                         '★ ${item["score"]}',
                         style: caption.copyWith(
                           color: gold,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                    if (count != null)
+                    if ((item['year'] ?? '') != '')
+                      Text(item['year'], style: caption),
+                    if (item['episodeCount'] != null)
+                      Text('${item["episodeCount"]} сер.', style: caption),
+                    if (item['statusLabel'] != null)
                       Text(
-                        '$count сер.',
-                        style: caption.copyWith(color: Colors.white),
+                        item['statusLabel'],
+                        style: caption.copyWith(color: ice),
                       ),
-                    if ((item['format'] ?? '') != '')
-                      Text(item['format'], style: caption),
-                    if (status != null)
-                      Text('● $status', style: caption.copyWith(color: dot)),
                   ],
                 ),
-                const SizedBox(height: 17),
+                if (genresLabel(item).isNotEmpty)
+                  Text(
+                    genresLabel(item),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: ice,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (MediaQuery.sizeOf(context).height >= 735 &&
+                    desc.isNotEmpty &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 17)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      desc,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Color(0xffcfdbed),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 15),
                 Row(
                   children: [
                     Expanded(
                       child: GlassAction(
                         const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 7),
+                          padding: EdgeInsets.symmetric(horizontal: 5),
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.play_arrow_rounded, size: 25),
-                                SizedBox(width: 6),
-                                Text(
-                                  'Смотреть',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
+                                Icon(Icons.play_arrow_rounded),
+                                SizedBox(width: 4),
+                                Text('Смотреть', style: Aurora.button),
                               ],
                             ),
                           ),
@@ -389,35 +408,41 @@ class Feature extends StatelessWidget {
                       ),
                     ),
                     if (onFavorite != null) ...[
-                      const SizedBox(width: 7),
+                      const SizedBox(width: 5),
                       GlassAction(
                         Icon(
                           favorite
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
                           key: ValueKey(favorite),
-                          color: favorite
-                              ? const Color(0xffff527d)
-                              : Colors.white,
+                          color: favorite ? coral : Colors.white,
                         ),
                         () {
                           HapticFeedback.selectionClick();
                           onFavorite!();
                         },
                         favorite ? 'Убрать из избранного' : 'В избранное',
+                        size: 48,
                         active: favorite,
-                        tint: const Color(0xffff527d),
                       ),
                     ],
-                    const SizedBox(width: 7),
+                    const SizedBox(width: 5),
                     GlassAction(
                       Icon(
                         saved ? Icons.check_rounded : Icons.add_rounded,
                         key: ValueKey(saved),
                       ),
                       save,
-                      saved ? 'Удалить из списка' : 'Добавить в список',
+                      saved ? 'Из списка' : 'В список',
+                      size: 48,
                       active: saved,
+                    ),
+                    const SizedBox(width: 5),
+                    GlassAction(
+                      const Icon(Icons.info_outline_rounded),
+                      open,
+                      'Подробнее',
+                      size: 48,
                     ),
                   ],
                 ),
@@ -497,121 +522,84 @@ class LuxBar extends StatelessWidget {
   const LuxBar(this.tab, this.select, {super.key});
   @override
   Widget build(BuildContext context) {
-    const labels = ['Главная', 'Каталог', 'Список', 'Квесты', 'Профиль'];
+    const labels = ['Главная', 'Каталог', 'Манга', 'Мой список', 'Профиль'];
     const icons = [
       Icons.home_rounded,
       Icons.explore_rounded,
+      Icons.menu_book_rounded,
       Icons.bookmarks_rounded,
-      Icons.emoji_events_rounded,
       Icons.person_rounded,
     ];
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 5, 12, 8),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: const Color(0x375dbaff)),
-                gradient: const LinearGradient(
-                  colors: [Color(0xeb152540), Color(0xef0d152b)],
-                ),
-              ),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: AnimatedAlign(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment(tab / 2 - 1, 0),
-                      child: FractionallySizedBox(
-                        widthFactor: .2,
-                        heightFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(21),
-                            border: Border.all(color: const Color(0xff5aaeff)),
-                            gradient: const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0xff2057a4), Color(0xff0a1d40)],
+    const ids = [0, 1, 5, 2, 4];
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Color(0xf00d1728),
+            border: Border(top: BorderSide(color: Colors.white10)),
+            boxShadow: [BoxShadow(blurRadius: 20, color: Colors.black38)],
+          ),
+          child: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                for (final (i, id) in ids.indexed)
+                  Expanded(
+                    child: Semantics(
+                      selected: tab == id,
+                      button: true,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () => select(id),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(2, 9, 2, 5),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  icons[i],
+                                  size: 23,
+                                  color: tab == id ? ice : muted,
+                                  shadows: tab == id
+                                      ? const [
+                                          Shadow(
+                                            color: Aurora.blue,
+                                            blurRadius: 12,
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    labels[i],
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: tab == id ? ice : muted,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Transform.rotate(
+                                  angle: .7854,
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 200),
+                                    height: 5,
+                                    width: 5,
+                                    color: tab == id ? ice : Colors.transparent,
+                                  ),
+                                ),
+                              ],
                             ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x883780ff),
-                                blurRadius: 16,
-                              ),
-                            ],
                           ),
                         ),
                       ),
                     ),
                   ),
-                  Row(
-                    children: [
-                      for (final (i, name) in labels.indexed)
-                        Expanded(
-                          child: Semantics(
-                            selected: i == tab,
-                            button: true,
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(21),
-                                onTap: () => select(i),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 9,
-                                    horizontal: 3,
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        icons[i],
-                                        size: 22,
-                                        color: i == tab ? ice : muted,
-                                        shadows: i == tab
-                                            ? const [
-                                                Shadow(
-                                                  color: Color(0xff459aff),
-                                                  blurRadius: 10,
-                                                ),
-                                              ]
-                                            : null,
-                                      ),
-                                      const SizedBox(height: 4),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          name,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: i == tab
-                                                ? Colors.white
-                                                : muted,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
+              ],
             ),
           ),
         ),

@@ -174,7 +174,7 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
           gradient: RadialGradient(
             center: Alignment(.35, -.3),
             radius: .96,
-            colors: [Color(0x692472dc), Color(0x002472dc)],
+            colors: [Color(0x3043caff), Color(0x002472dc)],
           ),
         ),
       ),
@@ -204,7 +204,7 @@ class _Sky extends CustomPainter {
   void paint(Canvas c, Size size) {
     if (!frostMotion.value) return;
     final rng = Random(83), p = Paint()..strokeCap = StrokeCap.round;
-    for (int i = 0; i < 38; i++) {
+    for (int i = 0; i < 9; i++) {
       final a = clock.value * 2 * pi;
       final r = 1.5 + rng.nextDouble() * 6;
       final x = rng.nextDouble() * size.width + 6 * sin(a * 2 + i);

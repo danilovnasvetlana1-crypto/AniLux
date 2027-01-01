@@ -130,6 +130,22 @@ class _Hub extends State<Hub> {
               ),
             ],
           ),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final e in [
+                (Icons.tune, 'Настройки'),
+                (Icons.favorite_outline, 'Интересы'),
+                (Icons.notifications_none, 'Уведомления'),
+                (Icons.emoji_events_outlined, 'Квесты'),
+              ])
+                ActionChip(
+                  label: Text(e.$2),
+                  avatar: Icon(e.$1, size: 17),
+                  onPressed: () => widget.select(e.$2),
+                ),
+            ],
+          ),
           if (logged) ...[
             banner(m, wall: wall, tap: () => open('Косметика')),
             const SizedBox(height: 10),
@@ -294,7 +310,8 @@ class _Hub extends State<Hub> {
 
 class SocialPage extends StatefulWidget {
   final String title;
-  const SocialPage(this.title, {super.key});
+  final int? thread;
+  const SocialPage(this.title, {this.thread, super.key});
   @override
   State<SocialPage> createState() => _SocialPage();
 }
@@ -307,30 +324,64 @@ class _SocialPage extends State<SocialPage> {
   Timer? timer;
   String get mode => switch (widget.title) {
     'Чат' => 'chat',
+    'Лента' || 'Обсуждение' => 'feed',
     'Кланы' => 'clans',
     'Зрители' => 'people',
     _ => 'team',
   };
-  bool get chat => mode == 'chat' || mode == 'team';
+  bool get live => mode == 'chat' || mode == 'feed';
+  bool get chat => live || mode == 'team';
+  StreamSubscription? signal;
+  bool pending = false;
+  void update() {
+    if (!mounted) return;
+    if (busy) {
+      pending = true;
+    } else {
+      load();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     load();
-    if (chat) timer = Timer.periodic(const Duration(seconds: 6), (_) => load());
+    if (live)
+      signal = db
+          .from('ani_signal')
+          .stream(primaryKey: ['id'])
+          .listen((_) => update(), onError: (_) {});
+    if (chat)
+      timer = Timer.periodic(Duration(seconds: live ? 45 : 6), (_) => load());
   }
 
   @override
   void dispose() {
+    signal?.cancel();
     timer?.cancel();
     input.dispose();
     super.dispose();
   }
 
-  Future<void> load([String? action, String arg = '']) async {
+  Future<void> load([String? action, String arg = '', int? target]) async {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final data = await social(action ?? mode, arg);
+      final data = live
+          ? await db
+                .rpc(
+                  'ani_stream',
+                  params: {
+                    'feed': mode == 'feed',
+                    'thread': widget.thread,
+                    'msg': arg,
+                    'target': target,
+                    'kind_in': action ?? '',
+                  },
+                )
+                .timeout(const Duration(seconds: 12))
+          : await social(action ?? mode, arg);
+
       if (!mounted) return;
       rows = action == 'like' && input.text.trim() == arg
           ? await social('find', arg)
@@ -340,7 +391,13 @@ class _SocialPage extends State<SocialPage> {
     } catch (_) {
       error = 'Не удалось выполнить запрос. Попробуйте ещё раз.';
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (pending) {
+          pending = false;
+          scheduleMicrotask(update);
+        }
+      }
     }
   }
 
@@ -390,6 +447,14 @@ class _SocialPage extends State<SocialPage> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
+          if (live && widget.thread == null)
+            TextButton(
+              onPressed: () => pushPage(
+                context,
+                SocialPage(mode == 'feed' ? 'Чат' : 'Лента'),
+              ),
+              child: Text(mode == 'feed' ? 'Чат' : 'Лента'),
+            ),
           IconButton(onPressed: () => load(), icon: const Icon(Icons.refresh)),
         ],
       ),
@@ -438,16 +503,76 @@ class _SocialPage extends State<SocialPage> {
                                 : 'Нет открытых профилей',
                           )
                   : ListView.builder(
-                      reverse: chat,
+                      reverse: chat && mode != 'feed',
                       padding: const EdgeInsets.all(14),
                       itemCount: rows.length,
                       itemBuilder: (_, i) {
                         final r = rows[i];
-                        if (chat)
-                          return Bubble(r, input, () async {
+                        if (chat) {
+                          final bubble = Bubble(r, input, () async {
                             await interact(context, r, message: true);
                             if (mounted) load();
                           }, limit: 360);
+                          if (!live) return bubble;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              bubble,
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: busy
+                                        ? null
+                                        : () => load('heart', '', r['id']),
+                                    icon: Icon(
+                                      r['liked'] == true
+                                          ? Icons.favorite
+                                          : Icons.favorite_border,
+                                      size: 17,
+                                    ),
+                                    label: Text('${r["hearts"]}'),
+                                  ),
+                                  if (mode == 'feed' && widget.thread == null)
+                                    TextButton.icon(
+                                      onPressed: () => pushPage(
+                                        context,
+                                        SocialPage(
+                                          'Обсуждение',
+                                          thread: r['id'],
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.chat_bubble_outline,
+                                        size: 16,
+                                      ),
+                                      label: Text('${r["replies"]}'),
+                                    ),
+                                  PopupMenuButton<String>(
+                                    onSelected: (v) => load(v, '', r['id']),
+                                    itemBuilder: (_) => [
+                                      if (r['mine'] != true)
+                                        const PopupMenuItem(
+                                          value: 'flag',
+                                          child: Text('Пожаловаться и скрыть'),
+                                        ),
+                                      if (r['mine'] == true ||
+                                          db
+                                                  .auth
+                                                  .currentUser
+                                                  ?.appMetadata['ani_moderator'] ==
+                                              true)
+                                        const PopupMenuItem(
+                                          value: 'hide',
+                                          child: Text('Скрыть для всех'),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        }
                         if (mode == 'clans')
                           return ListTile(
                             leading: CircleAvatar(
@@ -506,7 +631,11 @@ class _SocialPage extends State<SocialPage> {
                     : 25,
                 decoration: InputDecoration(
                   hintText: chat
-                      ? 'Сообщение'
+                      ? mode == 'feed'
+                            ? (widget.thread == null
+                                  ? 'Новая публикация'
+                                  : 'Комментарий')
+                            : 'Сообщение'
                       : mode == 'clans'
                       ? 'Создать или вступить по имени'
                       : '@юзернейм, ник или номер',

@@ -39,3 +39,8 @@ jobs:
           name: AniLux-arm64-debug
           path: mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+      - name: Build emulator variant
+        run: flutter build apk --debug --no-pub --target-platform android-x64
+      - name: Launch Aurora on Android
+        timeout-minutes: 12
+        run: bash android-smoke.sh

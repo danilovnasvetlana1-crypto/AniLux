@@ -1,3 +1,5 @@
+import 'package:file_picker/file_picker.dart';
+import 'dart:io';
 import 'mascot.dart';
 import 'library.dart';
 import 'member.dart';
@@ -173,6 +175,40 @@ class _Player extends State<Player> {
     } catch (_) {}
   }
 
+  bool completed = false;
+  bool captions = false;
+  Future<void> subtitles() async {
+    final current = controller;
+    try {
+      if (captions) {
+        await current.setClosedCaptionFile(null);
+      } else {
+        final picked = await FilePicker.platform.pickFiles(type: FileType.any);
+        if (picked == null) return;
+        final f = picked.files.single;
+        if (f.size > 2000000 ||
+            !RegExp(r'\.(vtt|srt)$', caseSensitive: false).hasMatch(f.name))
+          throw const FormatException();
+        final body = await File(f.path!).readAsString();
+        if (!mounted || controller != current) return;
+        final ClosedCaptionFile file = f.name.toLowerCase().endsWith('.vtt')
+            ? WebVTTCaptionFile(body)
+            : SubRipCaptionFile(body);
+        if (file.captions.isEmpty) throw const FormatException();
+        await current.setClosedCaptionFile(Future.value(file));
+      }
+      if (mounted && current == controller)
+        setState(() => captions = !captions);
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Выберите субтитры SRT или VTT в UTF-8 до 2 МБ'),
+          ),
+        );
+    }
+  }
+
   int last = 0;
   void save({bool force = false}) {
     final v = controller.value;
@@ -190,6 +226,14 @@ class _Player extends State<Player> {
       unawaited(recordPlay());
     }
     if (force) meter.flush();
+    if (v.isCompleted &&
+        !completed &&
+        index == widget.episodes.length - 1 &&
+        prefs != null) {
+      completed = true;
+      final lib = libraryFor(prefs!, owner);
+      lib.number('done:${widget.item["key"]}', 1);
+    }
     final seconds = v.position.inSeconds;
     if (v.isCompleted &&
         !force &&
@@ -243,6 +287,7 @@ class _Player extends State<Player> {
   }
 
   void load() {
+    captions = false;
     advancing = false;
     last = 0;
     controller = VideoPlayerController.networkUrl(
@@ -352,6 +397,16 @@ class _Player extends State<Player> {
               );
             },
           ),
+          if (captions)
+            Positioned(
+              bottom: visible ? 92 : 16,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder(
+                valueListenable: controller,
+                builder: (_, v, c) => ClosedCaption(text: v.caption.text),
+              ),
+            ),
           if (visible && locked)
             Center(
               child: IconButton.filled(
@@ -418,6 +473,15 @@ class _Player extends State<Player> {
                                       ),
                                     ],
                                   ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Субтитры SRT / VTT',
+                                  icon: Icon(
+                                    captions
+                                        ? Icons.closed_caption
+                                        : Icons.closed_caption_outlined,
+                                  ),
+                                  onPressed: subtitles,
                                 ),
                                 IconButton(
                                   onPressed: () =>

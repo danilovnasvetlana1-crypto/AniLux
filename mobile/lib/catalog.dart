@@ -19,6 +19,8 @@ Future<List<Json>> fetch(
   String query,
   int page, {
   String? genre,
+  String? season,
+  int? minScore,
   String order = "popularity",
   String? status,
   bool movies = false,
@@ -54,7 +56,8 @@ Future<List<Json>> fetch(
             'genre': '${genreIds[genre]}',
           if (status != null) 'status': status,
           if (movies) 'kind': 'movie',
-          if (rated) 'score': '9',
+          if (season != null) 'season': season,
+          if (minScore != null || rated) 'score': (minScore ?? 9).toString(),
           ...pages,
           if (query.isNotEmpty) 'search': query,
         },
@@ -175,6 +178,12 @@ Json normalize(Source s, Json r) {
     'key': '${s.name}:${r["id"]}',
     'source': labels[s.index],
     'title': title,
+    if (s == Source.libria &&
+        r['background_covers'] is Map &&
+        r['background_covers']['src'] is String)
+      'wide': Uri.parse(
+        libria,
+      ).resolve(r['background_covers']['src']).toString(),
     'photo': photo.replaceFirst('http://', 'https://'),
     if (s == Source.list) 'backup': r['coverImage']?['large'],
     if (s == Source.vost) 'backup': r['urlImagePreview'],
