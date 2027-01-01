@@ -2167,7 +2167,6 @@ class _Home extends State<Home> {
             ),
           ),
         ),
-        resizeToAvoidBottomInset: tab != 1,
       ),
     );
   }
@@ -3518,6 +3517,7 @@ class _Home extends State<Home> {
             ),
       child: Scaffold(
         extendBody: true,
+        resizeToAvoidBottomInset: tab != 1,
         body: SafeArea(
           top: false,
           bottom: false,
