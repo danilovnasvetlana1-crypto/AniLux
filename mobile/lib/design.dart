@@ -42,7 +42,7 @@ class FrostTransitions extends PageTransitionsBuilder {
           .accessibilityFeatures
           .disableAnimations
       ? Duration.zero
-      : const Duration(milliseconds: 300);
+      : const Duration(milliseconds: 260);
   @override
   Duration get reverseTransitionDuration => transitionDuration;
   const FrostTransitions();
@@ -55,7 +55,7 @@ class FrostTransitions extends PageTransitionsBuilder {
     Widget child,
   ) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
-    final curve = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+    final curve = animation.drive(CurveTween(curve: Curves.easeInOutCubic));
     return FadeTransition(
       opacity: curve,
       child: SlideTransition(

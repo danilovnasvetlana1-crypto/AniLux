@@ -3049,7 +3049,7 @@ class _Home extends State<Home> {
       for (final pos in primary[i].positions) {
         pos.animateTo(
           0,
-          duration: const Duration(milliseconds: 320),
+          duration: const Duration(milliseconds: 260),
           curve: Curves.easeOut,
         );
       }
@@ -3058,7 +3058,7 @@ class _Home extends State<Home> {
     if (i == tab && i == 0 && scroll.hasClients) {
       scroll.animateTo(
         0,
-        duration: const Duration(milliseconds: 320),
+        duration: const Duration(milliseconds: 260),
         curve: Curves.easeOut,
       );
       return;
@@ -3426,7 +3426,7 @@ class _Home extends State<Home> {
             AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 300),
+                  : const Duration(milliseconds: 260),
               transitionBuilder: (child, animation) {
                 final eased = animation.drive(
                   CurveTween(curve: Curves.easeOutCubic),
@@ -3492,7 +3492,7 @@ class _Home extends State<Home> {
           builder: (context, value, bar) => AnimatedSlide(
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
-                : const Duration(milliseconds: 180),
+                : const Duration(milliseconds: 220),
             curve: Curves.easeOutQuad,
             offset: Offset(0, tab == 0 ? value * 1.12 : 0),
             child: bar,
