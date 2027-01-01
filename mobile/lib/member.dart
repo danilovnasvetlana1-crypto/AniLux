@@ -267,7 +267,11 @@ Widget banner(Member m, {VoidCallback? tap, ImageProvider? wall}) {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontFamily: 'Dela', fontSize: 21),
+                style: const TextStyle(
+                  fontFamily: 'Manrope',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 21,
+                ),
               ),
               InkWell(
                 onTap: () async {
@@ -621,7 +625,11 @@ class _Editor extends State<Editor> {
           ] else if (page == 1) ...[
             const Text(
               'Аватар',
-              style: TextStyle(fontFamily: 'Dela', fontSize: 17),
+              style: TextStyle(
+                fontFamily: 'Manrope',
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+              ),
             ),
             const SizedBox(height: 10),
             Wrap(
@@ -670,7 +678,11 @@ class _Editor extends State<Editor> {
             const SizedBox(height: 14),
             const Text(
               'Рамка аватара',
-              style: TextStyle(fontFamily: 'Dela', fontSize: 17),
+              style: TextStyle(
+                fontFamily: 'Manrope',
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+              ),
             ),
             Wrap(
               spacing: 8,
@@ -697,7 +709,11 @@ class _Editor extends State<Editor> {
           ] else ...[
             const Text(
               'Титул',
-              style: TextStyle(fontFamily: 'Dela', fontSize: 17),
+              style: TextStyle(
+                fontFamily: 'Manrope',
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+              ),
             ),
             Wrap(
               spacing: 6,

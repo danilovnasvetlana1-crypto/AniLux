@@ -41,12 +41,38 @@ class Artwork extends StatefulWidget {
 
 class _Artwork extends State<Artwork> {
   int retry = 0;
+  static final panoramas = <String, Future<Json?>>{};
+  Future<Json?> panorama(String key) {
+    if (panoramas.length > 24) panoramas.remove(panoramas.keys.first);
+    return panoramas.putIfAbsent(
+      key,
+      () => byReleaseKey(
+        key,
+      ).timeout(const Duration(seconds: 9), onTimeout: () => null),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final urls = artworkUrls(widget.item);
-    if (widget.banner &&
-        widget.item['wide']?.toString().startsWith('https://') == true)
-      urls.insert(0, widget.item['wide']);
+    final key = widget.item['key'];
+    if (widget.banner && key is String && key.startsWith('libria:')) {
+      return LayoutBuilder(
+        builder: (_, bounds) {
+          if (bounds.maxWidth < bounds.maxHeight * .85) return show(urls, 0);
+          return FutureBuilder<Json?>(
+            future: panorama(key),
+            builder: (_, s) {
+              final wide = widget.item['wide'] ?? s.data?['wide'];
+              return show([
+                if (wide is String && wide.startsWith('https://')) wide,
+                ...urls,
+              ], 0);
+            },
+          );
+        },
+      );
+    }
     return show(urls, 0);
   }
 
@@ -76,7 +102,14 @@ class _Artwork extends State<Artwork> {
                 child: Icon(Icons.image_outlined, color: Colors.white24),
               ),
             )
-          : child,
+          : sync || MediaQuery.disableAnimationsOf(context)
+          ? child
+          : TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 230),
+              builder: (_, v, body) => Opacity(opacity: v, child: body),
+              child: child,
+            ),
       errorBuilder: (_, e, s) => show(urls, i + 1),
     );
   }

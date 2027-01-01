@@ -148,13 +148,9 @@ class LuxOrbit extends StatelessWidget {
                         Positioned(
                           left: (pos + .5) * step - 13,
                           child: const IgnorePointer(
-                            child: Icon(
-                              Icons.auto_awesome_rounded,
-                              size: 26,
-                              color: ice,
-                              shadows: [
-                                Shadow(color: Aurora.blue, blurRadius: 14),
-                              ],
+                            child: CustomPaint(
+                              size: Size.square(26),
+                              painter: _Crystal(),
                             ),
                           ),
                         ),
@@ -207,4 +203,30 @@ class AuroraLoading extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _Crystal extends CustomPainter {
+  const _Crystal();
+  @override
+  bool shouldRepaint(_Crystal old) => false;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    canvas.drawCircle(
+      center,
+      12,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Aurora.blue, Color(0x00439fff)],
+        ).createShader(Offset.zero & size),
+    );
+    final path = Path()
+      ..moveTo(13, 1)
+      ..quadraticBezierTo(14, 12, 25, 13)
+      ..quadraticBezierTo(14, 14, 13, 25)
+      ..quadraticBezierTo(12, 14, 1, 13)
+      ..quadraticBezierTo(12, 12, 13, 1)
+      ..close();
+    canvas.drawPath(path, Paint()..color = const Color(0xffccf6ff));
+  }
 }

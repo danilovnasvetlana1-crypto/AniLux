@@ -232,7 +232,7 @@ class _Home extends State<Home> {
               style: caption,
             ),
           const Text(
-            'Проверяем до 12 сохранённых тайтлов AniLibria и AnimeVost при открытии приложения.',
+            'При входе проверяем до 12 аниме и до 24 подписок на мангу.',
             style: caption,
           ),
           ListTile(
@@ -288,8 +288,8 @@ class _Home extends State<Home> {
       ),
     ),
   );
-  late Future<List<Json>> schedule = calendar();
-  late Future<List<Json>> books = mangaList();
+  late Future<List<Json>> schedule = calendar()..ignore();
+  late Future<List<Json>> books = mangaList()..ignore();
   int cycle = 0;
   String? year;
   int? minimum;
@@ -520,7 +520,7 @@ class _Home extends State<Home> {
   late final saved = (widget.prefs.getStringList(cloud.key('saved')) ?? [])
       .map((v) => jsonDecode(v) as Json)
       .toList();
-  late Future<List<Json>> result = load();
+  late Future<List<Json>> result = load()..ignore();
   Future<List<Json>> load() => fetch(
     source,
     query,
@@ -543,7 +543,7 @@ class _Home extends State<Home> {
     page = n;
     query = search.text.trim();
     if (query.isNotEmpty) quest("search");
-    result = load();
+    result = load()..ignore();
   });
   @override
   void dispose() {
@@ -595,6 +595,7 @@ class _Home extends State<Home> {
         '',
         1,
         order: 'aired_on',
+        season: seasonOf(DateTime.now()),
         status: 'ongoing,released',
       ).timeout(const Duration(seconds: 12));
     } catch (_) {
@@ -605,14 +606,19 @@ class _Home extends State<Home> {
   late Future<List<Json>> recent = recentTitles();
   int rankKey = 0;
   late Future<List<List<Json>>> feed = loadFeed();
-  Future<List<List<Json>>> loadFeed() => Future.wait([
-    for (final s in [Source.libria, Source.vost])
-      fetch(
-        s,
-        '',
-        1,
-      ).timeout(const Duration(seconds: 20)).catchError((_) => <Json>[]),
-  ]);
+  Future<List<List<Json>>> loadFeed() async {
+    final items = await Future.wait([
+      for (final s in [Source.libria, Source.vost])
+        fetch(
+          s,
+          '',
+          1,
+        ).timeout(const Duration(seconds: 20)).catchError((_) => <Json>[]),
+    ]);
+    if (mounted) warmArtwork(context, mixReleases(items).take(2).toList());
+    return items;
+  }
+
   void remember(Json item) {
     setState(() {
       history.removeWhere((row) => row['key'] == item['key']);
@@ -1161,7 +1167,7 @@ class _Home extends State<Home> {
               ValueListenableBuilder<bool>(
                 valueListenable: frostMotion,
                 builder: (_, value, child) => SwitchListTile(
-                  title: const Text('Снег и эффекты главной'),
+                  title: const Text('Эффекты Aurora и снег'),
                   secondary: const Icon(Icons.ac_unit, color: skyBlue),
                   value: value,
                   onChanged: (v) {
@@ -1434,8 +1440,8 @@ class _Home extends State<Home> {
               onRefresh: () async {
                 setState(() {
                   cycle++;
-                  schedule = calendar();
-                  books = mangaList();
+                  schedule = calendar()..ignore();
+                  books = mangaList()..ignore();
                   charts = loadCharts();
                   feed = loadFeed();
                   recent = recentTitles();

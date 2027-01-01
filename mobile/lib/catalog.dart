@@ -102,8 +102,9 @@ List<Json> parse(Source s, dynamic raw) {
   return [
     for (final Json r in rows)
       if (r['age_rating']?['is_adult'] != true &&
+          !['rx', 'r_plus'].contains(r['rating']) &&
           !RegExp(
-            'хентай|hentai',
+            'хентай|hentai|эротика|18\\+',
             caseSensitive: false,
           ).hasMatch(r['genre'] ?? ''))
         normalize(s, r),
@@ -143,6 +144,9 @@ Json normalize(Source s, Json r) {
       score = (r['averageScore'] as num?)?.toDouble();
       if (score != null) score = score / 10;
   }
+  final covers = r['background_covers'];
+  final wide = covers is List && covers.isNotEmpty ? covers.first : covers;
+  final panorama = wide is Map ? wide['src'] ?? wide['preview'] : null;
   int? total = int.tryParse('$count');
   String? statusLabel;
   if (s == Source.vost) {
@@ -179,11 +183,9 @@ Json normalize(Source s, Json r) {
     'source': labels[s.index],
     'title': title,
     if (s == Source.libria &&
-        r['background_covers'] is Map &&
-        r['background_covers']['src'] is String)
-      'wide': Uri.parse(
-        libria,
-      ).resolve(r['background_covers']['src']).toString(),
+        panorama is String &&
+        panorama.startsWith('/storage/'))
+      'wide': Uri.parse(libria).resolve(panorama).toString(),
     'photo': photo.replaceFirst('http://', 'https://'),
     if (s == Source.list) 'backup': r['coverImage']?['large'],
     if (s == Source.vost) 'backup': r['urlImagePreview'],
@@ -420,9 +422,11 @@ Future<void> enhance(List<Json> rows) async {
   }
 }
 
+String seasonOf(DateTime date) =>
+    '${['winter', 'spring', 'summer', 'fall'][(date.month - 1) ~/ 3]}_${date.year}';
 Future<List<Json>> premieres() async {
   final data = await shikiGraph(
-    '{popular:animes(limit:16,order:aired_on,status:"ongoing,released",censored:true){id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl}  genres{russian} description}}',
+    '{popular:animes(limit:16,season:"${seasonOf(DateTime.now())}",order:aired_on,status:"ongoing,released",censored:true){id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl}  genres{russian} description}}',
   );
   return parseDiscovery(data).first;
 }

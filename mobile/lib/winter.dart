@@ -203,6 +203,33 @@ class _Sky extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     if (!frostMotion.value) return;
+    final band = Path()
+      ..moveTo(0, size.height * .29)
+      ..cubicTo(
+        size.width * .37,
+        size.height * .18,
+        size.width * .57,
+        size.height * .68,
+        size.width,
+        size.height * .34,
+      )
+      ..lineTo(size.width, size.height * .62)
+      ..quadraticBezierTo(
+        size.width * .5,
+        size.height * .63,
+        0,
+        size.height * .42,
+      )
+      ..close();
+    c.drawPath(
+      band,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x000dbcee), Color(0x2116bbd9), Color(0x003475ff)],
+        ).createShader(band.getBounds()),
+    );
     final rng = Random(83), p = Paint()..strokeCap = StrokeCap.round;
     for (int i = 0; i < 9; i++) {
       final a = clock.value * 2 * pi;
