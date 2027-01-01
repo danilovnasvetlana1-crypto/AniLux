@@ -26,6 +26,7 @@ class _SnowTaps extends State<SnowTaps> {
     onPointerUp: (e) {
       if (starts.remove(e.pointer) == null ||
           !frostMotion.value ||
+          reducedEffects.value ||
           activePlayers > 0 ||
           MediaQuery.disableAnimationsOf(context))
         return;
@@ -133,6 +134,7 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     frostMotion.addListener(sync);
+    reducedEffects.addListener(sync);
   }
 
   @override
@@ -145,6 +147,7 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
     if (TickerMode.of(context) &&
         (ModalRoute.isCurrentOf(context) ?? true) &&
         activePlayers == 0 &&
+        !reducedEffects.value &&
         frostMotion.value &&
         !MediaQuery.disableAnimationsOf(context)) {
       if (!clock.isAnimating) clock.repeat();
@@ -156,6 +159,7 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     frostMotion.removeListener(sync);
+    reducedEffects.removeListener(sync);
     clock.dispose();
     offset.dispose();
     super.dispose();

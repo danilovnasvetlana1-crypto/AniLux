@@ -42,7 +42,7 @@ class FrostTransitions extends PageTransitionsBuilder {
           .accessibilityFeatures
           .disableAnimations
       ? Duration.zero
-      : const Duration(milliseconds: 260);
+      : const Duration(milliseconds: 360);
   @override
   Duration get reverseTransitionDuration => transitionDuration;
   const FrostTransitions();
@@ -60,7 +60,7 @@ class FrostTransitions extends PageTransitionsBuilder {
       opacity: curve,
       child: SlideTransition(
         position: Tween(
-          begin: const Offset(0, .035),
+          begin: const Offset(.12, .025),
           end: Offset.zero,
         ).animate(curve),
         child: child,
@@ -668,7 +668,7 @@ class LuxBar extends StatelessWidget {
     const ids = [0, 1, 5, 2, 4];
     final light = Theme.of(context).brightness == Brightness.light;
     final motion = !MediaQuery.disableAnimationsOf(context);
-    final duration = motion ? const Duration(milliseconds: 230) : Duration.zero;
+    final duration = motion ? const Duration(milliseconds: 330) : Duration.zero;
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(9, 4, 9, 7),

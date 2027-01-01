@@ -60,15 +60,12 @@ Future<void> main() async {
         builder: (context, child) => ValueListenableBuilder<bool>(
           valueListenable: frostMotion,
           child: child,
-          builder: (context, enabled, content) => ValueListenableBuilder<bool>(
-            valueListenable: reducedEffects,
-            builder: (context, low, _) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                disableAnimations:
-                    low || !enabled || MediaQuery.disableAnimationsOf(context),
-              ),
-              child: ForegroundMotion(child: SnowTaps(content!)),
+          builder: (context, enabled, content) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations:
+                  !enabled || MediaQuery.disableAnimationsOf(context),
             ),
+            child: ForegroundMotion(child: SnowTaps(content!)),
           ),
         ),
         debugShowCheckedModeBanner: false,
@@ -1681,8 +1678,8 @@ class _Home extends State<Home> {
             sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
                 ? AnimationStyle.noAnimation
                 : const AnimationStyle(
-                    duration: Duration(milliseconds: 260),
-                    reverseDuration: Duration(milliseconds: 220),
+                    duration: Duration(milliseconds: 360),
+                    reverseDuration: Duration(milliseconds: 320),
                   ),
             builder: (_) => const Globe(),
           )
@@ -1706,8 +1703,8 @@ class _Home extends State<Home> {
       MediaQuery.disableAnimationsOf(context)
       ? AnimationStyle.noAnimation
       : const AnimationStyle(
-          duration: Duration(milliseconds: 250),
-          reverseDuration: Duration(milliseconds: 220),
+          duration: Duration(milliseconds: 350),
+          reverseDuration: Duration(milliseconds: 320),
         );
   void shortcuts() {
     final links = [
@@ -2019,38 +2016,147 @@ class _Home extends State<Home> {
               ),
               onPressed: () => toggleLight(!snowDay.value),
             ),
-          IconButton(
-            tooltip: 'Поиск',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    WindowSearch(cloud, charts, detail, () => quest('search')),
+          IcePress(
+            IconButton(
+              tooltip: 'Поиск',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => WindowSearch(
+                    cloud,
+                    charts,
+                    detail,
+                    () => quest('search'),
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.search_rounded),
+            ),
+          ),
+          IcePress(
+            IconButton(
+              tooltip: 'Уведомления',
+              onPressed: inbox,
+              icon: Badge(
+                isLabelVisible: alerts.isNotEmpty,
+                child: const Icon(Icons.notifications_none_rounded),
               ),
             ),
-            icon: const Icon(Icons.search_rounded),
           ),
-          IconButton(
-            tooltip: 'Уведомления',
-            onPressed: inbox,
-            icon: Badge(
-              isLabelVisible: alerts.isNotEmpty,
-              child: const Icon(Icons.notifications_none_rounded),
-            ),
-          ),
-          Builder(
-            builder: (c) => IconButton(
-              tooltip: 'Профиль',
-              onPressed: () => Scaffold.of(c).openEndDrawer(),
-              icon: member.value['avatar'] == null
-                  ? const Icon(Icons.person_outline)
-                  : face(member.value['avatar'], 32),
+          IcePress(
+            Builder(
+              builder: (c) => IconButton(
+                tooltip: 'Профиль',
+                onPressed: openProfilePanel,
+                icon: member.value['avatar'] == null
+                    ? const Icon(Icons.person_outline)
+                    : face(member.value['avatar'], 32),
+              ),
             ),
           ),
         ],
       ),
     ),
   );
+  void openProfilePanel() {
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Закрыть',
+      transitionDuration: disabled
+          ? Duration.zero
+          : const Duration(milliseconds: 360),
+      transitionBuilder: (_, animation, secondary, child) {
+        final motion = animation.drive(
+          CurveTween(curve: Curves.easeInOutCubic),
+        );
+        return FadeTransition(
+          opacity: motion,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(.75, 0),
+              end: Offset.zero,
+            ).animate(motion),
+            child: child,
+          ),
+        );
+      },
+      pageBuilder: (_, a, b) => Align(
+        alignment: Alignment.centerRight,
+        child: Drawer(
+          child: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Row(
+                  children: [
+                    face(member.value['avatar'], 58),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        member.value['nick'] ?? 'Гость',
+                        style: heading,
+                      ),
+                    ),
+                    const CloseButton(),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    'В списке · ${saved.length}    История · ${history.length}',
+                    style: secondaryLabel,
+                  ),
+                ),
+                const AccountButton(),
+                for (final entry in [
+                  'Профиль',
+                  'Список',
+                  'История',
+                  'Избранное',
+                  'Уведомления',
+                  'Настройки',
+                  'Друзья',
+                  'Квесты',
+                ])
+                  ListTile(
+                    leading: Icon(
+                      sections.values
+                          .map((g) => g[entry])
+                          .whereType<IconData>()
+                          .first,
+                    ),
+                    title: Text(entry),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.pop(context);
+                      if (entry == 'Профиль') {
+                        select(4);
+                      } else if (entry == 'Список') {
+                        select(2);
+                      } else if (entry == 'История' || entry == 'Избранное') {
+                        select(2);
+                        setState(() => libraryTab = entry == 'История' ? 2 : 1);
+                      } else if (entry == 'Друзья') {
+                        pushPage(
+                          context,
+                          const Talk(title: 'Друзья и подписки'),
+                        );
+                      } else {
+                        chooseMenu(entry);
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        resizeToAvoidBottomInset: tab != 1,
+      ),
+    );
+  }
+
   final barProgress = ValueNotifier(0.0);
   bool trackHomeScroll(ScrollNotification notice) {
     if (tab != 0 || notice.depth != 0 || notice.metrics.axis != Axis.vertical)
@@ -3094,7 +3200,7 @@ class _Home extends State<Home> {
       for (final pos in primary[i].positions) {
         pos.animateTo(
           0,
-          duration: const Duration(milliseconds: 260),
+          duration: const Duration(milliseconds: 360),
           curve: Curves.easeOut,
         );
       }
@@ -3103,7 +3209,7 @@ class _Home extends State<Home> {
     if (i == tab && i == 0 && scroll.hasClients) {
       scroll.animateTo(
         0,
-        duration: const Duration(milliseconds: 260),
+        duration: const Duration(milliseconds: 360),
         curve: Curves.easeOut,
       );
       return;
@@ -3394,76 +3500,6 @@ class _Home extends State<Home> {
             ),
       child: Scaffold(
         extendBody: true,
-        endDrawerEnableOpenDragGesture: false,
-        endDrawer: Drawer(
-          child: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Row(
-                  children: [
-                    face(member.value['avatar'], 58),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        member.value['nick'] ?? 'Гость',
-                        style: heading,
-                      ),
-                    ),
-                    const CloseButton(),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Text(
-                    'В списке · ${saved.length}    История · ${history.length}',
-                    style: secondaryLabel,
-                  ),
-                ),
-                const AccountButton(),
-                for (final entry in [
-                  'Профиль',
-                  'Список',
-                  'История',
-                  'Избранное',
-                  'Уведомления',
-                  'Настройки',
-                  'Друзья',
-                  'Квесты',
-                ])
-                  ListTile(
-                    leading: Icon(
-                      sections.values
-                          .map((g) => g[entry])
-                          .whereType<IconData>()
-                          .first,
-                    ),
-                    title: Text(entry),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      Navigator.pop(context);
-                      if (entry == 'Профиль') {
-                        select(4);
-                      } else if (entry == 'Список') {
-                        select(2);
-                      } else if (entry == 'История' || entry == 'Избранное') {
-                        select(2);
-                        setState(() => libraryTab = entry == 'История' ? 2 : 1);
-                      } else if (entry == 'Друзья') {
-                        pushPage(
-                          context,
-                          const Talk(title: 'Друзья и подписки'),
-                        );
-                      } else {
-                        chooseMenu(entry);
-                      }
-                    },
-                  ),
-              ],
-            ),
-          ),
-        ),
-        resizeToAvoidBottomInset: tab != 1,
         body: SafeArea(
           top: false,
           bottom: false,
@@ -3471,7 +3507,7 @@ class _Home extends State<Home> {
             AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 260),
+                  : const Duration(milliseconds: 360),
               transitionBuilder: (child, animation) {
                 final eased = animation.drive(
                   CurveTween(curve: Curves.easeOutCubic),
@@ -3480,7 +3516,7 @@ class _Home extends State<Home> {
                   opacity: eased,
                   child: SlideTransition(
                     position: Tween(
-                      begin: const Offset(.045, 0),
+                      begin: const Offset(.13, 0),
                       end: Offset.zero,
                     ).animate(eased),
                     child: child,
@@ -3537,7 +3573,7 @@ class _Home extends State<Home> {
           builder: (context, value, bar) => AnimatedSlide(
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
-                : const Duration(milliseconds: 220),
+                : const Duration(milliseconds: 320),
             curve: Curves.easeOutQuad,
             offset: Offset(0, tab == 0 ? value * 1.12 : 0),
             child: bar,
