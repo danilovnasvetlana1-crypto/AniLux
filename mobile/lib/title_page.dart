@@ -208,7 +208,13 @@ class _TitlePanel extends State<TitlePanel> {
             await Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => Player(release.item, parts, initialEpisode: i),
+                builder: (_) => Player(
+                  release.item,
+                  parts,
+                  initialEpisode: i,
+                  options: choices,
+                  details: data.info,
+                ),
               ),
             );
             if (mounted) setState(() {});

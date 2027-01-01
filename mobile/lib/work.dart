@@ -11,9 +11,13 @@ import 'shelves.dart';
 import 'talk.dart';
 import 'player.dart';
 
+import 'reel.dart';
+part 'snow_gallery.dart';
+
 String compactNumber(num n) => n < 1000
     ? '$n'
     : '${(n / (n >= 1000000 ? 1000000 : 1000)).toStringAsFixed(1).replaceFirst(RegExp(r"\.0$"), "").replaceAll(".", ",")} ${n >= 1000000 ? "млн" : "тыс."}';
+
 bool isLead(dynamic row) {
   if (row is! Map) return false;
   final roles = row['rolesEn'] ?? row['roles'];
@@ -198,7 +202,7 @@ class _AnimeView extends State<AnimeView> {
       children: [
         SizedBox(
           width: double.infinity,
-          height: MediaQuery.sizeOf(context).height.clamp(540, 920) * .43,
+          height: MediaQuery.sizeOf(context).height.clamp(560, 920) * .37,
           child: widget.hero == null
               ? img
               : Hero(tag: widget.hero!, child: img),
@@ -246,6 +250,109 @@ class _AnimeView extends State<AnimeView> {
     );
   }
 
+  Future<void> openPlayer(Release v, List<Release> list, [int? index]) async {
+    widget.record(v.item);
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Player(
+          v.item,
+          v.parts,
+          initialEpisode: index,
+          options: list,
+          details: data.info,
+        ),
+      ),
+    );
+    if (mounted) setState(() => stats = data.stats());
+  }
+
+  Widget rail() => FutureBuilder<List<Release>>(
+    future: data.voices,
+    builder: (_, snap) {
+      final list = snap.data;
+      if (list == null) return const SizedBox.shrink();
+      if (list.isEmpty)
+        return FutureBuilder<Json>(
+          future: data.info,
+          builder: (_, s) {
+            final n = airedCount(r, s.data ?? {});
+            if (n < 1) return const SizedBox.shrink();
+            return Column(
+              children: [
+                Row(
+                  children: [
+                    const Expanded(child: SparkTitle('Серии')),
+                    TextButton(
+                      onPressed: () => select(1),
+                      child: Text('Все серии · $n'),
+                    ),
+                  ],
+                ),
+                SizedBox(
+                  height: 64,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: n,
+                    itemExtent: 120,
+                    itemBuilder: (_, i) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: box(Center(child: Text('Серия ${i + 1}')), pad: 6),
+                    ),
+                  ),
+                ),
+                const Text(
+                  'Данные об эфире · видео недоступно',
+                  style: caption,
+                ),
+              ],
+            );
+          },
+        );
+      final pref = lib.p.getString(lib.key('voice'));
+      final v =
+          list.where((v) => v.item['source'] == pref).firstOrNull ??
+          list.where((v) => v.item['key'] == r['key']).firstOrNull ??
+          list.first;
+      return Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(child: SparkTitle('Серии')),
+              TextButton(
+                onPressed: () => select(1),
+                child: Text('Все серии · ${v.parts.length}'),
+              ),
+            ],
+          ),
+          FutureBuilder<Json>(
+            future: data.info,
+            builder: (_, s) => SizedBox(
+              height: 174,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: v.parts.length,
+                itemExtent: 194,
+                itemBuilder: (_, i) => Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: EpisodePreview(
+                    v.item,
+                    v.parts[i],
+                    lib.p,
+                    lib.id,
+                    () => openPlayer(v, list, i),
+                    frame: frameFor(list, list.indexOf(v), i),
+                    wide: true,
+                    minutes: s.data?['duration'] ?? 0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
   Widget play() => FutureBuilder<List<Release>>(
     future: data.voices,
     builder: (_, snap) {
@@ -278,14 +385,7 @@ class _AnimeView extends State<AnimeView> {
             ),
           ],
         ),
-        () async {
-          widget.record(v.item);
-          await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => Player(v.item, v.parts)),
-          );
-          if (mounted) setState(() => stats = data.stats());
-        },
+        () => openPlayer(v, list),
         'Смотреть',
         primary: true,
       );
@@ -414,6 +514,7 @@ class _AnimeView extends State<AnimeView> {
                 ),
               ],
             ),
+            rail(),
             FutureBuilder<Json>(
               future: data.info,
               builder: (_, s) {
@@ -512,14 +613,10 @@ class _AnimeView extends State<AnimeView> {
                       ),
                     if (status.isNotEmpty || votes > 0) ...[
                       const SizedBox(height: 14),
-                      const SparkTitle('Shikimori'),
-                      numbers({
-                        'Посмотрели': status['completed'],
-                        'Смотрят': status['watching'],
-                        'Планируют': status['planned'],
-                        'Число оценок': votes,
-                      }),
+                      Audience(status, d['scoresStats'] ?? []),
                     ],
+                    if ((d['screenshots'] ?? []).isNotEmpty)
+                      Gallery(d['screenshots']),
                     if ((d['companies'] ?? []).isNotEmpty ||
                         (d['people'] ?? []).isNotEmpty) ...[
                       const SizedBox(height: 18),
@@ -556,12 +653,16 @@ class _AnimeView extends State<AnimeView> {
                 return Column(
                   children: [
                     const SparkTitle('AniLux'),
-                    numbers({
-                      'Зрители от 30 с': d['viewers'],
-                      'В избранном': d['favorites'],
-                      'Число оценок': d['ratings'],
-                      'Средняя оценка': d['average'],
-                    }),
+                    FutureBuilder<Json>(
+                      future: reaction,
+                      builder: (_, snapshot) => numbers({
+                        'Нравится': (counts ?? snapshot.data)?['likes'],
+                        'Зрители от 30 с': d['viewers'],
+                        'В избранном': d['favorites'],
+                        'Число оценок': d['ratings'],
+                        'Средняя оценка': d['average'],
+                      }),
+                    ),
                   ],
                 );
               },
@@ -654,9 +755,7 @@ class _AnimeView extends State<AnimeView> {
       if (rows.isEmpty)
         return preview
             ? const SizedBox.shrink()
-            : const Text(
-                'Shikimori пока не указал главных героев этого сезона',
-              );
+            : const Text('Главные герои сезона пока не указаны');
       if (preview)
         return Column(
           children: [
@@ -668,15 +767,14 @@ class _AnimeView extends State<AnimeView> {
             ),
             SizedBox(
               height: 201,
-              child: ListView(
+              child: ListView.builder(
                 scrollDirection: Axis.horizontal,
-                children: [
-                  for (final row in rows.take(8))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: SizedBox(width: 104, child: portrait(row)),
-                    ),
-                ],
+                itemCount: rows.length,
+                itemExtent: 114,
+                itemBuilder: (_, i) => Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: SizedBox(width: 104, child: portrait(rows[i])),
+                ),
               ),
             ),
           ],

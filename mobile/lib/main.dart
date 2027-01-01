@@ -2075,7 +2075,10 @@ class _Home extends State<Home> {
               .toSet()
               .toList();
     if (options.isEmpty) {
-      feedbackMessage(context, 'У источника нет жанров. Выберите Shikimori.');
+      feedbackMessage(
+        context,
+        'Фильтр по жанрам доступен в основном каталоге.',
+      );
       return;
     }
     final name = await pickGenre(context, options..sort());

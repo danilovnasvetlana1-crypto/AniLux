@@ -12,12 +12,17 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'catalog.dart';
 
+import 'reel.dart';
+part 'deck.dart';
+
 class Player extends StatefulWidget {
   final Json item;
   final List<Episode> episodes;
   final String? room;
   final int? initialEpisode;
   final bool host;
+  final List<Release>? options;
+  final Future<Json>? details;
   const Player(
     this.item,
     this.episodes, {
@@ -25,6 +30,8 @@ class Player extends StatefulWidget {
     this.room,
     this.initialEpisode,
     this.host = false,
+    this.options,
+    this.details,
   });
   @override
   State<Player> createState() => _Player();
@@ -154,70 +161,20 @@ class _Player extends State<Player> {
       ).showSnackBar(const SnackBar(content: Text('Источник задаёт комната')));
       return;
     }
-    final other = widget.item['key'].startsWith('vost:')
-        ? Source.libria
-        : Source.vost;
-    final query = widget.item['title']
-        .toString()
-        .split(RegExp(r'\[| / '))
-        .first
-        .trim();
-    hide?.cancel();
-    await showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => FutureBuilder<List<Json>>(
-        future: fetch(other, query, 1).timeout(const Duration(seconds: 15)),
-        builder: (_, s) {
-          if (s.connectionState != ConnectionState.done)
-            return const Center(child: LuxPet(walking: true));
-          if (s.hasError || s.data!.isEmpty)
-            return const ListTile(title: Text('Другая озвучка не найдена'));
-          return ListView(
-            shrinkWrap: true,
-            children: [
-              for (final item in s.data!)
-                ListTile(
-                  title: Text(item['title']),
-                  subtitle: Text('${item["source"]} · ${item["year"]}'),
-                  onTap: () async {
-                    try {
-                      final list = await episodes(
-                        item,
-                      ).timeout(const Duration(seconds: 15));
-                      if (!mounted || !ctx.mounted) return;
-                      if (list.length <= index) throw StateError('episode');
-                      final start = controller.value.position.inSeconds;
-                      final cloud = libraryFor(prefs!, owner);
-                      cloud.number('last:${item["key"]}', index, send: false);
-                      cloud.number('${item["key"]}:${list[index].name}', start);
-                      final recent = cloud.rows('history')
-                        ..removeWhere((r) => r['key'] == item['key']);
-                      cloud.list('history', [item, ...recent.take(79)]);
-                      cloud.changes.value++;
-                      Navigator.pop(ctx);
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(builder: (_) => Player(item, list)),
-                      );
-                    } catch (_) {
-                      if (ctx.mounted) {
-                        Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Эта серия недоступна')),
-                        );
-                      }
-                    }
-                  },
-                ),
-            ],
-          );
-        },
-      ),
-    );
-    if (mounted) schedule();
+    await chooseVoice();
   }
 
+  late bool full = !independent;
+  int filter = 0;
+  void update(VoidCallback fn) {
+    if (mounted) setState(fn);
+  }
+
+  String query = '';
+  late final details = widget.details ?? credits(widget.item);
+  late final options = widget.options == null
+      ? loadOptions()
+      : Future.value(widget.options!);
   final String? owner = member.value['id'];
   int index = 0;
   bool advancing = false;
@@ -380,7 +337,11 @@ class _Player extends State<Player> {
         completed = false;
       }
       cloud.number('runtime:$progressKey', v.duration.inSeconds, send: false);
-      if (v.isCompleted) cloud.number('watched:$progressKey', 1, send: false);
+      if (v.isCompleted &&
+          prefs!.getInt(cloud.key('watched:$progressKey')) != 1) {
+        cloud.number('watched:$progressKey', 1, send: false);
+        if (!force && mounted) setState(() {});
+      }
       cloud.number(progressKey, v.isCompleted ? 0 : seconds);
     }
   }
@@ -460,11 +421,12 @@ class _Player extends State<Player> {
     crop = prefs?.getBool(setting('crop')) ?? false;
     if (widget.room != null)
       sync = Timer.periodic(const Duration(seconds: 2), (_) => tick());
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (full)
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    if (full) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (widget.room == null) {
       final p = libraryForPlayer();
       index =
@@ -540,395 +502,396 @@ class _Player extends State<Player> {
     change(index);
   });
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    body: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onDoubleTapDown: (d) {
-        if (!canControl) return;
-        final forward =
-            d.localPosition.dx > MediaQuery.sizeOf(context).width / 2;
-        final v = controller.value;
-        controller.seekTo(
-          Duration(
-            milliseconds:
-                (v.position.inMilliseconds + (forward ? 10000 : -10000)).clamp(
-                  0,
-                  v.duration.inMilliseconds,
+  Widget build(BuildContext context) => PopScope(
+    canPop: !full || !independent,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped && full && independent) toggleFull();
+    },
+    child: Scaffold(
+      backgroundColor: full ? Colors.black : bg,
+      body: full ? movie() : deck(),
+    ),
+  );
+  Widget movie() => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onDoubleTapDown: (d) {
+      if (!canControl) return;
+      final forward = d.localPosition.dx > MediaQuery.sizeOf(context).width / 2;
+      final v = controller.value;
+      controller.seekTo(
+        Duration(
+          milliseconds: (v.position.inMilliseconds + (forward ? 10000 : -10000))
+              .clamp(0, v.duration.inMilliseconds),
+        ),
+      );
+      flash(forward ? '+10 с' : '−10 с');
+    },
+    onLongPressStart: (_) {
+      if (!canControl || !controller.value.isPlaying) return;
+      setState(() => boost = true);
+      controller.setPlaybackSpeed(2);
+    },
+    onLongPressEnd: (_) {
+      if (boost) {
+        setState(() => boost = false);
+        controller.setPlaybackSpeed(speed);
+      }
+    },
+    onVerticalDragUpdate: (d) {
+      if (!canControl) return;
+      final volume =
+          (controller.value.volume -
+                  d.delta.dy / MediaQuery.sizeOf(context).height * 1.7)
+              .clamp(0.0, 1.0);
+      controller.setVolume(volume);
+      flash('Звук  ${(volume * 100).round()}%');
+    },
+    onTap: () {
+      setState(() => visible = !visible);
+      schedule();
+    },
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        FutureBuilder<void>(
+          future: ready,
+          builder: (_, s) {
+            if (s.connectionState != ConnectionState.done)
+              return const Center(child: LuxPet(walking: true));
+            return ValueListenableBuilder(
+              valueListenable: controller,
+              child: FittedBox(
+                fit: crop ? BoxFit.cover : BoxFit.contain,
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox.fromSize(
+                  size: controller.value.size,
+                  child: VideoPlayer(controller),
                 ),
+              ),
+              builder: (_, v, video) {
+                if (s.hasError || v.hasError)
+                  return Center(
+                    child: FilledButton.icon(
+                      onPressed: () => change(index),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Ошибка видео · Повторить'),
+                    ),
+                  );
+                return video!;
+              },
+            );
+          },
+        ),
+        if (captions)
+          Positioned(
+            bottom: visible ? 92 : 16,
+            left: 0,
+            right: 0,
+            child: ValueListenableBuilder(
+              valueListenable: controller,
+              builder: (_, v, c) => ClosedCaption(text: v.caption.text),
+            ),
           ),
-        );
-        flash(forward ? '+10 с' : '−10 с');
-      },
-      onLongPressStart: (_) {
-        if (!canControl || !controller.value.isPlaying) return;
-        setState(() => boost = true);
-        controller.setPlaybackSpeed(2);
-      },
-      onLongPressEnd: (_) {
-        if (boost) {
-          setState(() => boost = false);
-          controller.setPlaybackSpeed(speed);
-        }
-      },
-      onVerticalDragUpdate: (d) {
-        if (!canControl) return;
-        final volume =
-            (controller.value.volume -
-                    d.delta.dy / MediaQuery.sizeOf(context).height * 1.7)
-                .clamp(0.0, 1.0);
-        controller.setVolume(volume);
-        flash('Звук  ${(volume * 100).round()}%');
-      },
-      onTap: () {
-        setState(() => visible = !visible);
-        schedule();
-      },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          FutureBuilder<void>(
-            future: ready,
-            builder: (_, s) {
-              if (s.connectionState != ConnectionState.done)
-                return const Center(child: LuxPet(walking: true));
-              return ValueListenableBuilder(
-                valueListenable: controller,
-                child: FittedBox(
-                  fit: crop ? BoxFit.cover : BoxFit.contain,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox.fromSize(
-                    size: controller.value.size,
-                    child: VideoPlayer(controller),
-                  ),
-                ),
-                builder: (_, v, video) {
-                  if (s.hasError || v.hasError)
-                    return Center(
-                      child: FilledButton.icon(
-                        onPressed: () => change(index),
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Ошибка видео · Повторить'),
-                      ),
-                    );
-                  return video!;
-                },
-              );
-            },
+        if (visible && locked)
+          Center(
+            child: IconButton.filled(
+              onPressed: () => setState(() => locked = false),
+              icon: const Icon(Icons.lock_open),
+            ),
           ),
-          if (captions)
-            Positioned(
-              bottom: visible ? 92 : 16,
-              left: 0,
-              right: 0,
-              child: ValueListenableBuilder(
-                valueListenable: controller,
-                builder: (_, v, c) => ClosedCaption(text: v.caption.text),
+        if (visible && !full) compactControls(),
+        if (visible && full && !locked)
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black87,
+                  Colors.transparent,
+                  Colors.transparent,
+                  Colors.black,
+                ],
+                stops: [0, .32, .62, 1],
               ),
             ),
-          if (visible && locked)
-            Center(
-              child: IconButton.filled(
-                onPressed: () => setState(() => locked = false),
-                icon: const Icon(Icons.lock_open),
-              ),
-            ),
-          if (visible && !locked)
-            DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black87,
-                    Colors.transparent,
-                    Colors.transparent,
-                    Colors.black,
-                  ],
-                  stops: [0, .32, .62, 1],
-                ),
-              ),
-              child: SafeArea(
-                child: ValueListenableBuilder<VideoPlayerValue>(
-                  valueListenable: controller,
-                  builder: (_, v, child) {
-                    void jump(int d) {
-                      controller.seekTo(v.position + Duration(seconds: d));
-                      schedule();
-                    }
+            child: SafeArea(
+              child: ValueListenableBuilder<VideoPlayerValue>(
+                valueListenable: controller,
+                builder: (_, v, child) {
+                  void jump(int d) {
+                    controller.seekTo(v.position + Duration(seconds: d));
+                    schedule();
+                  }
 
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      child: Stack(
-                        children: [
-                          Align(
-                            alignment: Alignment.topCenter,
-                            child: Row(
-                              children: [
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    child: Stack(
+                      children: [
+                        Align(
+                          alignment: Alignment.topCenter,
+                          child: Row(
+                            children: [
+                              if (independent)
+                                IconButton(
+                                  onPressed: toggleFull,
+                                  icon: const Icon(Icons.fullscreen_exit),
+                                )
+                              else
                                 const BackButton(),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        widget.item['title'],
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${episode.name.toUpperCase()} · ${widget.item["source"]}',
-                                        style: caption.copyWith(
-                                          color: Colors.white70,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Субтитры SRT / VTT',
-                                  icon: Icon(
-                                    captions
-                                        ? Icons.closed_caption
-                                        : Icons.closed_caption_outlined,
-                                  ),
-                                  onPressed: subtitles,
-                                ),
-                                IconButton(
-                                  onPressed: () =>
-                                      setState(() => locked = true),
-                                  icon: const Icon(Icons.lock_outline),
-                                ),
-                                IconButton(
-                                  onPressed: settings,
-                                  icon: const Icon(Icons.settings_outlined),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (v.isInitialized && !v.hasError)
-                            Center(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    onPressed: () => jump(-10),
-                                    icon: const Icon(Icons.replay_10, size: 30),
-                                  ),
-                                  const SizedBox(width: 28),
-                                  IconButton.filled(
-                                    style: IconButton.styleFrom(
-                                      backgroundColor: purple,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.all(13),
-                                    ),
-                                    onPressed: () {
-                                      v.isPlaying
-                                          ? controller.pause()
-                                          : controller.play();
-                                      schedule();
-                                    },
-                                    icon: Icon(
-                                      v.isPlaying
-                                          ? Icons.pause_rounded
-                                          : Icons.play_arrow_rounded,
-                                      size: 40,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 28),
-                                  IconButton(
-                                    onPressed: () => jump(10),
-                                    icon: const Icon(
-                                      Icons.forward_10,
-                                      size: 30,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          if (v.hasError)
-                            const Center(child: Text('Ошибка воспроизведения')),
-                          Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      time(v.position),
-                                      style: caption.copyWith(
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: Slider(
-                                        activeColor: Colors.white,
-                                        inactiveColor: Colors.white24,
-                                        value: v.position.inMilliseconds
-                                            .toDouble()
-                                            .clamp(
-                                              0.0,
-                                              v.duration.inMilliseconds
-                                                  .toDouble(),
-                                            ),
-                                        max: v.duration.inMilliseconds
-                                            .toDouble(),
-                                        onChanged: (ms) {
-                                          controller.seekTo(
-                                            Duration(milliseconds: ms.round()),
-                                          );
-                                          schedule();
-                                        },
+                                      widget.item['title'],
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                     Text(
-                                      time(v.duration),
+                                      '${episode.name.toUpperCase()} · ${widget.item["source"]}',
                                       style: caption.copyWith(
-                                        color: Colors.white,
+                                        color: Colors.white70,
                                       ),
                                     ),
                                   ],
                                 ),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Row(
-                                    children: [
-                                      IconButton(
-                                        onPressed: index == 0
-                                            ? null
-                                            : () => change(index - 1),
-                                        icon: const Icon(
-                                          Icons.skip_previous_outlined,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        onPressed:
-                                            index + 1 == widget.episodes.length
-                                            ? null
-                                            : () => change(index + 1),
-                                        icon: const Icon(
-                                          Icons.skip_next_outlined,
-                                        ),
-                                      ),
-                                      SizedBox(
-                                        width:
-                                            MediaQuery.sizeOf(context).width *
-                                            .22,
-                                      ),
-                                      pill(
-                                        widget.item['source'],
-                                        icon: Icons.translate,
-                                        tap: voices,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      pill(
-                                        '${index + 1} / ${widget.episodes.length}',
-                                        icon: Icons.playlist_play,
-                                        tap: () => choices(
-                                          widget.episodes
-                                              .map((e) => e.name)
-                                              .toList(),
-                                          (i) => change(i),
-                                          episodes: true,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      pill(
-                                        '${speed}×',
-                                        icon: Icons.speed,
-                                        tap: () {
-                                          const speeds = [
-                                            .5,
-                                            .75,
-                                            1.0,
-                                            1.25,
-                                            1.5,
-                                            2.0,
-                                          ];
-                                          choices(
-                                            [for (final x in speeds) '${x}×'],
-                                            (i) {
-                                              setState(() => speed = speeds[i]);
-                                              if (independent)
-                                                prefs?.setDouble(
-                                                  setting('speed'),
-                                                  speed,
-                                                );
-                                              controller.setPlaybackSpeed(
-                                                speed,
-                                              );
-                                            },
-                                          );
-                                        },
-                                      ),
-                                      const SizedBox(width: 8),
-                                      pill(
-                                        quality ?? 'Авто · $currentStream',
-                                        icon: Icons.ondemand_video,
-                                        tap: qualities,
-                                      ),
-                                    ],
+                              ),
+                              IconButton(
+                                tooltip: 'Субтитры SRT / VTT',
+                                icon: Icon(
+                                  captions
+                                      ? Icons.closed_caption
+                                      : Icons.closed_caption_outlined,
+                                ),
+                                onPressed: subtitles,
+                              ),
+                              IconButton(
+                                onPressed: () => setState(() => locked = true),
+                                icon: const Icon(Icons.lock_outline),
+                              ),
+                              IconButton(
+                                onPressed: settings,
+                                icon: const Icon(Icons.settings_outlined),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (v.isInitialized && !v.hasError)
+                          Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  onPressed: () => jump(-10),
+                                  icon: const Icon(Icons.replay_10, size: 30),
+                                ),
+                                const SizedBox(width: 28),
+                                IconButton.filled(
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: purple,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.all(13),
                                   ),
+                                  onPressed: () {
+                                    v.isPlaying
+                                        ? controller.pause()
+                                        : controller.play();
+                                    schedule();
+                                  },
+                                  icon: Icon(
+                                    v.isPlaying
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    size: 40,
+                                  ),
+                                ),
+                                const SizedBox(width: 28),
+                                IconButton(
+                                  onPressed: () => jump(10),
+                                  icon: const Icon(Icons.forward_10, size: 30),
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          if (!locked && independent && episode.cuts.isNotEmpty)
-            Positioned(
-              right: 16,
-              bottom: visible ? 116 : 20,
-              child: ValueListenableBuilder(
-                valueListenable: controller,
-                builder: (_, v, c) {
-                  for (final mark in episode.cuts.entries) {
-                    final (a, b) = mark.value;
-                    if (v.position.inSeconds >= a &&
-                        v.position.inSeconds < b &&
-                        b <= v.duration.inSeconds) {
-                      return FilledButton.tonal(
-                        onPressed: () =>
-                            controller.seekTo(Duration(seconds: b)),
-                        child: Text('Пропустить ${mark.key}'),
-                      );
-                    }
-                  }
-                  return const SizedBox.shrink();
+                        if (v.hasError)
+                          const Center(child: Text('Ошибка воспроизведения')),
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    time(v.position),
+                                    style: caption.copyWith(
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Slider(
+                                      activeColor: Colors.white,
+                                      inactiveColor: Colors.white24,
+                                      value: v.position.inMilliseconds
+                                          .toDouble()
+                                          .clamp(
+                                            0.0,
+                                            v.duration.inMilliseconds
+                                                .toDouble(),
+                                          ),
+                                      max: v.duration.inMilliseconds.toDouble(),
+                                      onChanged: (ms) {
+                                        controller.seekTo(
+                                          Duration(milliseconds: ms.round()),
+                                        );
+                                        schedule();
+                                      },
+                                    ),
+                                  ),
+                                  Text(
+                                    time(v.duration),
+                                    style: caption.copyWith(
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  children: [
+                                    IconButton(
+                                      onPressed: index == 0
+                                          ? null
+                                          : () => change(index - 1),
+                                      icon: const Icon(
+                                        Icons.skip_previous_outlined,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed:
+                                          index + 1 == widget.episodes.length
+                                          ? null
+                                          : () => change(index + 1),
+                                      icon: const Icon(
+                                        Icons.skip_next_outlined,
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width:
+                                          MediaQuery.sizeOf(context).width *
+                                          .22,
+                                    ),
+                                    pill(
+                                      widget.item['source'],
+                                      icon: Icons.translate,
+                                      tap: voices,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    pill(
+                                      '${index + 1} / ${widget.episodes.length}',
+                                      icon: Icons.playlist_play,
+                                      tap: () => choices(
+                                        widget.episodes
+                                            .map((e) => e.name)
+                                            .toList(),
+                                        (i) => change(i),
+                                        episodes: true,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    pill(
+                                      '${speed}×',
+                                      icon: Icons.speed,
+                                      tap: () {
+                                        const speeds = [
+                                          .5,
+                                          .75,
+                                          1.0,
+                                          1.25,
+                                          1.5,
+                                          2.0,
+                                        ];
+                                        choices(
+                                          [for (final x in speeds) '${x}×'],
+                                          (i) {
+                                            setState(() => speed = speeds[i]);
+                                            if (independent)
+                                              prefs?.setDouble(
+                                                setting('speed'),
+                                                speed,
+                                              );
+                                            controller.setPlaybackSpeed(speed);
+                                          },
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(width: 8),
+                                    pill(
+                                      quality ?? 'Авто · $currentStream',
+                                      icon: Icons.ondemand_video,
+                                      tap: qualities,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
                 },
               ),
             ),
-          if (left > 0)
-            Center(
-              child: FilledButton.icon(
-                onPressed: cancelNext,
-                icon: const Icon(Icons.close),
-                label: Text('Следующая через $left с · Отмена'),
-              ),
+          ),
+        if (!locked && independent && episode.cuts.isNotEmpty)
+          Positioned(
+            right: 16,
+            bottom: full && visible ? 116 : 20,
+            child: ValueListenableBuilder(
+              valueListenable: controller,
+              builder: (_, v, c) {
+                for (final mark in episode.cuts.entries) {
+                  final (a, b) = mark.value;
+                  if (v.position.inSeconds >= a &&
+                      v.position.inSeconds < b &&
+                      b <= v.duration.inSeconds) {
+                    return FilledButton.tonal(
+                      onPressed: () => controller.seekTo(Duration(seconds: b)),
+                      child: Text('Пропустить ${mark.key}'),
+                    );
+                  }
+                }
+                return const SizedBox.shrink();
+              },
             ),
-          if (boost || hint.isNotEmpty)
-            IgnorePointer(
-              child: Align(
-                alignment: const Alignment(0, -.48),
-                child: Chip(label: Text(boost ? 'Скорость 2×' : hint)),
-              ),
+          ),
+        if (left > 0)
+          Center(
+            child: FilledButton.icon(
+              onPressed: cancelNext,
+              icon: const Icon(Icons.close),
+              label: Text('Следующая через $left с · Отмена'),
             ),
-        ],
-      ),
+          ),
+        if (boost || hint.isNotEmpty)
+          IgnorePointer(
+            child: Align(
+              alignment: const Alignment(0, -.48),
+              child: Chip(label: Text(boost ? 'Скорость 2×' : hint)),
+            ),
+          ),
+      ],
     ),
   );
 }

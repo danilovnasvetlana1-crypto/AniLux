@@ -659,7 +659,7 @@ Future<Json> credits(Json item) async {
     final id = sid(item) ?? sid(await findTitle(item, Source.shiki) ?? {});
     if (id == null || int.tryParse(id) == null) return {};
     final data = await shikiGraph(
-      '{animes(ids:"$id",censored:true){id name description rating episodes episodesAired duration status studios{id name} genres{russian} scoresStats{score count} statusesStats{status count} personRoles{rolesRu person{russian name poster{mainUrl}}} related{relationRu anime{id name russian kind status rating episodes score airedOn{year} poster{mainUrl}}} videos{kind url}}}',
+      '{animes(ids:"$id",censored:true){id name description rating episodes episodesAired duration status studios{id name} genres{russian} screenshots{originalUrl x332Url} scoresStats{score count} statusesStats{status count} personRoles{rolesRu person{russian name poster{mainUrl}}} related{relationRu anime{id name russian kind status rating episodes score airedOn{year} poster{mainUrl}}} videos{kind url}}}',
     ).timeout(const Duration(seconds: 8));
     final Json row = data['animes'].first;
     final people = <String>[];
