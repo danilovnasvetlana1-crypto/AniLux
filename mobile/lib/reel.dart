@@ -147,7 +147,7 @@ class EpisodePreview extends StatelessWidget {
             else if (pos > 0)
               '${pos ~/ 60}:${(pos % 60).toString().padLeft(2, "0")}',
           ].join(' · '),
-          style: caption,
+          style: secondaryLabel,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

@@ -38,10 +38,10 @@ class Hub extends StatefulWidget {
     super.key,
   });
   @override
-  State<Hub> createState() => _Hub();
+  State<Hub> createState() => HubState();
 }
 
-class _Hub extends State<Hub> {
+class HubState extends State<Hub> {
   String get keyName => 'wall.${member.value["id"] ?? "guest"}';
   late Future<dynamic> likes = social('count');
   Future<void> wallpaper() async {
@@ -304,10 +304,15 @@ class _Hub extends State<Hub> {
             : DecorationImage(
                 image: wall,
                 fit: BoxFit.cover,
-                colorFilter: const ColorFilter.mode(
-                  Color(0xc2090912),
-                  BlendMode.darken,
-                ),
+                colorFilter: snowDay.value
+                    ? const ColorFilter.mode(
+                        Color(0xe5eff8ff),
+                        BlendMode.lighten,
+                      )
+                    : const ColorFilter.mode(
+                        Color(0xc2090912),
+                        BlendMode.darken,
+                      ),
               ),
       ),
       child: ListView(
@@ -541,7 +546,7 @@ class _Hub extends State<Hub> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Icon(t.$1, color: lilac),
+                          Icon(t.$1, color: accentInk),
                           Flexible(
                             child: Text(
                               t.$2,
@@ -557,7 +562,7 @@ class _Hub extends State<Hub> {
                       ),
                       pad: 12,
                       tap: () => open(t.$2),
-                      color: const Color(0xec1c192c),
+                      color: snowDay.value ? panel : const Color(0xec1c192c),
                     ),
               ],
             ),
@@ -745,9 +750,9 @@ class _SocialPage extends State<SocialPage> {
                 label: const Text('Состав и рейтинг клана'),
               ),
             if (chat)
-              const Text(
+              Text(
                 'Ник и @юзернейм видны в чате. Не публикуйте личные данные.',
-                style: caption,
+                style: secondaryLabel,
               ),
             if (error.isNotEmpty) Text(error),
             Expanded(
@@ -1138,9 +1143,9 @@ class _Roster extends State<Roster> {
           padding: const EdgeInsets.all(14),
           children: [
             const Text('Рейтинг участников', style: heading),
-            const Text(
+            Text(
               'Здесь видны открытые профили и ваш результат.',
-              style: caption,
+              style: secondaryLabel,
             ),
             for (final (i, r) in rows.indexed)
               ListTile(

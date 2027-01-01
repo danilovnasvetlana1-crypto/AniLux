@@ -148,7 +148,7 @@ class _ShelfPage extends State<ShelfPage> {
         children: [
           Text(
             'Всего ${all.length} · В избранном ${fav.length} · В истории ${history.length}',
-            style: caption,
+            style: secondaryLabel,
           ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

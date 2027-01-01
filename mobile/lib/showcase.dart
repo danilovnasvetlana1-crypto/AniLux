@@ -43,10 +43,10 @@ class CatalogCover extends StatelessWidget {
                       children: [
                         Text(titleOnly(item), style: heading),
                         const SizedBox(height: 8),
-                        Text(facts, style: caption),
+                        Text(facts, style: secondaryLabel),
                         Text(
                           genresLabel(item),
-                          style: caption.copyWith(color: ice),
+                          style: secondaryLabel.copyWith(color: accentInk),
                         ),
                       ],
                     ),
@@ -154,6 +154,7 @@ class CatalogCover extends StatelessWidget {
                               Text(
                                 (item['score'] as num).toStringAsFixed(1),
                                 style: const TextStyle(
+                                  color: Colors.white,
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -259,7 +260,7 @@ class CatalogCover extends StatelessWidget {
             Text(
               facts,
               textAlign: TextAlign.center,
-              style: caption.copyWith(fontSize: dense ? 11 : 12),
+              style: secondaryLabel.copyWith(fontSize: dense ? 11 : 12),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -267,7 +268,7 @@ class CatalogCover extends StatelessWidget {
               Text(
                 genresLabel(item),
                 textAlign: TextAlign.center,
-                style: caption.copyWith(fontSize: 12, color: ice),
+                style: secondaryLabel.copyWith(fontSize: 12, color: accentInk),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

@@ -44,7 +44,7 @@ void main() {
       'Каталог',
       'Расписание',
       'Мой список',
-      'Профиль',
+      'Меню',
     ]) {
       await t.tap(find.text(label));
       await t.pumpAndSettle();

@@ -22,9 +22,17 @@ for i in $(seq 1 36); do
  if [ "$i" = 36 ]; then exit 1; fi
 done
 focused
+mkdir -p ice-captures
 for x in 192 320 448 576 64; do
  adb shell input tap "$x" 1150
  sleep 4
+ if [ "$x" = 320 ]; then
+   adb exec-out screencap -p > ice-captures/globe.png
+   adb shell input swipe 460 850 156 850 400
+   sleep 1
+   adb shell input keyevent BACK
+   sleep 1
+ fi
  adb shell pidof "$package"
  focused
 done

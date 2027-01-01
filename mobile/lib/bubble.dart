@@ -114,7 +114,7 @@ class Bubble extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 10,
                       children: [
-                        Text(stamp(row['sent']), style: caption),
+                        Text(stamp(row['sent']), style: secondaryLabel),
                         if (!mine) ...[
                           InkWell(
                             onTap: reply,

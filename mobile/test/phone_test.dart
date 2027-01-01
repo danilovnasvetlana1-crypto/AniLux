@@ -32,7 +32,7 @@ void main() {
     }
 
     await tick();
-    final order = ['Главная', 'Каталог', 'Профиль', 'Мой список', 'Расписание'];
+    final order = ['Главная', 'Каталог', 'Меню', 'Мой список', 'Расписание'];
     final points = order
         .map(
           (name) => t
@@ -50,13 +50,17 @@ void main() {
       'Каталог',
       'Расписание',
       'Мой список',
-      'Профиль',
+      'Меню',
       'Главная',
     ]) {
       await t.tap(
         find.descendant(of: find.byType(LuxBar), matching: find.text(label)),
       );
       await tick();
+      if (label == 'Меню') {
+        await t.tap(find.text('Профиль').last);
+        await tick();
+      }
     }
     await t.pumpWidget(MaterialApp(theme: theme, home: const AccountPage()));
     await tick();

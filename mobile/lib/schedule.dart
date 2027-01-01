@@ -325,7 +325,7 @@ class _Schedule extends State<Schedule> {
           const LinearProgressIndicator()
         else if (rows.isEmpty) ...[
           if (!widget.compact) const LuxPet(size: 114, alternate: true),
-          const Center(child: Text('Нет объявленных серий', style: caption)),
+          Center(child: Text('Нет объявленных серий', style: secondaryLabel)),
         ],
       ];
       String last = '';
@@ -343,7 +343,7 @@ class _Schedule extends State<Schedule> {
               borderRadius: BorderRadius.circular(17),
               side: const BorderSide(color: Colors.white10),
             ),
-            color: panel,
+            color: snowDay.value ? Colors.white : panel,
             margin: const EdgeInsets.symmetric(vertical: 6),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -379,16 +379,16 @@ class _Schedule extends State<Schedule> {
                                   ? 'Сегодня в ${two(d.hour)}:${two(d.minute)}'
                                   : stamp(d),
                             ].join(' · '),
-                            style: caption,
+                            style: secondaryLabel,
                           ),
                           Text(
                             releaseStatus(r, now),
-                            style: caption.copyWith(
+                            style: secondaryLabel.copyWith(
                               color: r["postponed"] == true && min > 0
                                   ? Colors.orangeAccent
                                   : min > 0
-                                  ? ice
-                                  : muted,
+                                  ? accentInk
+                                  : secondaryLabel.color,
                             ),
                           ),
                         ],
@@ -403,7 +403,7 @@ class _Schedule extends State<Schedule> {
                           IconButton(
                             tooltip: 'Найти и запустить серию',
                             onPressed: () => widget.play!(r),
-                            icon: const Icon(Icons.manage_search, color: ice),
+                            icon: Icon(Icons.manage_search, color: accentInk),
                           ),
                         IconButton(
                           tooltip: sub

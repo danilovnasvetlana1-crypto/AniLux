@@ -117,7 +117,8 @@ final frostMotion = ValueNotifier(true);
 
 class WinterSky extends StatefulWidget {
   final Widget child;
-  const WinterSky(this.child, {super.key});
+  final bool snowOnly;
+  const WinterSky(this.child, {super.key, this.snowOnly = false});
   @override
   State<WinterSky> createState() => _WinterSky();
 }
@@ -164,15 +165,22 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xff060a15), Color(0xff0c1933), Color(0xff070b16)],
+      if (!widget.snowOnly)
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: Theme.of(context).brightness == Brightness.light
+                  ? const [Color(0xfff7fcff), Color(0xffd8edff), Colors.white]
+                  : const [
+                      Color(0xff060a15),
+                      Color(0xff0c1933),
+                      Color(0xff070b16),
+                    ],
+            ),
           ),
         ),
-      ),
       const DecoratedBox(
         decoration: BoxDecoration(
           gradient: RadialGradient(

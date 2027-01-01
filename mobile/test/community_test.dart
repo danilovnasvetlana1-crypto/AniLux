@@ -58,7 +58,7 @@ void main() {
         home: Scaffold(bottomNavigationBar: LuxBar(tab, (i) => tab = i)),
       ),
     );
-    await tester.tap(find.text('Профиль'));
+    await tester.tap(find.text('Меню'));
     expect(tab, 4);
   });
 }

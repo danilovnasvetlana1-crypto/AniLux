@@ -26,13 +26,25 @@ class Glow extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 16, color: active ? skyBlue : muted),
+                Icon(
+                  icon,
+                  size: 16,
+                  color: snowDay.value
+                      ? dayAccent
+                      : active
+                      ? skyBlue
+                      : muted,
+                ),
                 const SizedBox(width: 7),
                 Text(
                   label,
                   style: TextStyle(
                     fontSize: 13,
-                    color: active ? Colors.white : const Color(0xffc5ccdf),
+                    color: snowDay.value
+                        ? dayInk
+                        : active
+                        ? Colors.white
+                        : const Color(0xffc5ccdf),
                     fontWeight: FontWeight.w700,
                   ),
                 ),

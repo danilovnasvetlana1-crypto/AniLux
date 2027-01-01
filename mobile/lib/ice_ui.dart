@@ -32,7 +32,11 @@ class _IcePress extends State<IcePress> {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: lit
+              colors: Theme.of(context).brightness == Brightness.light
+                  ? (lit
+                        ? const [Color(0xffb6e7ff), Color(0xffd5eeff)]
+                        : const [Colors.white, Color(0xffe7f3ff)])
+                  : lit
                   ? const [Color(0xff286198), Color(0xff142d59)]
                   : const [Color(0xb3315076), Color(0x9912223a)],
             ),

@@ -163,7 +163,7 @@ class _TitlePanel extends State<TitlePanel> {
                         if (!planned && data.errors.isEmpty)
                           'Озвучка пока не найдена',
                       ].join('\n'),
-                      style: caption,
+                      style: secondaryLabel,
                     ),
                     TextButton.icon(
                       onPressed: () => setState(() {
@@ -263,7 +263,7 @@ class _TitlePanel extends State<TitlePanel> {
               ),
               Text(
                 'Русская озвучка · ${parts.length} сер. · Субтитры из файла',
-                style: caption,
+                style: secondaryLabel,
               ),
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
@@ -363,7 +363,7 @@ class _TitlePanel extends State<TitlePanel> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     image,
-                                    Text(p.name, style: caption),
+                                    Text(p.name, style: secondaryLabel),
                                     if (done) const Icon(Icons.check, size: 14),
                                   ],
                                 )
@@ -390,7 +390,7 @@ class _TitlePanel extends State<TitlePanel> {
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           if (info.isNotEmpty)
-                                            Text(info, style: caption),
+                                            Text(info, style: secondaryLabel),
                                           if (runtime > 0 && pos > 0)
                                             LinearProgressIndicator(
                                               value: (pos / runtime).clamp(
@@ -420,7 +420,7 @@ class _TitlePanel extends State<TitlePanel> {
   Widget still(String? url, String name) {
     final fallback = ColoredBox(
       color: const Color(0xff142647),
-      child: Center(child: Text(name, style: caption)),
+      child: Center(child: Text(name, style: secondaryLabel)),
     );
     return url == null
         ? fallback
@@ -508,7 +508,7 @@ class _Comments extends State<Comments> {
         if (error.isNotEmpty)
           TextButton(onPressed: load, child: Text(error))
         else if (rows.isEmpty && !busy)
-          const Text('Пока нет комментариев', style: caption),
+          Text('Пока нет комментариев', style: secondaryLabel),
         Wrap(
           children: [
             TextButton.icon(

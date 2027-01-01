@@ -133,7 +133,7 @@ class _Quests extends State<Quests> {
               final n = DateTime.now();
               return Text(
                 'Сброс через ${DateTime(n.year, n.month, n.day + 1).difference(n).toString().split(".").first}',
-                style: caption,
+                style: secondaryLabel,
                 textAlign: TextAlign.center,
               );
             },
@@ -216,7 +216,10 @@ class _Quests extends State<Quests> {
                     children: [
                       Text(
                         'СЕРИЯ КВЕСТОВ',
-                        style: caption.copyWith(color: lilac, letterSpacing: 2),
+                        style: secondaryLabel.copyWith(
+                          color: lilac,
+                          letterSpacing: 2,
+                        ),
                       ),
                       Text(
                         completed == 3
@@ -261,7 +264,7 @@ class _Quests extends State<Quests> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(child: Text(t.$2)),
-                        const Text('+10 XP', style: caption),
+                        Text('+10 XP', style: secondaryLabel),
                       ],
                     ),
                   ),
@@ -286,7 +289,7 @@ class _Quests extends State<Quests> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                const Text('Календарь входа', style: caption),
+                Text('Календарь входа', style: secondaryLabel),
                 Text(
                   now.month == 12
                       ? 'Мандаринабрь'
@@ -320,7 +323,7 @@ class _Quests extends State<Quests> {
                         width: 38,
                         child: Column(
                           children: [
-                            Text('${i + 1}', style: caption),
+                            Text('${i + 1}', style: secondaryLabel),
                             const SizedBox(height: 5),
                             if (i < month)
                               const Icon(Icons.check_circle, color: purple)

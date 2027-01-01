@@ -94,19 +94,57 @@ extension _Cinema on _AnimeView {
                     if (frames.isNotEmpty) Gallery(frames),
 
                     localStats(false),
-                    localStats(true),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: rate,
-                        icon: const Icon(Icons.star_rounded, color: gold),
-                        label: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          child: Text(
-                            score == null
-                                ? 'Поставить оценку'
-                                : 'Моя оценка · $score / 10  ›',
-                            key: ValueKey(score),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: const Color(0x6696e4ff)),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x293d9cff), blurRadius: 16),
+                        ],
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color(0xff23527d),
+                            Color(0xff101f3b),
+                            Color(0xff173f68),
+                          ],
+                        ),
+                      ),
+                      child: Theme(
+                        data: theme,
+                        child: DefaultTextStyle.merge(
+                          style: const TextStyle(color: Colors.white),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Align(
+                                alignment: Alignment.centerRight,
+                                child: Flake(22, branch: true),
+                              ),
+                              localStats(true),
+                              Align(
+                                alignment: Alignment.center,
+                                child: FilledButton.icon(
+                                  onPressed: rate,
+                                  icon: const Icon(
+                                    Icons.star_rounded,
+                                    color: gold,
+                                  ),
+                                  label: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 220),
+                                    child: Text(
+                                      score == null
+                                          ? 'Поставить оценку'
+                                          : 'Моя оценка · $score / 10  ›',
+                                      key: ValueKey(score),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -141,7 +179,8 @@ extension _Cinema on _AnimeView {
         : d['rating'] ?? r['rating'];
     final band = ageBand(code);
     final img = Artwork(r, banner: true);
-    final coverImage = widget.hero == null
+    final coverImage =
+        widget.hero == null || !widget.hero!.startsWith("featured-")
         ? img
         : Hero(tag: widget.hero!, child: img);
     final wide = MediaQuery.sizeOf(context).width;
@@ -201,7 +240,11 @@ extension _Cinema on _AnimeView {
                         ),
                       ],
                     ),
-                    child: cover(r),
+                    child:
+                        widget.hero != null &&
+                            !widget.hero!.startsWith("featured-")
+                        ? Hero(tag: widget.hero!, child: cover(r))
+                        : cover(r),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -232,7 +275,7 @@ extension _Cinema on _AnimeView {
                         if (alt != null && alt != '' && alt != title)
                           Padding(
                             padding: const EdgeInsets.only(top: 7),
-                            child: Text(alt, style: caption),
+                            child: Text(alt, style: secondaryLabel),
                           ),
                       ],
                     ),
@@ -260,15 +303,18 @@ extension _Cinema on _AnimeView {
                         ),
                         child: Text(
                           band,
-                          style: caption.copyWith(
-                            color: ice,
+                          style: secondaryLabel.copyWith(
+                            color: accentInk,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
                     ),
                   if (status != null)
-                    Text(status, style: caption.copyWith(color: ice)),
+                    Text(
+                      status,
+                      style: secondaryLabel.copyWith(color: accentInk),
+                    ),
                   for (final label in [
                     d['airedOn']?['year'] ?? r['year'],
                     r['format'],
@@ -278,7 +324,9 @@ extension _Cinema on _AnimeView {
                     if (label != null && label != '')
                       Text(
                         '$label',
-                        style: caption.copyWith(color: Colors.white),
+                        style: secondaryLabel.copyWith(
+                          color: snowDay.value ? dayInk : Colors.white,
+                        ),
                       ),
                 ],
               ),
@@ -287,7 +335,7 @@ extension _Cinema on _AnimeView {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     (d['studios'] as List).join('  •  '),
-                    style: caption,
+                    style: secondaryLabel,
                   ),
                 ),
             ],
@@ -369,8 +417,8 @@ extension _Cinema on _AnimeView {
             ),
             child: Text(
               entry.$2,
-              style: caption.copyWith(
-                color: entry.$1.isEven ? ice : lilac,
+              style: secondaryLabel.copyWith(
+                color: accentInk,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -402,10 +450,10 @@ extension _Cinema on _AnimeView {
           if (tags.isNotEmpty) genreStrip(tags),
           LayoutBuilder(
             builder: (c, b) {
-              const style = TextStyle(
+              final style = TextStyle(
                 fontSize: 16,
                 height: 1.6,
-                color: Color(0xffd0daeb),
+                color: snowDay.value ? dayInk : const Color(0xffd0daeb),
               );
               final painter = TextPainter(
                 text: TextSpan(
@@ -544,12 +592,12 @@ extension _Cinema on _AnimeView {
                           if ((row['episodeCount'] ?? 0) > 0)
                             '${row["episodeCount"]} сер.',
                         ].whereType<String>().where((t) => t != '').join(' · '),
-                        style: caption,
+                        style: secondaryLabel,
                       ),
                       if (!current)
                         Text(
                           row['relation'] ?? '',
-                          style: caption,
+                          style: secondaryLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -643,7 +691,7 @@ extension _Cinema on _AnimeView {
                                   if (pos > 0)
                                     '${pos ~/ 60}:${(pos % 60).toString().padLeft(2, "0")}',
                                 ].join(' · '),
-                                style: caption.copyWith(
+                                style: secondaryLabel.copyWith(
                                   color: const Color(0xff19385e),
                                 ),
                               ),
@@ -781,14 +829,24 @@ extension _Cinema on _AnimeView {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          section('В списках у зрителей AniLux'),
           if (m['lists'] is Map && (m['lists'] as Map).isNotEmpty)
-            Audience(m['lists'], const [])
-          else
-            section('В списках у зрителей AniLux'),
-          const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                'Всего · ${(m["lists"] as Map).values.whereType<int>().fold<int>(0, (a, b) => a + b)}',
+                style: secondaryLabel,
+              ),
+            ),
           FutureBuilder<Json>(
             future: reaction,
             builder: (_, x) => numbers({
+              'Запланировано': m['lists']?['planned'],
+              'Смотрю': m['lists']?['watching'],
+              'Просмотрено': m['lists']?['completed'],
+              'Брошено': m['lists']?['dropped'],
+              if ((m['lists']?['on_hold'] ?? 0) > 0)
+                'Отложено': m['lists']['on_hold'],
               'Смотрели от 30 с': m['viewers'],
               'В избранном': m['favorites'],
               'Лайки': (counts ?? x.data)?['likes'],
@@ -874,7 +932,7 @@ extension _Cinema on _AnimeView {
                         ),
                         Text(
                           role(row),
-                          style: caption.copyWith(
+                          style: secondaryLabel.copyWith(
                             color: isLead(row) ? ice : null,
                           ),
                         ),
@@ -965,7 +1023,7 @@ extension _Cinema on _AnimeView {
           personName(p),
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: Text(company ? 'Студия' : p['job'], style: caption),
+        subtitle: Text(company ? 'Студия' : p['job'], style: secondaryLabel),
         trailing: company || canOpen
             ? Icon(company ? Icons.chevron_right : Icons.open_in_new, size: 18)
             : null,

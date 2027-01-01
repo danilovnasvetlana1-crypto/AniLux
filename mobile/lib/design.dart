@@ -20,13 +20,91 @@ const heading = TextStyle(
   fontSize: 21,
   height: 1.25,
 );
+const dayInk = Color(0xff173a60);
+const dayAccent = Color(0xff125895);
+Color get accentInk => snowDay.value ? dayAccent : ice;
 const caption = TextStyle(
   fontFamily: 'Manrope',
   fontSize: 13,
   fontWeight: FontWeight.w500,
   color: muted,
 );
+TextStyle get secondaryLabel =>
+    snowDay.value ? caption.copyWith(color: const Color(0xff405e78)) : caption;
+final snowDay = ValueNotifier(false);
+
+class FrostTransitions extends PageTransitionsBuilder {
+  @override
+  Duration get transitionDuration =>
+      WidgetsBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeatures
+          .disableAnimations
+      ? Duration.zero
+      : const Duration(milliseconds: 250);
+  @override
+  Duration get reverseTransitionDuration => transitionDuration;
+  const FrostTransitions();
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final curve = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+    return FadeTransition(
+      opacity: curve,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, .035),
+          end: Offset.zero,
+        ).animate(curve),
+        child: child,
+      ),
+    );
+  }
+}
+
+final transitions = PageTransitionsTheme(
+  builders: {
+    for (final platform in TargetPlatform.values)
+      platform: const FrostTransitions(),
+  },
+);
+final dayTheme = ThemeData(
+  pageTransitionsTheme: transitions,
+  fontFamily: 'Manrope',
+  brightness: Brightness.light,
+  colorScheme: const ColorScheme.light(
+    primary: Color(0xff1459a8),
+    secondary: Color(0xff126097),
+    surface: Color(0xfff6fbff),
+    onSurface: Color(0xff102d50),
+  ),
+  scaffoldBackgroundColor: const Color(0xffeef7ff),
+  appBarTheme: const AppBarTheme(
+    backgroundColor: Color(0xffeef7ff),
+    foregroundColor: Color(0xff112d52),
+    surfaceTintColor: Colors.transparent,
+  ),
+  chipTheme: ChipThemeData(
+    backgroundColor: Colors.white,
+    selectedColor: const Color(0xffc4e7ff),
+    side: BorderSide.none,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  ),
+  inputDecorationTheme: InputDecorationTheme(
+    filled: true,
+    fillColor: Colors.white,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+  ),
+);
 final theme = ThemeData(
+  pageTransitionsTheme: transitions,
   brightness: Brightness.dark,
   fontFamily: 'Manrope',
   scaffoldBackgroundColor: bg,
@@ -107,12 +185,14 @@ class Poster extends StatelessWidget {
   final VoidCallback open;
   final VoidCallback? onSave;
   final bool onShelf;
+  final String? heroTag;
   const Poster(
     this.item,
     this.saved,
     this.open, {
     this.onSave,
     this.onShelf = false,
+    this.heroTag,
     super.key,
   });
   @override
@@ -155,7 +235,9 @@ class Poster extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                cover(item),
+                heroTag == null
+                    ? cover(item)
+                    : Hero(tag: heroTag!, child: cover(item)),
                 if ((item['score'] ?? 0) > 0)
                   Positioned(
                     left: 6,
@@ -228,7 +310,7 @@ class Poster extends StatelessWidget {
                     item['year'],
                     item['format'],
                   ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
-                  style: caption,
+                  style: secondaryLabel,
                 ),
               ),
             ),
@@ -248,17 +330,31 @@ Widget box(
   Color color = panel,
   double radius = 20,
   double pad = 12,
-}) => Material(
-  color: color,
-  shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(radius),
-    side: const BorderSide(color: Colors.white10),
-  ),
-  clipBehavior: Clip.antiAlias,
-  child: InkWell(
-    onTap: tap,
-    child: Padding(padding: EdgeInsets.all(pad), child: child),
-  ),
+}) => Builder(
+  builder: (context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    return Material(
+      color: light && color == panel ? Colors.white : color,
+      textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color:
+            light &&
+                color != panel &&
+                color.a > .65 &&
+                color.computeLuminance() < .3
+            ? Colors.white
+            : null,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: const BorderSide(color: Colors.white10),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: tap,
+        child: Padding(padding: EdgeInsets.all(pad), child: child),
+      ),
+    );
+  },
 );
 Widget pill(
   String label, {
@@ -538,21 +634,16 @@ class LuxBar extends StatelessWidget {
   const LuxBar(this.tab, this.select, {super.key});
   @override
   Widget build(BuildContext context) {
-    const labels = [
-      'Главная',
-      'Каталог',
-      'Расписание',
-      'Мой список',
-      'Профиль',
-    ];
+    const labels = ['Главная', 'Каталог', 'Расписание', 'Мой список', 'Меню'];
     const icons = [
       Icons.home_rounded,
       Icons.explore_rounded,
       Icons.calendar_month_rounded,
       Icons.bookmarks_rounded,
-      Icons.person_rounded,
+      Icons.ac_unit_rounded,
     ];
     const ids = [0, 1, 5, 2, 4];
+    final light = Theme.of(context).brightness == Brightness.light;
     final motion = !MediaQuery.disableAnimationsOf(context);
     final duration = motion ? const Duration(milliseconds: 230) : Duration.zero;
     return SafeArea(
@@ -578,15 +669,19 @@ class LuxBar extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(34),
                       border: Border.all(color: const Color(0x555fbbff)),
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Color(0xee203c5b),
-                          Color(0xf00e1d35),
-                          Color(0xe8153050),
-                        ],
-                      ),
+                      gradient: light
+                          ? const LinearGradient(
+                              colors: [Color(0xf5ffffff), Color(0xf3d7ebff)],
+                            )
+                          : const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color(0xee203c5b),
+                                Color(0xf00e1d35),
+                                Color(0xe8153050),
+                              ],
+                            ),
                     ),
                   ),
                 ),
@@ -653,8 +748,8 @@ class LuxBar extends StatelessWidget {
                                     color: i == 4
                                         ? const Color(0xff0b2042)
                                         : tab == ids[i]
-                                        ? ice
-                                        : muted,
+                                        ? (light ? dayAccent : ice)
+                                        : (light ? dayInk : muted),
                                   ),
                                 ),
                               ),
@@ -668,7 +763,9 @@ class LuxBar extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
-                                      color: tab == ids[i] ? ice : muted,
+                                      color: tab == ids[i]
+                                          ? (light ? dayAccent : ice)
+                                          : (light ? dayInk : muted),
                                     ),
                                   ),
                                 ),

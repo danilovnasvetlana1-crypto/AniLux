@@ -92,7 +92,13 @@ class _GlassAction extends State<GlassAction> {
                   duration: t,
                   transitionBuilder: (c, a) =>
                       ScaleTransition(scale: a, child: c),
-                  child: widget.child,
+                  child: IconTheme(
+                    data: const IconThemeData(color: Colors.white),
+                    child: DefaultTextStyle.merge(
+                      style: const TextStyle(color: Colors.white),
+                      child: widget.child,
+                    ),
+                  ),
                 ),
               ),
             ),

@@ -1,3 +1,4 @@
+import 'globe.dart';
 import 'snow_draw.dart';
 import 'ice_ui.dart';
 import 'showcase.dart';
@@ -40,6 +41,8 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   saveTraffic.value = prefs.getBool('lowData') ?? false;
   frostMotion.value = prefs.getBool('winterMotion') ?? true;
+  snowDay.value = prefs.getBool('snowDay') ?? false;
+  globeEnabled.value = prefs.getBool('globe') ?? true;
   final visits = prefs.getStringList('visits') ?? [];
   if (!visits.contains(today())) {
     await prefs.setStringList('visits', [...visits, today()]);
@@ -49,53 +52,64 @@ Future<void> main() async {
     showRecovery();
   });
   runApp(
-    MaterialApp(
-      navigatorKey: appNavigation,
-      builder: (context, child) => ValueListenableBuilder<bool>(
-        valueListenable: frostMotion,
-        child: child,
-        builder: (context, enabled, content) => ValueListenableBuilder<bool>(
-          valueListenable: reducedEffects,
-          builder: (context, low, _) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              disableAnimations:
-                  low || !enabled || MediaQuery.disableAnimationsOf(context),
+    ValueListenableBuilder<bool>(
+      valueListenable: snowDay,
+      builder: (_, light, child) => MaterialApp(
+        navigatorKey: appNavigation,
+        builder: (context, child) => ValueListenableBuilder<bool>(
+          valueListenable: frostMotion,
+          child: child,
+          builder: (context, enabled, content) => ValueListenableBuilder<bool>(
+            valueListenable: reducedEffects,
+            builder: (context, low, _) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations:
+                    low || !enabled || MediaQuery.disableAnimationsOf(context),
+              ),
+              child: ForegroundMotion(child: SnowTaps(content!)),
             ),
-            child: ForegroundMotion(child: SnowTaps(content!)),
           ),
         ),
-      ),
-      debugShowCheckedModeBanner: false,
-      title: 'AniLux',
-      theme: theme,
-      home: ValueListenableBuilder(
-        valueListenable: member,
-        builder: (context, m, _) {
-          if (m.isEmpty && db.auth.currentUser != null)
-            return const Scaffold(body: Center(child: LuxPet(walking: true)));
-          if (m['error'] == true)
-            return Scaffold(
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Профиль недоступен'),
-                    TextButton(
-                      onPressed: () => visit(),
-                      child: const Text('Повторить'),
-                    ),
-                    TextButton(
-                      onPressed: () => db.auth.signOut(),
-                      child: const Text('Выйти'),
-                    ),
-                  ],
+        debugShowCheckedModeBanner: false,
+        title: 'AniLux',
+        theme: light ? dayTheme : theme,
+        themeAnimationDuration:
+            WidgetsBinding
+                .instance
+                .platformDispatcher
+                .accessibilityFeatures
+                .disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 240),
+        home: ValueListenableBuilder(
+          valueListenable: member,
+          builder: (context, m, _) {
+            if (m.isEmpty && db.auth.currentUser != null)
+              return const Scaffold(body: Center(child: LuxPet(walking: true)));
+            if (m['error'] == true)
+              return Scaffold(
+                body: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Профиль недоступен'),
+                      TextButton(
+                        onPressed: () => visit(),
+                        child: const Text('Повторить'),
+                      ),
+                      TextButton(
+                        onPressed: () => db.auth.signOut(),
+                        child: const Text('Выйти'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          if (m['id'] != null && m['nick'] == null)
-            return Editor(m, first: true);
-          return Home(prefs, key: ValueKey(m['id']));
-        },
+              );
+            if (m['id'] != null && m['nick'] == null)
+              return Editor(m, first: true);
+            return Home(prefs, key: ValueKey(m['id']));
+          },
+        ),
       ),
     ),
   );
@@ -361,6 +375,7 @@ class _Home extends State<Home> {
   }
 
   void inbox() => showModalBottomSheet(
+    sheetAnimationStyle: sheetMotion(context),
     context: context,
     isScrollControlled: true,
     builder: (ctx) => SafeArea(
@@ -408,11 +423,11 @@ class _Home extends State<Home> {
           if (alerts.isEmpty)
             Text(
               checking ? 'Проверяем серии…' : 'Новых серий пока нет',
-              style: caption,
+              style: secondaryLabel,
             ),
-          const Text(
+          Text(
             'Проверяем новые серии в списке и события расписания при входе.',
-            style: caption,
+            style: secondaryLabel,
           ),
           ListTile(
             leading: const Icon(Icons.system_update),
@@ -486,6 +501,7 @@ class _Home extends State<Home> {
   }
 
   void filters() => showModalBottomSheet(
+    sheetAnimationStyle: sheetMotion(context),
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
@@ -527,7 +543,10 @@ class _Home extends State<Home> {
                   (v) => refresh(() => season = v),
                 ),
                 if (season != null && year == null)
-                  Text('Сезон ${DateTime.now().year} года', style: caption),
+                  Text(
+                    'Сезон ${DateTime.now().year} года',
+                    style: secondaryLabel,
+                  ),
                 dropdown(
                   'Исключить жанр',
                   genreIds.keys.toList(),
@@ -618,6 +637,7 @@ class _Home extends State<Home> {
     final liked = cloud.rows('seeds').map((r) => r['key']).toSet();
     final selected = cloud.rows('genres').map((e) => e['key']).toSet();
     showModalBottomSheet(
+      sheetAnimationStyle: sheetMotion(context),
       context: context,
       showDragHandle: true,
       builder: (ctx) => StatefulBuilder(
@@ -784,7 +804,7 @@ class _Home extends State<Home> {
                         ),
                         Text(
                           reason(cloud, r),
-                          style: caption,
+                          style: secondaryLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -795,7 +815,7 @@ class _Home extends State<Home> {
                               .join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: caption,
+                          style: secondaryLabel,
                         ),
                         TextButton.icon(
                           icon: const Icon(
@@ -1281,7 +1301,7 @@ class _Home extends State<Home> {
           () => love(item),
           () => has(item),
           () => loved(item),
-          heroTag,
+          MediaQuery.disableAnimationsOf(context) ? null : heroTag,
         ),
       ),
     ).then((_) {
@@ -1289,8 +1309,16 @@ class _Home extends State<Home> {
     });
   }
 
-  Widget poster(Json row) =>
-      Poster(row, has(row), () => detail(row), onSave: () => bookmark(row));
+  Widget poster(Json row) {
+    final tag = 'poster-${identityHashCode(row)}-${UniqueKey()}';
+    return Poster(
+      row,
+      has(row),
+      () => detail(row, heroTag: tag),
+      heroTag: tag,
+      onSave: () => bookmark(row),
+    );
+  }
 
   Widget grid(
     List<Json> rows, {
@@ -1516,6 +1544,51 @@ class _Home extends State<Home> {
     ]);
   }
 
+  void toggleLight(bool value) {
+    if (mounted) setState(() {});
+    snowDay.value = value;
+    widget.prefs.setBool('snowDay', value);
+  }
+
+  Future<void> openMenu() async {
+    final name = globeEnabled.value
+        ? await showModalBottomSheet<String>(
+            context: context,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            isScrollControlled: true,
+            useSafeArea: true,
+            sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                ? AnimationStyle.noAnimation
+                : const AnimationStyle(
+                    duration: Duration(milliseconds: 260),
+                    reverseDuration: Duration(milliseconds: 220),
+                  ),
+            builder: (_) => const Globe(),
+          )
+        : await Navigator.push<String>(
+            context,
+            MaterialPageRoute(builder: (_) => const MenuList()),
+          );
+    if (!mounted || name == null) return;
+    if (name == 'Обои') {
+      select(4);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        profileKey.currentState?.wallpaper();
+      });
+    } else {
+      shortcut(name);
+    }
+  }
+
+  final profileKey = GlobalKey<HubState>();
+  AnimationStyle sheetMotion(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? AnimationStyle.noAnimation
+      : const AnimationStyle(
+          duration: Duration(milliseconds: 250),
+          reverseDuration: Duration(milliseconds: 220),
+        );
   void shortcuts() {
     final links = [
       (Icons.explore_outlined, 'Каталог'),
@@ -1530,15 +1603,37 @@ class _Home extends State<Home> {
       ...tiles,
     ];
     showModalBottomSheet(
+      sheetAnimationStyle: sheetMotion(context),
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: SizedBox(
-          height: MediaQuery.sizeOf(ctx).height * .72,
-          child: Column(
+          height: MediaQuery.sizeOf(ctx).height * .88,
+          child: ListView(
             children: [
-              const SparkTitle('Быстрый доступ'),
+              const SparkTitle('Настройки'),
+              ValueListenableBuilder<bool>(
+                valueListenable: globeEnabled,
+                builder: (_, v, _) => SwitchListTile(
+                  value: v,
+                  title: const Text('Снежный шар'),
+                  secondary: const Icon(Icons.ac_unit),
+                  onChanged: (value) {
+                    globeEnabled.value = value;
+                    widget.prefs.setBool('globe', value);
+                  },
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: snowDay,
+                builder: (_, v, _) => SwitchListTile(
+                  value: v,
+                  title: const Text('Белая тема'),
+                  secondary: const Icon(Icons.light_mode_outlined),
+                  onChanged: toggleLight,
+                ),
+              ),
               ValueListenableBuilder<bool>(
                 valueListenable: saveTraffic,
                 builder: (_, value, child) => SwitchListTile(
@@ -1567,46 +1662,46 @@ class _Home extends State<Home> {
               ),
 
               const SizedBox(height: 12),
-              Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(14),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: MediaQuery.sizeOf(ctx).width < 350 ? 2 : 3,
-                    mainAxisExtent: 96,
-                    mainAxisSpacing: 9,
-                    crossAxisSpacing: 9,
-                  ),
-                  itemCount: links.length,
-                  itemBuilder: (_, i) {
-                    final entry = links[i];
-                    return box(
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(entry.$1, color: skyBlue),
-                          const SizedBox(height: 6),
-                          Flexible(
-                            child: Text(
-                              entry.$2,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(14),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: MediaQuery.sizeOf(ctx).width < 350 ? 2 : 3,
+                  mainAxisExtent: 96,
+                  mainAxisSpacing: 9,
+                  crossAxisSpacing: 9,
+                ),
+                itemCount: links.length,
+                itemBuilder: (_, i) {
+                  final entry = links[i];
+                  return box(
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(entry.$1, color: accentInk),
+                        const SizedBox(height: 6),
+                        Flexible(
+                          child: Text(
+                            entry.$2,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ],
-                      ),
-                      pad: 8,
-                      tap: () {
-                        Navigator.pop(ctx);
-                        shortcut(entry.$2);
-                      },
-                    );
-                  },
-                ),
+                        ),
+                      ],
+                    ),
+                    pad: 8,
+                    tap: () {
+                      Navigator.pop(ctx);
+                      shortcut(entry.$2);
+                    },
+                  );
+                },
               ),
             ],
           ),
@@ -1744,7 +1839,7 @@ class _Home extends State<Home> {
                           : dates
                           ? (item['premiere'] ?? 'Дата уточняется')
                           : '',
-                      style: caption.copyWith(color: skyBlue),
+                      style: secondaryLabel.copyWith(color: accentInk),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -1793,6 +1888,17 @@ class _Home extends State<Home> {
               ),
             ),
           ),
+          if (tab == 0)
+            IconButton(
+              tooltip: 'Сменить тему',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                snowDay.value
+                    ? Icons.dark_mode_outlined
+                    : Icons.light_mode_outlined,
+              ),
+              onPressed: () => toggleLight(!snowDay.value),
+            ),
           IconButton(
             tooltip: 'Поиск',
             onPressed: () => select(1),
@@ -2131,7 +2237,7 @@ class _Home extends State<Home> {
                                   snap.hasData
                                       ? 'В AniLux пока нет данных о просмотрах'
                                       : 'Загружаем статистику…',
-                                  style: caption,
+                                  style: secondaryLabel,
                                 ),
                               ],
                             ),
@@ -2167,7 +2273,16 @@ class _Home extends State<Home> {
         right: 0,
         child: AnimatedBuilder(
           animation: scroll,
-          child: header(),
+          child: Theme(
+            data: theme,
+            child: IconTheme(
+              data: const IconThemeData(color: Colors.white),
+              child: DefaultTextStyle.merge(
+                style: const TextStyle(color: Colors.white),
+                child: header(),
+              ),
+            ),
+          ),
           builder: (_, child) {
             final t = scroll.hasClients
                 ? (scroll.offset / 105).clamp(0.0, 1.0)
@@ -2253,6 +2368,7 @@ class _Home extends State<Home> {
   }
 
   void sortBy() => showModalBottomSheet(
+    sheetAnimationStyle: sheetMotion(context),
     context: context,
     showDragHandle: true,
     builder: (c) => SafeArea(
@@ -2461,7 +2577,7 @@ class _Home extends State<Home> {
                         query.isNotEmpty ? 'По совпадению' : sorts[sort]!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: skyBlue),
+                        style: TextStyle(color: accentInk),
                       ),
                     ),
                     active: sort != 'popularity',
@@ -2476,13 +2592,19 @@ class _Home extends State<Home> {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text('Загружено · ${rows.length}', style: caption),
+                    child: Text(
+                      'Загружено · ${rows.length}',
+                      style: secondaryLabel,
+                    ),
                   ),
                   if (!listView)
                     Flexible(
                       child: Text(
                         'Удерживай для обзора',
-                        style: caption.copyWith(color: ice, fontSize: 11),
+                        style: secondaryLabel.copyWith(
+                          color: accentInk,
+                          fontSize: 11,
+                        ),
                         textAlign: TextAlign.right,
                       ),
                     ),
@@ -2507,8 +2629,10 @@ class _Home extends State<Home> {
                         const SizedBox(width: 8),
                         ShaderMask(
                           blendMode: BlendMode.srcIn,
-                          shaderCallback: (bounds) => const LinearGradient(
-                            colors: [Colors.white, ice],
+                          shaderCallback: (bounds) => LinearGradient(
+                            colors: snowDay.value
+                                ? const [dayInk, dayAccent]
+                                : const [Colors.white, ice],
                           ).createShader(bounds),
                           child: const Text('Каталог', style: heading),
                         ),
@@ -2941,6 +3065,7 @@ class _Home extends State<Home> {
                   itemBuilder: (_, i) {
                     final row = rows[i];
                     final entry = states[row['key']];
+                    final hero = 'library-$libraryTab-${row["key"]}-$i';
                     final total = int.tryParse('${row["episodeCount"]}') ?? 0;
                     final aired = int.tryParse('${row["aired"]}') ?? 0;
                     final maximum = row['ongoing'] == true && aired > 0
@@ -2952,13 +3077,13 @@ class _Home extends State<Home> {
                         vertical: 5,
                         horizontal: 4,
                       ),
-                      onTap: () => detail(row),
+                      onTap: () => detail(row, heroTag: hero),
                       leading: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: SizedBox(
                           width: 36,
                           height: 54,
-                          child: cover(row),
+                          child: Hero(tag: hero, child: cover(row)),
                         ),
                       ),
                       title: Text(
@@ -2973,7 +3098,7 @@ class _Home extends State<Home> {
                               children: [
                                 Text(
                                   '${status(row)} · $watched${total > 0 ? "/$total" : ""} сер.',
-                                  style: caption,
+                                  style: secondaryLabel,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -3037,11 +3162,15 @@ class _Home extends State<Home> {
       if (!popped) select(0);
     },
     child: AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-      ),
+      value: snowDay.value && tab != 0
+          ? SystemUiOverlayStyle.dark.copyWith(
+              statusBarColor: Colors.transparent,
+            )
+          : const SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: Brightness.light,
+              statusBarBrightness: Brightness.dark,
+            ),
       child: Scaffold(
         resizeToAvoidBottomInset: tab != 1,
         body: SafeArea(
@@ -3051,7 +3180,7 @@ class _Home extends State<Home> {
             AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 190),
+                  : const Duration(milliseconds: 240),
               child: PrimaryScrollController(
                 controller: primary[tab],
                 key: ValueKey(tab),
@@ -3076,9 +3205,16 @@ class _Home extends State<Home> {
                       ],
                     ),
                     2 => myList(),
-                    4 => Hub(widget.prefs, chooseMenu, history.firstOrNull, () {
-                      if (history.isNotEmpty) detail(history.first);
-                    }, detail: detail),
+                    4 => Hub(
+                      widget.prefs,
+                      chooseMenu,
+                      history.firstOrNull,
+                      () {
+                        if (history.isNotEmpty) detail(history.first);
+                      },
+                      detail: detail,
+                      key: profileKey,
+                    ),
                     _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
                   },
                 ),
@@ -3086,7 +3222,13 @@ class _Home extends State<Home> {
             ),
           ),
         ),
-        bottomNavigationBar: LuxBar(tab, select),
+        bottomNavigationBar: LuxBar(tab, (i) {
+          if (i == 4) {
+            openMenu();
+          } else {
+            select(i);
+          }
+        }),
       ),
     ),
   );

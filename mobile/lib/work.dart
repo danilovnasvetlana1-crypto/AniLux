@@ -274,28 +274,71 @@ class _AnimeView extends State<AnimeView> {
     if (mounted) reloadStats();
   }
 
-  Widget numbers(Map<String, dynamic> fields) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [
-      for (final e in fields.entries)
-        if (e.value is num && e.value >= 0)
-          Tooltip(
-            message: '${e.key} · ${e.value}',
-            child: box(
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (e.key.contains('оцен'))
-                    const Icon(Icons.star_rounded, color: gold, size: 16),
-                  Text('${e.key} · ${compactNumber(e.value)}', style: caption),
-                ],
+  Widget numbers(Map<String, dynamic> fields) => LayoutBuilder(
+    builder: (context, bounds) {
+      const icons = {
+        'Запланировано': Icons.bookmark_add_outlined,
+        'Смотрю': Icons.play_circle_outline,
+        'Просмотрено': Icons.task_alt,
+        'Брошено': Icons.cancel_outlined,
+        'Отложено': Icons.pause_circle_outline,
+        'Смотрели от 30 с': Icons.visibility_outlined,
+        'В избранном': Icons.favorite_border,
+        'Лайки': Icons.thumb_up_outlined,
+      };
+      final columns = bounds.maxWidth > 490 ? 3 : 2;
+      final light = Theme.of(context).brightness == Brightness.light;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final e in fields.entries)
+            if (e.value is num && e.value >= 0)
+              Container(
+                width: (bounds.maxWidth - (columns - 1) * 8) / columns,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(17),
+                  gradient: LinearGradient(
+                    colors: light
+                        ? const [Colors.white, Color(0xffdcf0ff)]
+                        : const [Color(0xff193756), Color(0xff101f35)],
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          icons[e.key],
+                          size: 20,
+                          color: light ? Colors.blue.shade800 : ice,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text('${e.value}', style: heading),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      e.key,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              pad: 9,
-              radius: 12,
-            ),
-          ),
-    ],
+        ],
+      );
+    },
   );
   Widget strip(List<Json> rows) => SizedBox(
     height: 272,
@@ -317,7 +360,7 @@ class _AnimeView extends State<AnimeView> {
                   v['relation'],
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: caption.copyWith(color: ice),
+                  style: secondaryLabel.copyWith(color: accentInk),
                 ),
             ],
           ),
@@ -517,7 +560,7 @@ class _CharacterPage extends State<CharacterPage> {
             Text(
               isLead(widget.row) ? 'Главная роль' : 'Персонаж второго плана',
               textAlign: TextAlign.center,
-              style: caption,
+              style: secondaryLabel,
             ),
             FutureBuilder<dynamic>(
               future: info,

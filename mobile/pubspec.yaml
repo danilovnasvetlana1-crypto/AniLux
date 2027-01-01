@@ -1,7 +1,7 @@
 name: anilux
 description: AniLux для Android
 publish_to: none
-version: 3.9.1+26
+version: 4.0.0+27
 environment:
   sdk: ">=3.8.0 <4.0.0"
 dependencies:
