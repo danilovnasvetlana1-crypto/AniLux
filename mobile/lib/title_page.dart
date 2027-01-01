@@ -61,14 +61,10 @@ class TitleData {
 String? frameFor(List<Release> choices, int voice, int i) {
   final parts = choices[voice].parts;
   if (parts[i].still != null) return parts[i].still;
-  String? number(Episode p) =>
-      RegExp(r'\d+(?:\.\d+)?').firstMatch(p.name)?.group(0);
   for (final other in choices) {
-    if (other.parts.length != parts.length ||
-        number(parts[i]) == null ||
-        number(other.parts[i]) != number(parts[i]))
-      continue;
-    if (other.parts[i].still != null) return other.parts[i].still;
+    if (identical(other.parts, parts)) continue;
+    final j = matchingEpisode(other.parts, parts[i]);
+    if (j >= 0 && other.parts[j].still != null) return other.parts[j].still;
   }
   return null;
 }

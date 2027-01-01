@@ -183,6 +183,7 @@ class _Player extends State<Player> {
   double speed = 1;
   Timer? hide;
   Episode get episode => widget.episodes[index];
+  final episodeSearch = TextEditingController();
   String get progressKey => '${widget.item["key"]}:${episode.name}';
   late VideoPlayerController controller;
   late Future<void> ready;
@@ -441,6 +442,7 @@ class _Player extends State<Player> {
   SharedPreferences? libraryForPlayer() => libraries[owner]?.p;
   @override
   void dispose() {
+    episodeSearch.dispose();
     activePlayers--;
     stall?.cancel();
     countdown?.cancel();

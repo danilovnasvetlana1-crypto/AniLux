@@ -62,13 +62,27 @@ class _AnimeView extends State<AnimeView> {
   Future<String?> resolveId() async => sid(r) ?? (await data.info)['sid'];
   late final cast = characters();
   Future<List<Json>> characters() async {
+    final info = await data.info;
+    final leads = leadCast(info['characterRoles'] ?? []);
+    if (leads.isNotEmpty) return leads;
     final key = await id;
     if (key == null) return [];
-    final result = await shikiGraph(
-      '{animes(ids:"$key",censored:true){characterRoles{rolesEn character{id name russian poster{mainUrl}}}}}',
-    ).timeout(const Duration(seconds: 14));
-    final anime = (result['animes'] as List).firstOrNull;
-    return leadCast(anime?['characterRoles'] ?? []);
+    final roles = await getPublic(Uri.parse('$shiki/api/animes/$key/roles'));
+    return leadCast([
+      for (final row in (roles as List).whereType<Json>())
+        if (isLead(row) && row['character'] != null)
+          <String, dynamic>{
+            ...row,
+            'character': {
+              ...row['character'] as Json,
+              'poster': {
+                if (row['character']['image']?['original'] is String)
+                  'mainUrl': Uri.parse(shiki)
+                      .resolve(row['character']['image']['original']).toString(),
+              },
+            },
+          },
+    ]);
   }
 
   late final similar = findSimilar();
@@ -226,7 +240,12 @@ class _AnimeView extends State<AnimeView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    FrostRating(r['score']),
+                    FutureBuilder<Json>(
+                      future: data.info,
+                      builder: (_, s) => FrostRating(
+                        double.tryParse('${s.data?["score"]}') ?? r['score'],
+                      ),
+                    ),
                     Text(
                       titleOnly(r),
                       style: heading.copyWith(fontSize: 23),
@@ -328,9 +347,10 @@ class _AnimeView extends State<AnimeView> {
           FutureBuilder<Json>(
             future: data.info,
             builder: (_, s) => SizedBox(
-              height: 174,
+              height: 122 + MediaQuery.textScalerOf(context).scale(52),
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
+                cacheExtent: 194,
                 itemCount: v.parts.length,
                 itemExtent: 194,
                 itemBuilder: (_, i) => Padding(
@@ -396,7 +416,7 @@ class _AnimeView extends State<AnimeView> {
     runSpacing: 6,
     children: [
       for (final e in fields.entries)
-        if (e.value is num && e.value > 0)
+        if (e.value is num && e.value >= 0)
           Tooltip(
             message: '${e.key} · ${e.value}',
             child: box(
@@ -515,6 +535,36 @@ class _AnimeView extends State<AnimeView> {
               ],
             ),
             rail(),
+            people(true),
+            FutureBuilder<Json>(
+              future: stats,
+              builder: (_, s) {
+                if (s.hasError) {
+                  return TextButton.icon(
+                    onPressed: () => setState(() => stats = data.stats()),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Загрузить статистику AniLux'),
+                  );
+                }
+                if (!s.hasData) return const SizedBox.shrink();
+                final d = s.requireData;
+                return Column(
+                  children: [
+                    const SparkTitle('Зрители AniLux'),
+                    FutureBuilder<Json>(
+                      future: reaction,
+                      builder: (_, snapshot) => numbers({
+                        'Нравится': (counts ?? snapshot.data)?['likes'],
+                        'Смотрели от 30 с': d['viewers'],
+                        'В избранном': d['favorites'],
+                        'Число оценок': d['ratings'],
+                        'Средняя оценка': d['average'],
+                      }),
+                    ),
+                  ],
+                );
+              },
+            ),
             FutureBuilder<Json>(
               future: data.info,
               builder: (_, s) {
@@ -579,12 +629,12 @@ class _AnimeView extends State<AnimeView> {
                           height: 1.55,
                           color: Aurora.ink,
                         ),
-                        maxLines: expanded ? null : 5,
+                        maxLines: expanded ? null : 3,
                         overflow: expanded
                             ? TextOverflow.visible
                             : TextOverflow.ellipsis,
                       ),
-                      if (desc.length > 100 || desc.contains('\n'))
+                      if (desc.length > 60 || desc.contains('\n'))
                         TextButton(
                           onPressed: () => setState(() => expanded = !expanded),
                           child: Text(
@@ -645,29 +695,6 @@ class _AnimeView extends State<AnimeView> {
                 );
               },
             ),
-            FutureBuilder<Json>(
-              future: stats,
-              builder: (_, s) {
-                if (!s.hasData) return const SizedBox.shrink();
-                final d = s.requireData;
-                return Column(
-                  children: [
-                    const SparkTitle('AniLux'),
-                    FutureBuilder<Json>(
-                      future: reaction,
-                      builder: (_, snapshot) => numbers({
-                        'Нравится': (counts ?? snapshot.data)?['likes'],
-                        'Зрители от 30 с': d['viewers'],
-                        'В избранном': d['favorites'],
-                        'Число оценок': d['ratings'],
-                        'Средняя оценка': d['average'],
-                      }),
-                    ),
-                  ],
-                );
-              },
-            ),
-            people(true),
             const SizedBox(height: 24),
           ],
         ),
@@ -760,20 +787,24 @@ class _AnimeView extends State<AnimeView> {
         return Column(
           children: [
             const SizedBox(height: 18),
-            const SparkTitle('Главные герои'),
-            TextButton(
-              onPressed: () => select(2),
-              child: Text('Все главные герои · ${rows.length}'),
+            Row(
+              children: [
+                const Expanded(child: SparkTitle('Главные герои')),
+                TextButton(
+                  onPressed: () => select(2),
+                  child: Text('Все · ${rows.length}'),
+                ),
+              ],
             ),
             SizedBox(
-              height: 201,
+              height: 168,
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
                 itemCount: rows.length,
-                itemExtent: 114,
+                itemExtent: 96,
                 itemBuilder: (_, i) => Padding(
                   padding: const EdgeInsets.only(right: 10),
-                  child: SizedBox(width: 104, child: portrait(rows[i])),
+                  child: SizedBox(width: 86, child: portrait(rows[i])),
                 ),
               ),
             ),

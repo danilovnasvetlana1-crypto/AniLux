@@ -14,6 +14,7 @@ Widget shot(String? url, {int width = 360, BoxFit fit = BoxFit.cover}) {
   return CachedNetworkImage(
     imageUrl: url,
     memCacheWidth: width,
+    fadeInDuration: const Duration(milliseconds: 120),
     fit: fit,
     placeholder: (_, _) => blank,
     errorWidget: (_, _, _) => blank,
@@ -24,8 +25,9 @@ bool episodeMatches(Episode ep, int filter, bool watched, String query) {
   if (filter == 1 && watched || filter == 2 && !watched) return false;
   final q = query.toLowerCase().trim();
   if (q.isEmpty) return true;
-  if (int.tryParse(q) != null)
-    return RegExp(r'\d+').firstMatch(ep.name)?[0] == q;
+  if (num.tryParse(q) != null) {
+    return num.tryParse(episodeNumber(ep) ?? '') == num.tryParse(q);
+  }
   return '${ep.name} ${episodeInfo[ep.streams]?["name"] ?? ""}'
       .toLowerCase()
       .contains(q);

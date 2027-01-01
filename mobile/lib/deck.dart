@@ -36,10 +36,7 @@ extension _Deck on _Player {
 
   int match(Release v, int i) {
     if (v.item['key'] == widget.item['key']) return i;
-    String? n(Episode e) => RegExp(r'\d+(?:\.\d+)?').firstMatch(e.name)?[0];
-    final num = n(widget.episodes[i]);
-    if (num == null) return -1;
-    return v.parts.indexWhere((e) => n(e) == num);
+    return matchingEpisode(v.parts, widget.episodes[i]);
   }
 
   void replaceRelease(Release v, {int? start, List<Release>? choices}) {
@@ -251,9 +248,18 @@ extension _Deck on _Player {
                           ),
                         ),
                         TextField(
+                          controller: episodeSearch,
                           onChanged: (s) => update(() => query = s),
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.search),
+                          decoration: InputDecoration(
+                            suffixIcon: query.isEmpty ? null : IconButton(
+                              tooltip: 'Очистить поиск',
+                              icon: const Icon(Icons.close),
+                              onPressed: () {
+                                episodeSearch.clear();
+                                update(() => query = '');
+                              },
+                            ),
+                            prefixIcon: const Icon(Icons.search),
                             hintText: 'Номер или название серии',
                           ),
                         ),

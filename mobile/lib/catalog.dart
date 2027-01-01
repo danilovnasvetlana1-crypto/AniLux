@@ -252,6 +252,27 @@ Map<String, (int, int)> episodeCuts(Map row) {
   return result;
 }
 
+final _number = RegExp(r'\d+(?:\.\d+)?');
+String? episodeNumber(Episode episode) =>
+    _number.firstMatch(episode.name)?.group(0);
+
+final _indexes = Expando<Map<String, int>>();
+int matchingEpisode(List<Episode> parts, Episode target) {
+  final number = episodeNumber(target);
+  if (number == null) return -1;
+  final index = _indexes[parts] ??= _indexEpisodes(parts);
+  return index[number] ?? -1;
+}
+
+Map<String, int> _indexEpisodes(List<Episode> parts) {
+  final result = <String, int>{};
+  for (final (i, episode) in parts.indexed) {
+    final key = episodeNumber(episode);
+    if (key != null) result[key] = result.containsKey(key) ? -1 : i;
+  }
+  return result;
+}
+
 final episodeInfo = Expando<Json>();
 typedef Episode = ({
   Map<String, (int, int)> cuts,
@@ -654,12 +675,35 @@ Future<Json?> findTitle(Json item, Source source, {bool report = false}) async {
   return null;
 }
 
-Future<Json> credits(Json item) async {
+// Share in-flight public metadata across title and player. Never cache user data.
+final _titles = <String, (DateTime, Future<Json>)>{};
+
+Future<Json> credits(Json item) {
+  final key = sid(item) == null ? item['key'] : 'shiki:${sid(item)}';
+  if (key is! String) return _fetchCredits(item);
+  final now = DateTime.now();
+  final hit = _titles.remove(key);
+  if (hit != null && now.isBefore(hit.$1)) {
+    _titles[key] = hit;
+    return hit.$2;
+  }
+  if (_titles.length >= 16) _titles.remove(_titles.keys.first);
+  final request = _fetchCredits(item);
+  _titles[key] = (now.add(const Duration(minutes: 5)), request);
+  request.then((data) {
+    if (data.isEmpty && identical(_titles[key]?.$2, request)) {
+      _titles.remove(key);
+    }
+  });
+  return request;
+}
+
+Future<Json> _fetchCredits(Json item) async {
   try {
     final id = sid(item) ?? sid(await findTitle(item, Source.shiki) ?? {});
     if (id == null || int.tryParse(id) == null) return {};
     final data = await shikiGraph(
-      '{animes(ids:"$id",censored:true){id name description rating episodes episodesAired duration status studios{id name} genres{russian} screenshots{originalUrl x332Url} scoresStats{score count} statusesStats{status count} personRoles{rolesRu person{russian name poster{mainUrl}}} related{relationRu anime{id name russian kind status rating episodes score airedOn{year} poster{mainUrl}}} videos{kind url}}}',
+      '{animes(ids:"$id",censored:true){id name description rating score episodes episodesAired duration status studios{id name} genres{russian} screenshots{originalUrl x332Url} scoresStats{score count} statusesStats{status count} characterRoles{rolesEn character{id name russian poster{mainUrl}}} personRoles{rolesRu person{russian name}} related{relationRu anime{id name russian kind status rating episodes score airedOn{year} poster{mainUrl}}} videos{kind url}}}',
     ).timeout(const Duration(seconds: 8));
     final Json row = data['animes'].first;
     final people = <String>[];

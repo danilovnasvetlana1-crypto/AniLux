@@ -2,6 +2,7 @@ import 'package:anilux/catalog.dart';
 import 'package:anilux/design.dart';
 import 'package:anilux/reel.dart';
 import 'package:anilux/work.dart';
+import 'package:anilux/title_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,6 +15,22 @@ void main() {
     expect(episodeMatches(ep, 1, false, '12'), true);
     expect(episodeMatches(ep, 2, false, ''), false);
     expect(episodeMatches(ep, 2, true, 'СЕРИЯ'), true);
+  });
+  test('Unequal playlists match only unambiguous episode numbers', () {
+    Release voice(List<String> names) => (
+      item: <String, dynamic>{},
+      parts: playlist([
+        for (final n in names)
+          {'name': 'Серия $n', 'hd': 'https://example.org/$n',
+           'preview': 'https://example.org/$n.jpg'},
+      ], true),
+    );
+    final base = (item: <String, dynamic>{}, parts: [ep]);
+    final alt = voice(['1', '12.5', '12']);
+    expect(frameFor([base, alt], 0, 0), 'https://example.org/12.jpg');
+    expect(frameFor([base, voice(['12', '12'])], 0, 0), isNull);
+    expect(episodeMatches(alt.parts[1], 0, false, '12'), isFalse);
+    expect(episodeMatches(alt.parts[1], 0, false, '12.5'), isTrue);
   });
   testWidgets('Compact external audience and episode preview', (t) async {
     await t.binding.setSurfaceSize(const Size(320, 600));

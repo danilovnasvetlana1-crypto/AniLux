@@ -8,11 +8,17 @@ class Gallery extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const SizedBox(height: 16),
-      const SparkTitle('Кадры из аниме'),
+      Row(
+        children: [
+          const Expanded(child: SparkTitle('Кадры из аниме')),
+          Text('${frames.length}', style: caption),
+        ],
+      ),
       SizedBox(
         height: 116,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
+          cacheExtent: 212,
           itemExtent: 212,
           itemCount: frames.length,
           itemBuilder: (_, i) => Padding(
@@ -65,8 +71,10 @@ class _GalleryView extends State<GalleryView> {
       itemBuilder: (_, i) => InteractiveViewer(
         maxScale: 4,
         child: shot(
-          widget.frames[i]['originalUrl'],
-          width: saveTraffic.value ? 800 : 1600,
+          widget.frames[i]['originalUrl'] ?? widget.frames[i]['x332Url'],
+          width: saveTraffic.value ? 800 :
+              (MediaQuery.sizeOf(context).longestSide *
+                  MediaQuery.devicePixelRatioOf(context)).round().clamp(800, 1600).toInt(),
           fit: BoxFit.contain,
         ),
       ),
@@ -91,7 +99,9 @@ class Audience extends StatelessWidget {
       for (final r in scores) r['score'].toString(): r['count'] as int,
     };
     final peak = bins.values.fold<int>(1, (a, b) => a > b ? a : b);
-    final total = status.values.whereType<int>().fold<int>(0, (a, b) => a + b);
+    final total = names.keys.map((key) => status[key])
+        .whereType<int>().fold<int>(0, (a, b) => a + b);
+    final votes = bins.values.fold<int>(0, (a, b) => a + b);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -143,13 +153,13 @@ class Audience extends StatelessWidget {
                 ],
               ),
             ),
-        if (bins.isNotEmpty) ...[
+        if (votes > 0) ...[
           const SizedBox(height: 12),
           Row(
             children: [
               const Icon(Icons.star_rounded, color: Color(0xffffd166)),
               Text(
-                ' Оценки · ${compactNumber(bins.values.reduce((a, b) => a + b))}',
+                ' Оценки · ${compactNumber(votes)}',
               ),
             ],
           ),
@@ -160,7 +170,8 @@ class Audience extends StatelessWidget {
                 Expanded(
                   child: Tooltip(
                     triggerMode: TooltipTriggerMode.tap,
-                    message: '$i · ${bins["$i"] ?? 0} оценок',
+                    message: '$i ★ · ${bins["$i"] ?? 0} оценок · '
+                        '${(100 * (bins["$i"] ?? 0) / votes).toStringAsFixed(1)}%',
                     child: Column(
                       children: [
                         Container(
@@ -168,10 +179,10 @@ class Audience extends StatelessWidget {
                           margin: const EdgeInsets.fromLTRB(4, 14, 4, 5),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(7),
-                            gradient: const LinearGradient(
+                            gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [ice, Color(0xff315bff)],
+                              colors: [i == 10 ? gold : ice, const Color(0xff315bff)],
                             ),
                           ),
                         ),
