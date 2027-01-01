@@ -8,6 +8,7 @@ trap 'if [ "$?" != 0 ]; then dump_log; fi' EXIT
 adb shell input keyevent 82
 adb shell wm size 640x1280
 adb shell wm density 320
+adb shell settings put global animator_duration_scale 1
 adb install -r app-debug.apk
 adb logcat -c
 # Software rendering avoids Vulkan emulation on CPU-only CI hosts.
@@ -27,11 +28,71 @@ for x in 64 192 448 576 320; do
  adb shell pidof "$package"
  focused
 done
+# Use a clean, guest-only emulator. Keep the ARM build and real accounts untouched.
+mkdir -p ice-captures
+capture(){
+  adb exec-out screencap -p > "ice-captures/$1.png"
+}
+tap(){
+  adb shell input tap "$1" "$2"
+}
+sleep 8
+capture home
+sleep 8
+capture rotation
+adb shell input swipe 536 436 98 436 550
+sleep 1
+capture swiped
+tap 448 1140
+sleep 1
+capture mascot-rest
+sleep 3.2
+capture mascot-run
+tap 272 912
+capture touch
+sleep 1
+capture melted
+tap 64 1140
+capture loading
+sleep 12
+capture catalog
+tap 475 108
+sleep .32
+capture swirl
+sleep 1
+capture draw
+adb shell input keyevent BACK
+sleep 1
+tap 64 1140
+sleep 1
+tap 565 108
+sleep 1
+capture modes
+tap 430 206
+sleep 2
+capture compact
+adb shell input swipe 300 950 300 545 420
+sleep 1
+capture shelf
+tap 91 595
+sleep .2
+capture zoom
+sleep 3
+capture title
+adb shell input keyevent BACK
+sleep 1
+tap 320 1136
+sleep 1
+adb shell input swipe 328 914 328 340 480
+sleep 1
+capture resume
+
 adb logcat -d -s flutter AndroidRuntime > /tmp/mobile.log
 if grep -Ei 'Unhandled Exception|FATAL EXCEPTION|overflowed by|EXCEPTION CAUGHT|ErrorWidget' /tmp/mobile.log; then
  exit 1
 fi
-grep -i 'flutter' /tmp/mobile.log | head -6
+grep "ICE_CHECK" /tmp/mobile.log || true
+grep -i "flutter" /tmp/mobile.log | head -6
 # CI diagnostics for the emulator, not physical device frame rates.
 adb logcat -d -s ActivityTaskManager | grep "Displayed $package" | tail -1 || true
 adb shell dumpsys meminfo "$package" | grep -E 'TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap' || true

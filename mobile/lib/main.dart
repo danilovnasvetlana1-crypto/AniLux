@@ -58,7 +58,7 @@ Future<void> main() async {
               disableAnimations:
                   low || !enabled || MediaQuery.disableAnimationsOf(context),
             ),
-            child: SnowTaps(content!),
+            child: ForegroundMotion(child: SnowTaps(content!)),
           ),
         ),
       ),
@@ -962,8 +962,22 @@ class _Home extends State<Home> {
       high,
       season,
     ]);
+    final starter =
+        current == Source.shiki &&
+        n == 1 &&
+        q.isEmpty &&
+        genre == null &&
+        year == null &&
+        minimum == null &&
+        sort == 'popularity' &&
+        !released &&
+        !soon &&
+        !ongoing &&
+        !films &&
+        !high &&
+        season == null;
     final rows = await cache.load(
-      key,
+      starter ? 'catalog39' : key,
       () => fetch(
         current,
         q,
@@ -984,7 +998,7 @@ class _Home extends State<Home> {
         movies: films,
         rated: high,
       ).timeout(const Duration(seconds: 20)),
-      store: false,
+      store: starter,
     );
     if (q.isNotEmpty) {
       rankResults(rows, q);
@@ -1132,6 +1146,8 @@ class _Home extends State<Home> {
             )
             .catchError((_) => <Json>[]),
     ]);
+    if (items.every((rows) => rows.isEmpty) && cachedFeed != null)
+      return cachedFeed!;
     if (mounted) warmArtwork(context, mixReleases(items).take(2).toList());
     return items;
   }
@@ -2752,85 +2768,87 @@ class _Home extends State<Home> {
       body: SafeArea(
         top: tab != 0,
         bottom: false,
-        child: AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 190),
-          child: PrimaryScrollController(
-            controller: primary[tab],
-            key: ValueKey(tab),
-            child: switch (tab) {
-              5 => Schedule(
-                schedule,
-                detail,
-                cloud,
-                () => select(5),
-                play: playEvent,
-                compact: false,
-              ),
+        child: WinterSky(
+          AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 190),
+            child: PrimaryScrollController(
+              controller: primary[tab],
+              key: ValueKey(tab),
+              child: switch (tab) {
+                5 => Schedule(
+                  schedule,
+                  detail,
+                  cloud,
+                  () => select(5),
+                  play: playEvent,
+                  compact: false,
+                ),
 
-              0 => WinterSky(home()),
-              1 => catalog(),
-              2 => Column(
-                children: [
-                  Wrap(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () =>
-                            pushPage(context, ShelfPage(cloud, detail)),
-                        icon: const Icon(Icons.movie_outlined),
-                        label: const Text('Мои аниме'),
-                      ),
-                    ],
-                  ),
-
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(12, 14, 8, 14),
-                    child: Row(
+                0 => home(),
+                1 => catalog(),
+                2 => Column(
+                  children: [
+                    Wrap(
                       children: [
-                        for (final (i, t) in [
-                          'Список',
-                          'Избранное',
-                          'История',
-                        ].indexed)
-                          Glow(
-                            t,
-                            [
-                              Icons.bookmark_outline,
-                              Icons.favorite_outline,
-                              Icons.history,
-                            ][i],
-                            libraryTab == i,
-                            () => setState(() => libraryTab = i),
-                          ),
+                        TextButton.icon(
+                          onPressed: () =>
+                              pushPage(context, ShelfPage(cloud, detail)),
+                          icon: const Icon(Icons.movie_outlined),
+                          label: const Text('Мои аниме'),
+                        ),
                       ],
                     ),
-                  ),
-                  Expanded(
-                    child: Builder(
-                      builder: (_) {
-                        final rows = [saved, favorites, history][libraryTab];
-                        return rows.isEmpty
-                            ? Notice(
-                                'empty_list',
-                                [
-                                  'Список пуст',
-                                  'В избранном пока пусто',
-                                  'История пуста',
-                                ][libraryTab],
-                              )
-                            : grid(rows);
-                      },
+
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(12, 14, 8, 14),
+                      child: Row(
+                        children: [
+                          for (final (i, t) in [
+                            'Список',
+                            'Избранное',
+                            'История',
+                          ].indexed)
+                            Glow(
+                              t,
+                              [
+                                Icons.bookmark_outline,
+                                Icons.favorite_outline,
+                                Icons.history,
+                              ][i],
+                              libraryTab == i,
+                              () => setState(() => libraryTab = i),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              4 => Hub(widget.prefs, chooseMenu, history.firstOrNull, () {
-                if (history.isNotEmpty) detail(history.first);
-              }, detail: detail),
-              _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
-            },
+                    Expanded(
+                      child: Builder(
+                        builder: (_) {
+                          final rows = [saved, favorites, history][libraryTab];
+                          return rows.isEmpty
+                              ? Notice(
+                                  'empty_list',
+                                  [
+                                    'Список пуст',
+                                    'В избранном пока пусто',
+                                    'История пуста',
+                                  ][libraryTab],
+                                )
+                              : grid(rows);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                4 => Hub(widget.prefs, chooseMenu, history.firstOrNull, () {
+                  if (history.isNotEmpty) detail(history.first);
+                }, detail: detail),
+                _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
+              },
+            ),
           ),
         ),
       ),

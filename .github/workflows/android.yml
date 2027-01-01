@@ -40,7 +40,7 @@ jobs:
           path: mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
       - name: Build emulator variant
-        run: flutter build apk --debug --no-pub --target-platform android-x64
+        run: flutter build apk --debug --no-pub --target-platform android-x64 -t test/device_entry.dart
       - uses: actions/upload-artifact@v4
         with:
           name: emulator-x64
@@ -74,3 +74,11 @@ jobs:
           cores: 2
           emulator-options: -feature -Vulkan -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -camera-back none
           script: bash mobile/android-smoke.sh
+      - name: Keep emulator screenshots for visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ice-captures
+          path: ice-captures/*.png
+          retention-days: 3
+          if-no-files-found: warn

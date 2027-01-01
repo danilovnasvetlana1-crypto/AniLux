@@ -30,7 +30,7 @@ class _SnowTaps extends State<SnowTaps> {
           MediaQuery.disableAnimationsOf(context))
         return;
       setState(() {
-        if (flakes.length >= 6) flakes.remove(flakes.keys.first);
+        if (flakes.length >= 3) flakes.remove(flakes.keys.first);
         flakes[++seed] = e.localPosition;
       });
     },
@@ -49,7 +49,7 @@ class _SnowTaps extends State<SnowTaps> {
               child: RepaintBoundary(
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 710),
+                  duration: const Duration(milliseconds: 420),
                   onEnd: () {
                     if (mounted) setState(() => flakes.remove(entry.key));
                   },
@@ -74,9 +74,9 @@ class SnowPainter extends CustomPainter {
   void paint(Canvas c, Size size) {
     final r = Random(seed);
     final brush = Paint()..strokeCap = StrokeCap.round;
-    for (int i = 0; i < 13; i++) {
-      final angle = i * 2 * pi / 13 + r.nextDouble() * .25;
-      final distance = (24 + 40 * r.nextDouble()) * (1 - pow(1 - t, 3));
+    for (int i = 0; i < 10; i++) {
+      final angle = i * 2 * pi / 10 + r.nextDouble() * .25;
+      final distance = (16 + 28 * r.nextDouble()) * (1 - pow(1 - t, 3));
       final radius = (2 + 3 * r.nextDouble()) * (1 - t * .5);
       brush
         ..color = (i.isEven ? Colors.white : const Color(0xff9addff)).withAlpha(
@@ -86,7 +86,7 @@ class SnowPainter extends CustomPainter {
       c.save();
       c.translate(
         78 + distance * cos(angle),
-        78 + distance * sin(angle) + 44 * t * t,
+        78 + distance * sin(angle) + 22 * t * t,
       );
       c.rotate(t * 4 + angle);
       if (i % 3 == 0) {
@@ -127,7 +127,7 @@ class WinterSky extends StatefulWidget {
 class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
   late final clock = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 120),
+    duration: const Duration(seconds: 48),
   );
   final offset = ValueNotifier(0.0);
   @override
@@ -143,7 +143,9 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
   }
 
   void sync() {
-    if (frostMotion.value && !MediaQuery.disableAnimationsOf(context)) {
+    if (TickerMode.of(context) &&
+        frostMotion.value &&
+        !MediaQuery.disableAnimationsOf(context)) {
       if (!clock.isAnimating) clock.repeat();
     } else {
       clock.stop();
@@ -180,9 +182,12 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
           ),
         ),
       ),
-      RepaintBoundary(
-        child: IgnorePointer(child: CustomPaint(painter: _Sky(clock, offset))),
-      ),
+      if (!MediaQuery.disableAnimationsOf(context))
+        RepaintBoundary(
+          child: IgnorePointer(
+            child: CustomPaint(painter: SkyPainter(clock, offset)),
+          ),
+        ),
       NotificationListener<ScrollNotification>(
         onNotification: (n) {
           if (n.metrics.axis == Axis.vertical && n.depth == 0)
@@ -195,30 +200,30 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
   );
 }
 
-class _Sky extends CustomPainter {
+class SkyPainter extends CustomPainter {
   final Animation<double> clock;
   final ValueNotifier<double> offset;
-  _Sky(this.clock, this.offset)
+  SkyPainter(this.clock, this.offset)
     : super(repaint: Listenable.merge([clock, offset, frostMotion]));
   @override
-  bool shouldRepaint(_Sky old) => clock != old.clock;
+  bool shouldRepaint(SkyPainter old) => clock != old.clock;
   @override
   void paint(Canvas c, Size size) {
     if (!frostMotion.value || reducedEffects.value || activePlayers > 0) return;
 
-    final rng = Random(83), p = Paint()..strokeCap = StrokeCap.round;
-    for (int i = 0; i < 9; i++) {
+    final p = Paint()..strokeCap = StrokeCap.round;
+    for (int i = 0; i < 18; i++) {
       final a = clock.value * 2 * pi;
-      final r = 1.5 + rng.nextDouble() * 6;
-      final x = rng.nextDouble() * size.width + 6 * sin(a * 2 + i);
+      final r = 2.0 + (i * 13 % 11) * .52;
+      final x = ((i * .618034 + .09) % 1) * size.width + 11 * sin(a * 4 + i);
       final y =
-          ((rng.nextDouble() + clock.value * (i % 3 == 0 ? 2 : 1)) *
+          (((i * .381966) % 1 + clock.value * (i % 3 + 1)) *
                       (size.height + 18) -
                   offset.value * .055) %
               (size.height + 18) -
           9;
       p
-        ..color = Color.fromARGB(18 + rng.nextInt(43), 132, 202, 255)
+        ..color = Color.fromARGB(36 + i * 11 % 44, 128, 207, 255)
         ..strokeWidth = r > 5 ? 1.2 : .85;
       c.save();
       c.translate(x, y);
@@ -262,4 +267,38 @@ void monitorFrames() {
       }
     }
   });
+}
+
+class ForegroundMotion extends StatefulWidget {
+  final Widget child;
+  const ForegroundMotion({super.key, required this.child});
+  @override
+  State<ForegroundMotion> createState() => _ForegroundMotion();
+}
+
+class _ForegroundMotion extends State<ForegroundMotion> {
+  bool active = true;
+  late final AppLifecycleListener listener;
+  @override
+  void initState() {
+    super.initState();
+    active =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    listener = AppLifecycleListener(
+      onStateChange: (s) {
+        final next = s == AppLifecycleState.resumed;
+        if (next != active && mounted) setState(() => active = next);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    listener.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      TickerMode(enabled: active, child: widget.child);
 }

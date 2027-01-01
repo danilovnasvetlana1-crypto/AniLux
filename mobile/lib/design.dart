@@ -88,7 +88,7 @@ class Notice extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          const LuxPet(),
+          const LuxPet(alternate: true),
           Text(message, style: heading, textAlign: TextAlign.center),
           if (button != null)
             Padding(padding: const EdgeInsets.only(top: 18), child: button),

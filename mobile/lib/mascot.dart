@@ -2,9 +2,14 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 class LuxPet extends StatefulWidget {
-  final bool walking;
+  final bool walking, alternate;
   final double size;
-  const LuxPet({this.walking = false, this.size = 158, super.key});
+  const LuxPet({
+    this.walking = false,
+    this.alternate = false,
+    this.size = 158,
+    super.key,
+  });
   @override
   State<LuxPet> createState() => _LuxPet();
 }
@@ -12,12 +17,12 @@ class LuxPet extends StatefulWidget {
 class _LuxPet extends State<LuxPet> with SingleTickerProviderStateMixin {
   late final clock = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3200),
+    duration: Duration(milliseconds: widget.alternate ? 6400 : 3200),
   );
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!TickerMode.of(context) || MediaQuery.disableAnimationsOf(context)) {
       clock.stop();
     } else if (!clock.isAnimating) {
       clock.repeat();
@@ -32,11 +37,21 @@ class _LuxPet extends State<LuxPet> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext c) => Semantics(
-    label: widget.walking ? 'Загрузка. Люкс шагает' : 'Люкс чешет живот',
+    label: widget.alternate
+        ? 'Люкс'
+        : widget.walking
+        ? 'Загрузка. Люкс шагает'
+        : 'Люкс чешет живот',
     child: RepaintBoundary(
       child: SizedBox.square(
         dimension: widget.size,
-        child: CustomPaint(painter: PetPainter(clock, widget.walking)),
+        child: CustomPaint(
+          painter: PetPainter(
+            clock,
+            widget.walking,
+            alternate: widget.alternate,
+          ),
+        ),
       ),
     ),
   );
@@ -44,17 +59,31 @@ class _LuxPet extends State<LuxPet> with SingleTickerProviderStateMixin {
 
 class PetPainter extends CustomPainter {
   final Animation<double> phase;
-  final bool walk;
-  PetPainter(this.phase, this.walk) : super(repaint: phase);
+  final bool walking, alternate;
+  PetPainter(this.phase, this.walking, {this.alternate = false})
+    : super(repaint: phase);
   @override
-  bool shouldRepaint(PetPainter old) => old.walk != walk || old.phase != phase;
+  bool shouldRepaint(PetPainter old) =>
+      old.walking != walking ||
+      old.alternate != alternate ||
+      old.phase != phase;
   @override
   void paint(Canvas c, Size size) {
-    final t = phase.value * 2 * pi,
+    final walk = alternate ? phase.value >= .5 : walking;
+    final t = (alternate ? (phase.value * 2) % 1 : phase.value) * 2 * pi,
         stride = sin(4 * t),
         swing = walk ? stride : 0.0;
     final scale = size.shortestSide / 220;
     c.scale(scale, scale);
+    if (alternate && walk) {
+      final progress = (phase.value - .5) * 2;
+      final shift = 30 * sin(progress * 2 * pi);
+      c.translate(shift, 0);
+      if (progress > .25 && progress < .75) {
+        c.translate(220, 0);
+        c.scale(-1, 1);
+      }
+    }
     const ink = Color(0xff142035),
         fur = Color(0xfffafdff),
         ice = Color(0xffc9ecff),

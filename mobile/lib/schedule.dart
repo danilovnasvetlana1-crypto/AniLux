@@ -324,7 +324,7 @@ class _Schedule extends State<Schedule> {
         else if (!snap.hasData)
           const LinearProgressIndicator()
         else if (rows.isEmpty) ...[
-          if (!widget.compact) const LuxPet(size: 114),
+          if (!widget.compact) const LuxPet(size: 114, alternate: true),
           const Center(child: Text('Нет объявленных серий', style: caption)),
         ],
       ];
