@@ -3348,7 +3348,7 @@ class _Home extends State<Home> {
               statusBarBrightness: Brightness.dark,
             ),
       child: Scaffold(
-        extendBody: true,
+        extendBody: false,
         endDrawerEnableOpenDragGesture: false,
         endDrawer: Drawer(
           child: SafeArea(

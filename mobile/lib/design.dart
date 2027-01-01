@@ -673,7 +673,7 @@ class LuxBar extends StatelessWidget {
       top: false,
       minimum: const EdgeInsets.fromLTRB(9, 4, 9, 7),
       child: SizedBox(
-        height: 78,
+        height: 82,
         child: Stack(
           children: [
             Positioned(
@@ -778,11 +778,11 @@ class LuxBar extends StatelessWidget {
                               ),
                               const SizedBox(height: 3),
                               SizedBox(
-                                height: 15,
+                                height: 17,
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    labels[i],
+                                    labels[i],maxLines:1,softWrap:false,
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
