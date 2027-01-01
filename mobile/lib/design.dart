@@ -1,14 +1,17 @@
+import 'dart:ui' show ImageFilter;
+import 'package:flutter/services.dart';
 import 'artwork.dart';
 import 'package:flutter/material.dart';
 import 'mascot.dart';
 import 'catalog.dart';
+part 'frost.dart';
 
 const coral = Color(0xffff777c),
     purple = Color(0xffb53959),
     lilac = Color(0xffffa3a4),
-    bg = Color(0xff0d0d1a),
-    panel = Color(0xff1b1b31),
-    muted = Color(0xffb7b6ce);
+    bg = Color(0xff070b16),
+    panel = Color(0xff121e36),
+    muted = Color(0xffa8b8d5);
 const heading = TextStyle(fontFamily: 'Dela', fontSize: 18, height: 1.25);
 const caption = TextStyle(fontFamily: 'Mono', fontSize: 11, color: muted);
 final theme = ThemeData(
@@ -253,183 +256,178 @@ class Feature extends StatelessWidget {
   final VoidCallback? watch, onFavorite;
   final bool favorite;
   final bool saved;
+  final String? heroTag;
   const Feature(
     this.item, {
     super.key,
     required this.open,
     required this.save,
+    this.heroTag,
     this.watch,
     this.onFavorite,
     this.favorite = false,
     required this.saved,
   });
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: open,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        cover(item),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.black54,
-                Colors.transparent,
-                Color(0x85131222),
-                Color(0xf119172d),
-                panel,
-              ],
-              stops: [0, .24, .55, .82, 1],
+  Widget build(BuildContext context) {
+    final status =
+        item['statusLabel'] ?? (item['ongoing'] == true ? 'Онгоинг' : null);
+    final dot = status == 'Онгоинг'
+        ? const Color(0xff42e8b4)
+        : status == 'Не вышел'
+        ? const Color(0xffbd97ff)
+        : ice;
+    final count = item['episodeCount'];
+    return GestureDetector(
+      onTap: open,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (heroTag == null)
+            cover(item)
+          else
+            Hero(tag: heroTag!, child: cover(item)),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x00070b16),
+                  Color(0x14070b16),
+                  Color(0xc2091022),
+                  Color(0xff0b1429),
+                ],
+                stops: [0, .32, .7, 1],
+              ),
             ),
           ),
-        ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 15,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              box(
+          Positioned(
+            left: 15,
+            right: 15,
+            bottom: 17,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  '${item["ongoing"] == true ? "● ОНГОИНГ" : "✦  ВЫБОР ANILUX"}   │   РЕКОМЕНДУЕМ',
-                  style: caption.copyWith(
-                    fontSize: 9,
-                    letterSpacing: 1.2,
-                    color: Colors.white,
+                  titleOnly(item),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: heading.copyWith(
+                    fontSize: 27,
+                    height: 1.12,
+                    letterSpacing: -.45,
+                    shadows: const [
+                      Shadow(color: Colors.black, blurRadius: 13),
+                    ],
                   ),
                 ),
-                pad: 6,
-                color: Colors.black54,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                titleOnly(item),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: heading.copyWith(
-                  fontSize: 26,
-                  height: 1.13,
-                  letterSpacing: -.5,
-                  shadows: const [
-                    Shadow(color: Colors.black87, blurRadius: 12),
+                if (genresLabel(item).isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: iceText(
+                      genresLabel(item),
+                      const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 9),
+                Wrap(
+                  spacing: 13,
+                  runSpacing: 5,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if ((item['score'] ?? 0) > 0)
+                      Text(
+                        '★ ${item["score"]}',
+                        style: caption.copyWith(
+                          color: gold,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    if (count != null)
+                      Text(
+                        '$count сер.',
+                        style: caption.copyWith(color: Colors.white),
+                      ),
+                    if ((item['format'] ?? '') != '')
+                      Text(item['format'], style: caption),
+                    if (status != null)
+                      Text('● $status', style: caption.copyWith(color: dot)),
                   ],
                 ),
-              ),
-              if (genresLabel(item).isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    genresLabel(item),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xffafd9ff),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (item['score'] > 0)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.star_rounded, color: gold, size: 16),
-                        Text(
-                          ' ${item["score"]}   ',
-                          style: caption.copyWith(color: gold),
-                        ),
-                      ],
-                    ),
-                  Text(
-                    '${item["year"]}  ·  ${item["format"]}   ',
-                    style: caption,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        gradient: const LinearGradient(
-                          colors: [Color(0xff387efa), Color(0xff2845ab)],
-                        ),
-                        boxShadow: const [
-                          BoxShadow(color: Color(0x44276bff), blurRadius: 20),
-                        ],
-                      ),
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          minimumSize: const Size(48, 54),
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                        ),
-                        onPressed: watch ?? open,
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'Смотреть',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
+                const SizedBox(height: 17),
+                Row(
+                  children: [
+                    Expanded(
+                      child: GlassAction(
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 7),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.play_arrow_rounded, size: 25),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Смотреть',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
+                        watch ?? open,
+                        'Смотреть',
+                        primary: true,
                       ),
                     ),
-                  ),
-                  if (onFavorite != null) ...[
-                    const SizedBox(width: 7),
-                    Tooltip(
-                      message: favorite
-                          ? 'Убрать из избранного'
-                          : 'В избранное',
-                      child: box(
+                    if (onFavorite != null) ...[
+                      const SizedBox(width: 7),
+                      GlassAction(
                         Icon(
                           favorite
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
-                          color: favorite ? coral : Colors.white,
+                          key: ValueKey(favorite),
+                          color: favorite
+                              ? const Color(0xffff527d)
+                              : Colors.white,
                         ),
-                        tap: onFavorite,
-                        pad: 13,
-                        color: favorite
-                            ? const Color(0xff542239)
-                            : const Color(0xff1b2a49),
+                        () {
+                          HapticFeedback.selectionClick();
+                          onFavorite!();
+                        },
+                        favorite ? 'Убрать из избранного' : 'В избранное',
+                        active: favorite,
+                        tint: const Color(0xffff527d),
                       ),
+                    ],
+                    const SizedBox(width: 7),
+                    GlassAction(
+                      Icon(
+                        saved ? Icons.check_rounded : Icons.add_rounded,
+                        key: ValueKey(saved),
+                      ),
+                      save,
+                      saved ? 'Удалить из списка' : 'Добавить в список',
+                      active: saved,
                     ),
                   ],
-                  const SizedBox(width: 7),
-                  Tooltip(
-                    message: saved ? 'Удалить из списка' : 'Добавить в список',
-                    child: box(
-                      Icon(saved ? Icons.check_rounded : Icons.add_rounded),
-                      tap: save,
-                      color: saved
-                          ? const Color(0xff2054c4)
-                          : const Color(0xff1b2a49),
-                      pad: 15,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class Ranking extends StatefulWidget {
@@ -498,98 +496,128 @@ class LuxBar extends StatelessWidget {
   final ValueChanged<int> select;
   const LuxBar(this.tab, this.select, {super.key});
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: Container(
-      margin: const EdgeInsets.fromLTRB(10, 5, 10, 8),
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Row(
-        children: [
-          for (final (i, name) in [
-            'Главная',
-            'Каталог',
-            'Список',
-            'Квесты',
-            'Профиль',
-          ].indexed)
-            Expanded(
-              child: Semantics(
-                selected: tab == i,
-                button: true,
-                child: InkWell(
-                  onTap: () => select(i),
-                  borderRadius: BorderRadius.circular(21),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 230),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 9,
-                      horizontal: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(21),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: tab == i
-                            ? const [Color(0xff184b9d), Color(0xff081531)]
-                            : const [Colors.transparent, Colors.transparent],
-                      ),
-                      border: Border.all(
-                        color: tab == i
-                            ? const Color(0xff56aaff)
-                            : Colors.transparent,
-                      ),
-                      boxShadow: tab == i
-                          ? const [
+  Widget build(BuildContext context) {
+    const labels = ['Главная', 'Каталог', 'Список', 'Квесты', 'Профиль'];
+    const icons = [
+      Icons.home_rounded,
+      Icons.explore_rounded,
+      Icons.bookmarks_rounded,
+      Icons.emoji_events_rounded,
+      Icons.person_rounded,
+    ];
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 5, 12, 8),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0x375dbaff)),
+                gradient: const LinearGradient(
+                  colors: [Color(0xeb152540), Color(0xef0d152b)],
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: AnimatedAlign(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment(tab / 2 - 1, 0),
+                      child: FractionallySizedBox(
+                        widthFactor: .2,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(21),
+                            border: Border.all(color: const Color(0xff5aaeff)),
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xff2057a4), Color(0xff0a1d40)],
+                            ),
+                            boxShadow: const [
                               BoxShadow(
-                                color: Color(0x802578ff),
-                                blurRadius: 15,
-                                spreadRadius: 1,
+                                color: Color(0x883780ff),
+                                blurRadius: 16,
                               ),
-                            ]
-                          : const [],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          [
-                            Icons.home_rounded,
-                            Icons.explore_rounded,
-                            Icons.bookmarks_rounded,
-                            Icons.emoji_events_rounded,
-                            Icons.person_rounded,
-                          ][i],
-                          size: 22,
-                          color: tab == i ? const Color(0xff93cbff) : muted,
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 4),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            name,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: tab == i ? Colors.white : muted,
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (final (i, name) in labels.indexed)
+                        Expanded(
+                          child: Semantics(
+                            selected: i == tab,
+                            button: true,
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(21),
+                                onTap: () => select(i),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 9,
+                                    horizontal: 3,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        icons[i],
+                                        size: 22,
+                                        color: i == tab ? ice : muted,
+                                        shadows: i == tab
+                                            ? const [
+                                                Shadow(
+                                                  color: Color(0xff459aff),
+                                                  blurRadius: 10,
+                                                ),
+                                              ]
+                                            : null,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          name,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: i == tab
+                                                ? Colors.white
+                                                : muted,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                ),
+                ],
               ),
             ),
-        ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class SparkTitle extends StatelessWidget {

@@ -1,0 +1,80 @@
+import 'package:anilux/catalog.dart';
+import 'package:anilux/design.dart';
+import 'package:anilux/winter.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('Season metadata follows upstream fields', () {
+    final v = normalize(Source.vost, {'id': 5, 'title': 'Сериал [1-6 из 12]'});
+    expect(v['episodeCount'], 12);
+    expect(v['statusLabel'], 'Онгоинг');
+    final a = normalize(Source.shiki, {
+      'id': 4,
+      'name': 'Анонс',
+      'status': 'anons',
+      'episodes': 0,
+    });
+    expect(a['statusLabel'], 'Не вышел');
+    expect(a['episodeCount'], isNull);
+  });
+  testWidgets('Swipe and indicator at 320 dp', (t) async {
+    await t.binding.setSurfaceSize(const Size(320, 570));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final c = PageController(viewportFraction: .94);
+    final item = normalize(Source.libria, {
+      'id': 1,
+      'name': {'main': 'Хантер х Хантер'},
+      'year': 2011,
+      'episodes_total': 148,
+      'is_ongoing': false,
+      'genres': ['Сёнен', 'Фэнтези'],
+      'type': {'value': 'TV'},
+    });
+    await t.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: WinterSky(
+            Column(
+              children: [
+                SizedBox(
+                  height: 406,
+                  child: PageView.builder(
+                    controller: c,
+                    itemCount: 3,
+                    itemBuilder: (_, i) => FrostSlide(
+                      c,
+                      i,
+                      Feature(
+                        item,
+                        open: () {},
+                        save: () {},
+                        saved: false,
+                        onFavorite: () {},
+                      ),
+                    ),
+                  ),
+                ),
+                FrostTrack(c, 3),
+              ],
+            ),
+          ),
+          bottomNavigationBar: LuxBar(0, (_) {}),
+        ),
+      ),
+    );
+    await t.pump();
+    expect(find.text('148 сер.'), findsWidgets);
+    expect(find.textContaining('2011'), findsNothing);
+    expect(find.textContaining('AniLibria'), findsNothing);
+    expect(find.textContaining('РЕКОМЕНДУЕМ'), findsNothing);
+    await t.drag(find.byType(PageView), const Offset(-215, 0));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 850));
+    expect(c.page, closeTo(1, .01));
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    c.dispose();
+  });
+}

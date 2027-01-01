@@ -140,7 +140,34 @@ Json normalize(Source s, Json r) {
       score = (r['averageScore'] as num?)?.toDouble();
       if (score != null) score = score / 10;
   }
+  int? total = int.tryParse('$count');
+  String? statusLabel;
+  if (s == Source.vost) {
+    final match = RegExp(
+      r'\[(?:\d+[-–])?(\d+)\s+из\s+(\d+|\?+)',
+    ).firstMatch(title);
+    if (match != null) {
+      final aired = int.parse(match[1]!);
+      total = int.tryParse(match[2]!);
+      statusLabel = aired == 0
+          ? 'Не вышел'
+          : total == null || aired < total
+          ? 'Онгоинг'
+          : 'Вышел';
+      total ??= aired;
+    }
+  } else if (['anons', 'NOT_YET_RELEASED'].contains(r['status'])) {
+    statusLabel = 'Не вышел';
+  } else if (r['is_ongoing'] == true ||
+      ['ongoing', 'RELEASING'].contains(r['status'])) {
+    statusLabel = 'Онгоинг';
+  } else if (r['is_ongoing'] == false ||
+      ['released', 'FINISHED'].contains(r['status'])) {
+    statusLabel = 'Вышел';
+  }
   return {
+    if (total != null && total > 0) 'episodeCount': total,
+    if (statusLabel != null) 'statusLabel': statusLabel,
     if (s == Source.libria &&
         r['shikimori'] is Map &&
         r['shikimori']['id'] != null)

@@ -24,6 +24,7 @@ Future<void> main() async {
   await connectAccount();
   listenAccount();
   final prefs = await SharedPreferences.getInstance();
+  frostMotion.value = prefs.getBool('winterMotion') ?? true;
   final visits = prefs.getStringList('visits') ?? [];
   if (!visits.contains(today())) {
     await prefs.setStringList('visits', [...visits, today()]);
@@ -35,7 +36,17 @@ Future<void> main() async {
   runApp(
     MaterialApp(
       navigatorKey: appNavigation,
-      builder: (_, child) => SnowTaps(child!),
+      builder: (context, child) => ValueListenableBuilder<bool>(
+        valueListenable: frostMotion,
+        child: child,
+        builder: (context, enabled, content) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations:
+                !enabled || MediaQuery.disableAnimationsOf(context),
+          ),
+          child: SnowTaps(content!),
+        ),
+      ),
       debugShowCheckedModeBanner: false,
       title: 'AniLux',
       theme: theme,
@@ -178,9 +189,9 @@ class _Home extends State<Home> {
           ListTile(
             leading: const Icon(Icons.system_update),
             title: Text(
-              buildNumber > 13
+              buildNumber > 14
                   ? 'В репозитории новая версия'
-                  : 'AniLux 3.0.0 · Сборки GitHub',
+                  : 'AniLux 3.1.0 · Сборки GitHub',
             ),
             onTap: openUpdates,
           ),
@@ -380,7 +391,7 @@ class _Home extends State<Home> {
   }
 
   late var month = rankedPlays(false), allTime = rankedPlays(true);
-  void detail(Json item) {
+  void detail(Json item, {String? heroTag}) {
     final details = TitleData(item);
     final p = widget.prefs;
     final key = item['key'];
@@ -456,7 +467,10 @@ class _Home extends State<Home> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            cover(item),
+                            if (heroTag == null)
+                              cover(item)
+                            else
+                              Hero(tag: heroTag, child: cover(item)),
                             const DecoratedBox(
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
@@ -758,7 +772,7 @@ class _Home extends State<Home> {
           ),
         ],
       );
-  int slide = 0;
+
   bool films = false, high = false, fresh = false;
   final carousel = PageController(viewportFraction: .94);
   void bookmark(Json item) {
@@ -859,6 +873,19 @@ class _Home extends State<Home> {
           child: Column(
             children: [
               const SparkTitle('Быстрый доступ'),
+              ValueListenableBuilder<bool>(
+                valueListenable: frostMotion,
+                builder: (_, value, child) => SwitchListTile(
+                  title: const Text('Снег и эффекты главной'),
+                  secondary: const Icon(Icons.ac_unit, color: skyBlue),
+                  value: value,
+                  onChanged: (v) {
+                    frostMotion.value = v;
+                    widget.prefs.setBool('winterMotion', v);
+                  },
+                ),
+              ),
+
               const SizedBox(height: 12),
               Expanded(
                 child: GridView.builder(
@@ -1048,6 +1075,15 @@ class _Home extends State<Home> {
     ],
   );
   final libraryUpdates = ValueNotifier(0);
+  Color quickTint(String label) => switch (label) {
+    'Друзья' => const Color(0xff55edce),
+    'История' => const Color(0xff69a7ff),
+    'Чат' => const Color(0xffc09aff),
+    'Кланы' => const Color(0xff999bff),
+    'Квесты' => gold,
+    'Избранное' => const Color(0xffff7699),
+    _ => ice,
+  };
   Widget home() => Column(
     children: [
       Padding(
@@ -1056,38 +1092,45 @@ class _Home extends State<Home> {
           children: [
             const LuxPet(size: 36),
             const SizedBox(width: 4),
-            const Expanded(
+            Expanded(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text.rich(
-                  TextSpan(
-                    text: 'Ani',
-                    children: [
-                      TextSpan(
-                        text: 'Lux',
-                        style: TextStyle(color: skyBlue),
-                      ),
-                    ],
-                  ),
-                  style: heading,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Ani', style: heading),
+                    iceText('Lux', heading),
+                  ],
                 ),
               ),
             ),
             IconButton(
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0x72152a49),
+                side: const BorderSide(color: Color(0x304e94ff)),
+              ),
               tooltip: 'Быстрый доступ',
               onPressed: shortcuts,
               icon: const Icon(Icons.grid_view_rounded, color: skyBlue),
             ),
             IconButton(
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0x72152a49),
+                side: const BorderSide(color: Color(0x304e94ff)),
+              ),
               tooltip: 'Уведомления',
               onPressed: inbox,
               icon: Badge(
-                isLabelVisible: alerts.isNotEmpty || buildNumber > 13,
+                isLabelVisible: alerts.isNotEmpty || buildNumber > 14,
                 child: const Icon(Icons.notifications_none_rounded),
               ),
             ),
             IconButton(
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0x72152a49),
+                side: const BorderSide(color: Color(0x304e94ff)),
+              ),
               tooltip: 'Поиск',
               onPressed: () => select(1),
               icon: const Icon(Icons.search_rounded),
@@ -1116,7 +1159,6 @@ class _Home extends State<Home> {
                   rankKey++;
                   month = rankedPlays(false);
                   allTime = rankedPlays(true);
-                  slide = 0;
                 });
                 if (carousel.hasClients) carousel.jumpToPage(0);
                 await charts;
@@ -1153,62 +1195,69 @@ class _Home extends State<Home> {
                                 const Expanded(
                                   child: SparkTitle('Наши рекомендации'),
                                 ),
-                                if (top.isNotEmpty)
-                                  Text(
-                                    '${min(slide + 1, top.length)} / ${top.length}',
-                                    style: caption.copyWith(color: skyBlue),
+                                if (top.length > 1)
+                                  Tooltip(
+                                    message: 'Листайте рекомендации',
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0x771d3861),
+                                        border: Border.all(
+                                          color: const Color(0x555abaff),
+                                        ),
+                                        borderRadius: BorderRadius.circular(21),
+                                      ),
+                                      child: const Icon(
+                                        Icons.view_carousel_rounded,
+                                        size: 18,
+                                        color: ice,
+                                      ),
+                                    ),
                                   ),
                               ],
                             ),
                           ),
                           if (top.isNotEmpty) ...[
                             SizedBox(
-                              height: (MediaQuery.sizeOf(context).height * .54)
-                                  .clamp(365.0, 555.0),
+                              height:
+                                  (MediaQuery.sizeOf(context).height * .54)
+                                      .clamp(406.0, 526.0) +
+                                  max(
+                                        0.0,
+                                        MediaQuery.textScalerOf(
+                                              context,
+                                            ).scale(26) -
+                                            26,
+                                      ) *
+                                      6,
                               child: PageView.builder(
                                 controller: carousel,
                                 itemCount: top.length,
-                                onPageChanged: (i) => setState(() => slide = i),
-                                itemBuilder: (_, i) => Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(28),
-                                    child: Feature(
+                                key: const PageStorageKey('recommendations'),
+                                itemBuilder: (_, i) => FrostSlide(
+                                  carousel,
+                                  i,
+                                  Feature(
+                                    top[i],
+                                    heroTag: 'featured-${top[i]["key"]}',
+                                    open: () => detail(
                                       top[i],
-                                      open: () => detail(top[i]),
-                                      watch: () => watch(top[i]),
-                                      saved: has(top[i]),
-                                      favorite: loved(top[i]),
-                                      onFavorite: () => love(top[i]),
-                                      save: () => bookmark(top[i]),
+                                      heroTag: 'featured-${top[i]["key"]}',
                                     ),
+                                    watch: () => watch(top[i]),
+                                    saved: has(top[i]),
+                                    favorite: loved(top[i]),
+                                    onFavorite: () => love(top[i]),
+                                    save: () => bookmark(top[i]),
                                   ),
                                 ),
                               ),
                             ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                for (int i = 0; i < top.length; i++)
-                                  AnimatedContainer(
-                                    duration: const Duration(milliseconds: 220),
-                                    width: i == slide ? 24 : 6,
-                                    height: 5,
-                                    margin: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                      horizontal: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: i == slide
-                                          ? skyBlue
-                                          : Colors.white24,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                              ],
-                            ),
+                            if (top.length > 1)
+                              FrostTrack(carousel, top.length),
                             if (launching) const LinearProgressIndicator(),
                           ],
                         ],
@@ -1222,13 +1271,16 @@ class _Home extends State<Home> {
                         const Expanded(child: SparkTitle('Быстрый доступ')),
                         TextButton(
                           onPressed: shortcuts,
-                          child: const Text('Все функции'),
+                          child: const Text(
+                            'Все функции →',
+                            style: TextStyle(color: ice),
+                          ),
                         ),
                       ],
                     ),
                   ),
                   SizedBox(
-                    height: 84,
+                    height: 94,
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1241,6 +1293,7 @@ class _Home extends State<Home> {
                           (Icons.shield_outlined, 'Кланы'),
                           (Icons.emoji_events_outlined, 'Квесты'),
                           (Icons.live_tv_rounded, 'Вместе'),
+                          (Icons.favorite_border_rounded, 'Избранное'),
                         ])
                           SizedBox(
                             width: 82,
@@ -1248,11 +1301,16 @@ class _Home extends State<Home> {
                               onTap: () => shortcut(e.$2),
                               child: Column(
                                 children: [
-                                  box(
-                                    Icon(e.$1, size: 24, color: skyBlue),
-                                    color: const Color(0xff162747),
-                                    pad: 12,
-                                    radius: 18,
+                                  GlassAction(
+                                    Icon(
+                                      e.$1,
+                                      size: 24,
+                                      color: quickTint(e.$2),
+                                    ),
+                                    () => shortcut(e.$2),
+                                    e.$2,
+                                    tint: quickTint(e.$2),
+                                    size: 56,
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
@@ -1744,7 +1802,7 @@ class _Home extends State<Home> {
     body: SafeArea(
       bottom: false,
       child: switch (tab) {
-        0 => home(),
+        0 => WinterSky(home()),
         1 => catalog(),
         2 => Column(
           children: [

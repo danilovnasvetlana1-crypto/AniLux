@@ -25,6 +25,7 @@ class _SnowTaps extends State<SnowTaps> {
     onPointerCancel: (e) => starts.remove(e.pointer),
     onPointerUp: (e) {
       if (starts.remove(e.pointer) == null ||
+          !frostMotion.value ||
           MediaQuery.disableAnimationsOf(context))
         return;
       setState(() {
@@ -107,6 +108,128 @@ class SnowPainter extends CustomPainter {
           }
         }
       }
+      c.restore();
+    }
+  }
+}
+
+final frostMotion = ValueNotifier(true);
+
+class WinterSky extends StatefulWidget {
+  final Widget child;
+  const WinterSky(this.child, {super.key});
+  @override
+  State<WinterSky> createState() => _WinterSky();
+}
+
+class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
+  late final clock = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 120),
+  );
+  final offset = ValueNotifier(0.0);
+  @override
+  void initState() {
+    super.initState();
+    frostMotion.addListener(sync);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    sync();
+  }
+
+  void sync() {
+    if (frostMotion.value && !MediaQuery.disableAnimationsOf(context)) {
+      if (!clock.isAnimating) clock.repeat();
+    } else {
+      clock.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    frostMotion.removeListener(sync);
+    clock.dispose();
+    offset.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xff060a15), Color(0xff0c1933), Color(0xff070b16)],
+          ),
+        ),
+      ),
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(.35, -.3),
+            radius: .96,
+            colors: [Color(0x692472dc), Color(0x002472dc)],
+          ),
+        ),
+      ),
+      RepaintBoundary(
+        child: IgnorePointer(child: CustomPaint(painter: _Sky(clock, offset))),
+      ),
+      NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.axis == Axis.vertical && n.depth == 0)
+            offset.value = n.metrics.pixels;
+          return false;
+        },
+        child: widget.child,
+      ),
+    ],
+  );
+}
+
+class _Sky extends CustomPainter {
+  final Animation<double> clock;
+  final ValueNotifier<double> offset;
+  _Sky(this.clock, this.offset)
+    : super(repaint: Listenable.merge([clock, offset, frostMotion]));
+  @override
+  bool shouldRepaint(_Sky old) => clock != old.clock;
+  @override
+  void paint(Canvas c, Size size) {
+    if (!frostMotion.value) return;
+    final rng = Random(83), p = Paint()..strokeCap = StrokeCap.round;
+    for (int i = 0; i < 38; i++) {
+      final a = clock.value * 2 * pi;
+      final r = 1.5 + rng.nextDouble() * 6;
+      final x = rng.nextDouble() * size.width + 6 * sin(a * 2 + i);
+      final y =
+          ((rng.nextDouble() + clock.value * (i % 3 == 0 ? 2 : 1)) *
+                      (size.height + 18) -
+                  offset.value * .055) %
+              (size.height + 18) -
+          9;
+      p
+        ..color = Color.fromARGB(18 + rng.nextInt(43), 132, 202, 255)
+        ..strokeWidth = r > 5 ? 1.2 : .85;
+      c.save();
+      c.translate(x, y);
+      c.rotate(a + i);
+      if (r < 3)
+        c.drawCircle(Offset.zero, r / 2, p);
+      else
+        for (int k = 0; k < 6; k++) {
+          c.rotate(pi / 3);
+          c.drawLine(Offset.zero, Offset(r, 0), p);
+          for (final d in [-1, 1]) {
+            c.drawLine(Offset(r * .52, 0), Offset(r * .78, d * r * .22), p);
+          }
+        }
       c.restore();
     }
   }
