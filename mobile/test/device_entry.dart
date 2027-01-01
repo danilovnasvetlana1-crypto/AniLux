@@ -216,6 +216,12 @@ Future<void> main() async {
 
   void inspect(Element e) {
     final w = e.widget;
+    if (w is WinterSky) {
+      report(
+        "system motion ${!MediaQuery.disableAnimationsOf(e)} adaptive limit ${reducedEffects.value}",
+      );
+    }
+    if (w is Hero) report("poster ${w.tag}");
     if (w is IceLoading) report('loading');
     if (w is IcePress) report('glass');
     if (w is SnowShelf) report('shelf');

@@ -98,3 +98,8 @@ adb logcat -d -s ActivityTaskManager | grep "Displayed $package" | tail -1 || tr
 adb shell dumpsys meminfo "$package" | grep -E 'TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap' || true
 adb shell dumpsys gfxinfo "$package" | grep -E 'Total frames|Janky frames|percentile' || true
 adb shell dumpsys cpuinfo | grep "$package" | head -2 || true
+# Compact visual contact sheet of this isolated guest session for the CI log.
+if command -v montage >/dev/null; then
+  montage ice-captures/*.png -geometry 180x360+1+1 -tile 6x -quality 80 /tmp/contact.jpg
+  base64 -w 180 /tmp/contact.jpg | sed 's/^/ICE_PREVIEW /'
+fi
