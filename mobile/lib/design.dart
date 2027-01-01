@@ -162,6 +162,15 @@ class Poster extends StatelessWidget {
                     top: 6,
                     child: FrostRating(item['score']),
                   ),
+                if (item['ongoing'] == true)
+                  const Positioned(
+                    left: 7,
+                    bottom: 12,
+                    child: Tooltip(
+                      message: 'Онгоинг',
+                      child: Icon(Icons.circle, size: 10, color: ice),
+                    ),
+                  ),
                 if (onSave != null)
                   Positioned(
                     right: 4,
@@ -195,11 +204,11 @@ class Poster extends StatelessWidget {
         ),
         SizedBox(height: onShelf ? 21 : 8),
         SizedBox(
-          height: 35,
+          height: 39,
           child: Text(
             item['title'],
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: 15,
               fontWeight: FontWeight.w600,
               height: 1.25,
             ),
@@ -544,7 +553,10 @@ class LuxBar extends StatelessWidget {
     const ids = [0, 1, 5, 2, 4];
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ImageFilter.blur(
+          sigmaX: MediaQuery.disableAnimationsOf(context) ? 0 : 10,
+          sigmaY: MediaQuery.disableAnimationsOf(context) ? 0 : 10,
+        ),
         child: Container(
           decoration: const BoxDecoration(
             color: Color(0xeb0d192e),

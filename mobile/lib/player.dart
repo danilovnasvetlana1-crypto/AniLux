@@ -1,3 +1,4 @@
+import 'winter.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 import 'mascot.dart';
@@ -404,6 +405,7 @@ class _Player extends State<Player> {
   @override
   void initState() {
     super.initState();
+    activePlayers++;
     prefs = libraryForPlayer();
     speed = independent ? prefs?.getDouble(setting('speed')) ?? 1 : 1;
     auto = prefs?.getBool(setting('auto')) ?? true;
@@ -429,6 +431,7 @@ class _Player extends State<Player> {
   SharedPreferences? libraryForPlayer() => libraries[owner]?.p;
   @override
   void dispose() {
+    activePlayers--;
     countdown?.cancel();
     hintTimer?.cancel();
     sync?.cancel();

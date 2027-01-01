@@ -1,3 +1,4 @@
+import 'search.dart';
 import 'dart:ui' show ImageFilter;
 import 'dart:async';
 import 'shelves.dart';
@@ -27,6 +28,8 @@ import 'catalog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  monitorFrames();
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20;
   await connectAccount();
   listenAccount();
   final prefs = await SharedPreferences.getInstance();
@@ -45,12 +48,15 @@ Future<void> main() async {
       builder: (context, child) => ValueListenableBuilder<bool>(
         valueListenable: frostMotion,
         child: child,
-        builder: (context, enabled, content) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            disableAnimations:
-                !enabled || MediaQuery.disableAnimationsOf(context),
+        builder: (context, enabled, content) => ValueListenableBuilder<bool>(
+          valueListenable: reducedEffects,
+          builder: (context, low, _) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations:
+                  low || !enabled || MediaQuery.disableAnimationsOf(context),
+            ),
+            child: SnowTaps(content!),
           ),
-          child: SnowTaps(content!),
         ),
       ),
       debugShowCheckedModeBanner: false,
@@ -98,10 +104,17 @@ class Home extends StatefulWidget {
 
 class _Home extends State<Home> {
   late final cloud = libraryFor(widget.prefs, member.value['id']);
-  late final lifecycle = AppLifecycleListener(onResume: refreshCloud);
+  late final lifecycle = AppLifecycleListener(
+    onPause: () => rotation?.cancel(),
+    onResume: () {
+      rotate();
+      refreshCloud();
+    },
+  );
   List<Json> alerts = [];
   int buildNumber = 0;
   void refreshCloud() {
+    if (mounted) setState(() => schedule = calendar()..ignore());
     cloud.sync(pull: true);
     checkAlerts();
   }
@@ -126,6 +139,29 @@ class _Home extends State<Home> {
     super.initState();
     lifecycle;
     rotate();
+    final savedFilters = widget.prefs.getString(cloud.key('catalogPrefs'));
+    if (savedFilters != null) {
+      final f = jsonDecode(savedFilters);
+      genre = f['genre'];
+      year = f['year'];
+      minimum = f['score'];
+      sort = f['sort'] ?? 'popularity';
+      high = f['high'] == true;
+      films = f['films'] == true;
+      released = f['released'] == true;
+      ongoing = f['ongoing'] == true;
+      soon = f['soon'] == true;
+      fresh = f['fresh'] == true;
+      listView = f['list'] == true;
+      hideDone = f['hide'] == true;
+      exclude = f['exclude'];
+      format = f['type'];
+      length = f['length'];
+      duration = f['duration'];
+      studio = f['studio'] ?? '';
+      season = f['season'];
+      rating = f['rating'];
+    }
     cloud.changes.addListener(restored);
     cloud.sync(pull: true).then((_) => checkAlerts());
     latestBuild()
@@ -285,9 +321,9 @@ class _Home extends State<Home> {
           ListTile(
             leading: const Icon(Icons.system_update),
             title: Text(
-              buildNumber > 17
+              buildNumber > 18
                   ? 'В репозитории новая версия'
-                  : 'AniLux Frost · 3.4.0 · Сборки GitHub',
+                  : 'AniLux Frost · 3.4.1 · Сборки GitHub',
             ),
             onTap: openUpdates,
           ),
@@ -388,6 +424,62 @@ class _Home extends State<Home> {
                   ],
                   onChanged: (v) => refresh(() => minimum = v == 0 ? null : v),
                 ),
+                dropdown(
+                  'Сезон',
+                  const ['Зима', 'Весна', 'Лето', 'Осень'],
+                  season,
+                  (v) => refresh(() => season = v),
+                ),
+                if (season != null && year == null)
+                  Text('Сезон ${DateTime.now().year} года', style: caption),
+                dropdown(
+                  'Исключить жанр',
+                  genreIds.keys.toList(),
+                  exclude,
+                  (v) => refresh(() => exclude = v),
+                ),
+                dropdown(
+                  'Формат',
+                  const ['TV', 'OVA', 'ONA', 'MOVIE', 'SPECIAL'],
+                  format,
+                  (v) => refresh(() => format = v),
+                ),
+                dropdown(
+                  'Количество серий',
+                  const ['До 12 серий', '13–26 серий', 'Больше 26'],
+                  length,
+                  (v) => refresh(() => length = v),
+                ),
+                dropdown(
+                  'Длительность',
+                  const ['До 20 минут', '20–40 минут', 'Больше 40 минут'],
+                  duration,
+                  (v) => refresh(() => duration = v),
+                ),
+                dropdown(
+                  'Возрастная категория',
+                  const ['G', 'PG', 'PG_13'],
+                  rating,
+                  (v) => refresh(() => rating = v),
+                ),
+                TextFormField(
+                  initialValue: studio,
+                  onChanged: (v) => studio = v.trim(),
+                  decoration: const InputDecoration(labelText: 'Студия'),
+                ),
+                CheckboxListTile(
+                  title: const Text('Скрыть просмотренные'),
+                  value: hideDone,
+                  onChanged: (v) => refresh(() => hideDone = v!),
+                ),
+                TextButton(
+                  onPressed: () {
+                    clearFilters();
+                    Navigator.pop(ctx);
+                    reload(1);
+                  },
+                  child: const Text('Сбросить фильтры'),
+                ),
                 CheckboxListTile(
                   title: const Text('Только завершённые'),
                   value: released,
@@ -426,6 +518,8 @@ class _Home extends State<Home> {
     ),
   );
   void chooseGenres() {
+    final candidates = cache.read('popular').take(8);
+    final liked = cloud.rows('seeds').map((r) => r['key']).toSet();
     final selected = cloud.rows('genres').map((e) => e['key']).toSet();
     showModalBottomSheet(
       context: context,
@@ -452,8 +546,34 @@ class _Home extends State<Home> {
                   ),
               ],
             ),
+            if (candidates.isNotEmpty) ...[
+              const Text('Какие аниме вам нравятся?', style: heading),
+              for (final r in candidates)
+                CheckboxListTile(
+                  title: Text(titleOnly(r)),
+                  value: liked.contains(r['key']),
+                  onChanged: (v) => refresh(() {
+                    if (v == true) {
+                      liked.add(r['key']);
+                    } else {
+                      liked.remove(r['key']);
+                    }
+                  }),
+                ),
+            ],
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Пропустить'),
+            ),
             FilledButton(
               onPressed: () {
+                cloud.list(
+                  'seeds',
+                  <String, Json>{
+                    for (final r in [...cloud.rows('seeds'), ...candidates])
+                      if (liked.contains(r['key'])) r['key']: r,
+                  }.values.toList(),
+                );
                 cloud.list('genres', [
                   for (final g in selected)
                     {
@@ -484,7 +604,7 @@ class _Home extends State<Home> {
   Widget personalized(List<Json> rows) => Column(
     children: [
       ListTile(
-        title: const Text('Персонально для тебя', style: heading),
+        title: const SparkTitle('Персонально для тебя'),
         subtitle: Text(
           cloud.rows('genres').isEmpty
               ? 'Выбрать любимые жанры'
@@ -493,7 +613,11 @@ class _Home extends State<Home> {
         onTap: chooseGenres,
         trailing: IconButton(
           onPressed: () => setState(() => cycle++),
-          icon: const Icon(Icons.refresh),
+          icon: AnimatedRotation(
+            turns: cycle.toDouble(),
+            duration: const Duration(milliseconds: 380),
+            child: const Icon(Icons.refresh),
+          ),
         ),
       ),
       if (rows.isNotEmpty)
@@ -617,26 +741,179 @@ class _Home extends State<Home> {
   late final saved = (widget.prefs.getStringList(cloud.key('saved')) ?? [])
       .map((v) => jsonDecode(v) as Json)
       .toList();
+  late final cache = ResultsCache(cloud);
+  bool listView = false, hideDone = false, busyMore = false, ended = false;
+  String? exclude, format, length, duration, season, rating;
+  String studio = '';
+  List<Json> extra = [];
+  void persistFilters() {
+    widget.prefs.setString(
+      cloud.key('catalogPrefs'),
+      jsonEncode({
+        'genre': genre,
+        'year': year,
+        'score': minimum,
+        'sort': sort,
+        'high': high,
+        'films': films,
+        'released': released,
+        'ongoing': ongoing,
+        'soon': soon,
+        'fresh': fresh,
+        'list': listView,
+        'hide': hideDone,
+        'exclude': exclude,
+        'type': format,
+        'length': length,
+        'duration': duration,
+        'studio': studio,
+        'season': season,
+        'rating': rating,
+      }),
+    );
+  }
+
   late Future<List<Json>> result = load()..ignore();
-  Future<List<Json>> load() => fetch(
-    source,
-    query,
-    page,
-    genre: genre,
-    season: year,
-    minScore: minimum,
-    order: sort,
-    status: released
-        ? "released"
-        : soon
-        ? 'anons'
-        : ongoing
-        ? 'ongoing'
-        : null,
-    movies: films,
-    rated: high,
-  ).timeout(const Duration(seconds: 20));
+  Future<void> more() async {
+    if (busyMore || ended || !mounted) return;
+    final token = result;
+    setState(() => busyMore = true);
+    try {
+      final rows = await load(page + 1);
+      if (!mounted || result != token) return;
+      setState(() {
+        page++;
+        ended = rows.isEmpty;
+        extra.addAll(rows);
+      });
+    } catch (_) {
+      if (mounted && result == token)
+        feedbackMessage(context, 'Не удалось загрузить страницу');
+    } finally {
+      if (mounted && result == token) setState(() => busyMore = false);
+    }
+  }
+
+  bool allowed(Json r, Set<String> done) {
+    final n = r['episodeCount'] ?? 0, mins = r['duration'] ?? 0;
+    return (!hideDone ||
+            (!done.contains(r['key']) &&
+                widget.prefs.getInt(cloud.key('done:${r["key"]}')) != 1)) &&
+        (exclude == null || !(r['genres'] as List? ?? []).contains(exclude)) &&
+        (format == null || r['format'] == format) &&
+        (rating == null || r['rating']?.toString().toUpperCase() == rating) &&
+        (studio.isEmpty ||
+            (r['studios'] ?? [])
+                .join(' ')
+                .toLowerCase()
+                .contains(studio.toLowerCase())) &&
+        (length == null ||
+            (length == 'До 12 серий'
+                ? n > 0 && n <= 12
+                : length == '13–26 серий'
+                ? n > 12 && n <= 26
+                : n > 26)) &&
+        (duration == null ||
+            (duration == 'До 20 минут'
+                ? mins > 0 && mins < 20
+                : duration == '20–40 минут'
+                ? mins >= 20 && mins <= 40
+                : mins > 40));
+  }
+
+  Widget dropdown(
+    String label,
+    List<String> options,
+    String? value,
+    ValueChanged<String?> set,
+  ) => DropdownButton<String>(
+    isExpanded: true,
+    value: value ?? '',
+    items: [
+      DropdownMenuItem(value: '', child: Text(label)),
+      for (final opt in options)
+        DropdownMenuItem(
+          value: opt,
+          child: Text('$label · $opt', overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: (v) => set(v == '' ? null : v),
+  );
+
+  Future<List<Json>> load([int? next]) async {
+    final q = query;
+    final n = next ?? page;
+    final current = source;
+    final key = jsonEncode([
+      source.name,
+      q,
+      n,
+      genre,
+      year,
+      minimum,
+      sort,
+      released,
+      soon,
+      ongoing,
+      films,
+      high,
+      season,
+    ]);
+    final rows = await cache.load(
+      key,
+      () => fetch(
+        current,
+        q,
+        n,
+        genre: genre,
+        season: season == null
+            ? year
+            : '${const {"Зима": "winter", "Весна": "spring", "Лето": "summer", "Осень": "fall"}[season]}_${year ?? DateTime.now().year}',
+        minScore: minimum,
+        order: sort,
+        status: released
+            ? "released"
+            : soon
+            ? 'anons'
+            : ongoing
+            ? 'ongoing'
+            : null,
+        movies: films,
+        rated: high,
+      ).timeout(const Duration(seconds: 20)),
+      store: false,
+    );
+    if (rows.isEmpty && q.isNotEmpty && n == 1 && current == Source.shiki) {
+      final pool = [
+        ...history,
+        ...saved,
+        ...favorites,
+        ...cache.read('popular'),
+        ...cache.read('libria'),
+        ...cache.read('vost'),
+      ];
+      return relatedQuery(pool, q)
+          .where(
+            (r) =>
+                (genre == null || (r['genres'] ?? []).contains(genre)) &&
+                (year == null || r['year'] == year) &&
+                (!high || r['score'] >= 9) &&
+                (minimum == null || r['score'] >= minimum!) &&
+                (!films || r['format'] == 'MOVIE') &&
+                (!ongoing || r['ongoing'] == true) &&
+                (!soon || r['statusLabel'] == 'Не вышел') &&
+                (!released || r['statusLabel'] == 'Вышел'),
+          )
+          .toList();
+    }
+    return rows;
+  }
+
   void reload(int n) => setState(() {
+    extra = [];
+    busyMore = false;
+    ended = false;
+    persistFilters();
     page = n;
     query = search.text.trim();
     if (query.isNotEmpty) quest("search");
@@ -644,6 +921,9 @@ class _Home extends State<Home> {
   });
   @override
   void dispose() {
+    for (final c in primary) {
+      c.dispose();
+    }
     libraryUpdates.dispose();
     lifecycle.dispose();
     cloud.changes.removeListener(restored);
@@ -704,15 +984,20 @@ class _Home extends State<Home> {
 
   late Future<List<Json>> recent = recentTitles();
   int rankKey = 0;
+  late final List<List<Json>>? cachedFeed =
+      cache.read('libria').isEmpty && cache.read('vost').isEmpty
+      ? null
+      : [cache.read('libria'), cache.read('vost')];
   late Future<List<List<Json>>> feed = loadFeed();
   Future<List<List<Json>>> loadFeed() async {
     final items = await Future.wait([
       for (final s in [Source.libria, Source.vost])
-        fetch(
-          s,
-          '',
-          1,
-        ).timeout(const Duration(seconds: 20)).catchError((_) => <Json>[]),
+        cache
+            .load(
+              s.name,
+              () => fetch(s, '', 1).timeout(const Duration(seconds: 20)),
+            )
+            .catchError((_) => <Json>[]),
     ]);
     if (mounted) warmArtwork(context, mixReleases(items).take(2).toList());
     return items;
@@ -737,6 +1022,43 @@ class _Home extends State<Home> {
   }
 
   bool launching = false;
+  Future<void> playEvent(Json r) async {
+    if (launching) return;
+    setState(() => launching = true);
+    final release = await resolveRelease(r);
+    if (!mounted) return;
+    setState(() => launching = false);
+    if (ModalRoute.of(context)?.isCurrent != true || ![0, 5].contains(tab))
+      return;
+    final n = int.tryParse('${r["next"]}');
+    final i =
+        release?.parts.indexWhere(
+          (e) =>
+              RegExp(
+                r'^(?:Серия\s*)?(\d+)(?:\s+серия)?$',
+                caseSensitive: false,
+              ).firstMatch(e.name.trim())?.group(1) ==
+              '$n',
+        ) ??
+        -1;
+    if (release == null || i < 0) {
+      feedbackMessage(
+        context,
+        'В доступных озвучках эта серия пока не найдена',
+      );
+      return;
+    }
+    remember(release.item);
+    quest('play');
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Player(release.item, release.parts, initialEpisode: i),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> watch(Json item) async {
     if (launching) return;
     setState(() => launching = true);
@@ -758,24 +1080,35 @@ class _Home extends State<Home> {
     if (mounted) setState(() {});
   }
 
-  Future<List<Json>> rankedPlays(bool lifetime) async {
+  Future<List<Json>> rankedPlays(bool lifetime, {bool week = false}) async {
     try {
       final List keys = await db
-          .rpc('ani_charts', params: {'lifetime': lifetime})
+          .rpc(
+            week ? 'ani_weekly' : 'ani_charts',
+            params: week ? {} : {'lifetime': lifetime},
+          )
           .timeout(const Duration(seconds: 8));
-      final rows = await Future.wait(
-        keys.map(
-          (r) => byReleaseKey(
-            r['release_key'],
-          ).timeout(const Duration(seconds: 9), onTimeout: () => null),
-        ),
-      );
-      return rows.whereType<Json>().toList();
+      final rows = <Json>[];
+      for (int i = 0; i < keys.length && mounted; i += 3) {
+        final page = await Future.wait(
+          keys
+              .skip(i)
+              .take(3)
+              .map(
+                (r) => byReleaseKey(
+                  r['release_key'],
+                ).timeout(const Duration(seconds: 9), onTimeout: () => null),
+              ),
+        );
+        rows.addAll(page.whereType<Json>());
+      }
+      return rows;
     } catch (_) {
       return [];
     }
   }
 
+  late var weekly = rankedPlays(false, week: true);
   late var month = rankedPlays(false), allTime = rankedPlays(true);
   void detail(Json item, {String? heroTag}) {
     final details = TitleData(item);
@@ -1086,40 +1419,46 @@ class _Home extends State<Home> {
       final columns = max(3, (c.maxWidth / 145).floor());
 
       return CustomScrollView(
-        key: ValueKey('$tab/$source/$page/$query/$libraryTab'),
+        key: PageStorageKey('$tab/$source/$query/$libraryTab/$listView'),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
-            sliver: SliverList.builder(
-              itemCount: (rows.length / columns).ceil(),
-              itemBuilder: (_, i) => BlueShelf(columns, [
-                for (final item in rows.skip(i * columns).take(columns))
-                  Poster(
-                    item,
-                    has(item),
-                    () => detail(item),
-                    onSave: () => bookmark(item),
-                    onShelf: true,
-                  ),
-              ]),
-            ),
-          ),
-          if (paging)
-            SliverToBoxAdapter(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+          if (tab == 1 && listView)
+            SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: (_, i) => Row(
                 children: [
+                  Expanded(child: animeTile(rows[i], () => detail(rows[i]))),
                   IconButton(
-                    onPressed: page > 1 ? () => reload(page - 1) : null,
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Text('Страница $page'),
-                  IconButton(
-                    onPressed: () => reload(page + 1),
-                    icon: const Icon(Icons.chevron_right),
+                    onPressed: () => bookmark(rows[i]),
+                    icon: Icon(has(rows[i]) ? Icons.check : Icons.add),
                   ),
                 ],
               ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+              sliver: SliverList.builder(
+                itemCount: (rows.length / columns).ceil(),
+                itemBuilder: (_, i) => BlueShelf(columns, [
+                  for (final item in rows.skip(i * columns).take(columns))
+                    Poster(
+                      item,
+                      has(item),
+                      () => detail(item),
+                      onSave: () => bookmark(item),
+                      onShelf: true,
+                    ),
+                ]),
+              ),
+            ),
+          if (paging && !ended)
+            SliverToBoxAdapter(
+              child: busyMore
+                  ? const LinearProgressIndicator()
+                  : TextButton(
+                      onPressed: more,
+                      child: const Text('Загрузить ещё'),
+                    ),
             ),
         ],
       );
@@ -1221,6 +1560,10 @@ class _Home extends State<Home> {
     try {
       final data = await discover().timeout(const Duration(seconds: 12));
       if (data.first.isNotEmpty) {
+        widget.prefs.setString(
+          cloud.key('cache.popular'),
+          jsonEncode(data.first),
+        );
         if (mounted) warmArtwork(context, data.first);
         return data;
       }
@@ -1513,7 +1856,7 @@ class _Home extends State<Home> {
             tooltip: 'Уведомления',
             onPressed: inbox,
             icon: Badge(
-              isLabelVisible: alerts.isNotEmpty || buildNumber > 17,
+              isLabelVisible: alerts.isNotEmpty || buildNumber > 18,
               child: const Icon(Icons.notifications_none_rounded),
             ),
           ),
@@ -1536,6 +1879,39 @@ class _Home extends State<Home> {
               groups?.take(3).expand((g) => g).toList() ?? [],
               cycle,
             );
+            final pool = <String, Json>{
+              for (final list in groups ?? <List<Json>>[])
+                for (final r in list) r['key']: r,
+            }.values;
+            final prior = history.firstOrNull;
+            final like = prior == null
+                ? <Json>[]
+                : pool
+                      .where(
+                        (r) =>
+                            r['statusLabel'] != 'Не вышел' &&
+                            installment(r) == 1 &&
+                            !(picks.contains(r) || popular.contains(r)) &&
+                            (prior['genres'] as List? ?? []).any(
+                              (g) => (r['genres'] as List? ?? []).contains(g),
+                            ) &&
+                            r['title'] != prior['title'],
+                      )
+                      .toList();
+            final sequels = pool
+                .where((r) => history.any((v) => follows(r, v)))
+                .toList();
+            final gems = pool
+                .where(
+                  (r) =>
+                      r['score'] >= 8 &&
+                      installment(r) == 1 &&
+                      !popular.contains(r) &&
+                      !picks.contains(r) &&
+                      !like.contains(r) &&
+                      r['statusLabel'] != 'Не вышел',
+                )
+                .toList();
             return RefreshIndicator(
               onRefresh: () async {
                 setState(() {
@@ -1546,6 +1922,7 @@ class _Home extends State<Home> {
                   feed = loadFeed();
                   recent = recentTitles();
                   rankKey++;
+                  weekly = rankedPlays(false, week: true);
                   month = rankedPlays(false);
                   allTime = rankedPlays(true);
                 });
@@ -1560,6 +1937,7 @@ class _Home extends State<Home> {
                 children: [
                   FutureBuilder<List<List<Json>>>(
                     future: feed,
+                    initialData: cachedFeed,
                     builder: (_, releases) {
                       if (!releases.hasData) return const AuroraLoading(520);
                       final top = featured(releases.requireData, popular);
@@ -1637,10 +2015,67 @@ class _Home extends State<Home> {
                   ),
                   ResumeRail(cloud, history, detail, watch),
                   personalized(picks),
-                  Schedule(schedule, detail, cloud, () => select(5)),
+                  Schedule(
+                    schedule,
+                    detail,
+                    cloud,
+                    () => select(5),
+                    play: playEvent,
+                  ),
                   if (popular.isNotEmpty)
                     showcase('Сейчас популярно', popular, ranked: true),
 
+                  if (like.isNotEmpty)
+                    showcase(
+                      'Потому что вы смотрели «${titleOnly(prior!)}»',
+                      like,
+                      voices: true,
+                    ),
+                  FutureBuilder<List<Json>>(
+                    future: recent,
+                    builder: (_, s) => s.hasData && s.requireData.isNotEmpty
+                        ? showcase('Новинки сезона', s.requireData, dates: true)
+                        : const SizedBox.shrink(),
+                  ),
+                  FutureBuilder<List<Json>>(
+                    future: weekly,
+                    builder: (_, s) => s.hasData && s.requireData.isNotEmpty
+                        ? showcase('Топ-10 недели', s.requireData, ranked: true)
+                        : const SizedBox.shrink(),
+                  ),
+                  if (sequels.isNotEmpty)
+                    showcase(
+                      'Продолжения любимых аниме',
+                      sequels,
+                      voices: true,
+                    ),
+                  if (groups != null && groups[3].isNotEmpty)
+                    showcase('Скоро выйдут', groups[3], dates: true),
+                  if (gems.isNotEmpty)
+                    showcase('Скрытые жемчужины', gems, voices: true),
+                  if (groups != null && groups[2].isNotEmpty)
+                    showcase(
+                      'Лучшие аниме всех времён',
+                      groups[2],
+                      ranked: true,
+                    ),
+                  FutureBuilder<List<List<Json>>>(
+                    future: feed,
+                    builder: (_, s) {
+                      if (!s.hasData)
+                        return const Center(
+                          child: LuxPet(walking: true, size: 84),
+                        );
+                      final lists = s.requireData;
+                      final mixed = mixReleases(lists);
+                      return Column(
+                        children: [
+                          if (mixed.isNotEmpty)
+                            showcase('Всё новое', mixed, voices: true),
+                        ],
+                      );
+                    },
+                  ),
                   const ListTile(
                     title: Text(
                       'Под настроение',
@@ -1707,31 +2142,6 @@ class _Home extends State<Home> {
                     ),
                   ),
 
-                  FutureBuilder<List<Json>>(
-                    future: recent,
-                    builder: (_, s) => s.hasData && s.requireData.isNotEmpty
-                        ? showcase('Новинки сезона', s.requireData, dates: true)
-                        : const SizedBox.shrink(),
-                  ),
-                  FutureBuilder<List<List<Json>>>(
-                    future: feed,
-                    builder: (_, s) {
-                      if (!s.hasData)
-                        return const Center(
-                          child: LuxPet(walking: true, size: 84),
-                        );
-                      final lists = s.requireData;
-                      final mixed = mixReleases(lists);
-                      return Column(
-                        children: [
-                          if (mixed.isNotEmpty)
-                            showcase('Всё новое', mixed, voices: true),
-                        ],
-                      );
-                    },
-                  ),
-                  if (groups != null && groups[3].isNotEmpty)
-                    showcase('Скоро выйдут', groups[3], dates: true),
                   for (final lifetime in [false, true])
                     FutureBuilder<List<Json>>(
                       future: lifetime ? allTime : month,
@@ -1762,12 +2172,6 @@ class _Home extends State<Home> {
                           ),
                         );
                       },
-                    ),
-                  if (groups != null && groups[2].isNotEmpty)
-                    showcase(
-                      'Лучшие аниме всех времён',
-                      groups[2],
-                      ranked: true,
                     ),
                   ListTile(
                     leading: const Icon(Icons.forum),
@@ -1805,8 +2209,12 @@ class _Home extends State<Home> {
             return ClipRect(
               child: BackdropFilter(
                 filter: ImageFilter.blur(
-                  sigmaX: frostMotion.value ? t * 8 : 0,
-                  sigmaY: frostMotion.value ? t * 8 : 0,
+                  sigmaX: frostMotion.value && !reducedEffects.value
+                      ? t * 8
+                      : 0,
+                  sigmaY: frostMotion.value && !reducedEffects.value
+                      ? t * 8
+                      : 0,
                 ),
                 child: ColoredBox(
                   color: bg.withValues(alpha: t * .97),
@@ -1834,6 +2242,9 @@ class _Home extends State<Home> {
     minimum = null;
     released = false;
     genre = null;
+    hideDone = false;
+    exclude = format = length = duration = season = rating = null;
+    studio = '';
     sort = 'popularity';
   }
 
@@ -1907,8 +2318,20 @@ class _Home extends State<Home> {
     future: result,
     builder: (_, snap) {
       final ready = snap.connectionState == ConnectionState.done;
-      final raw = ready ? snap.data ?? <Json>[] : <Json>[];
+      final raw = ready
+          ? <String, Json>{
+              for (final r in [...?snap.data, ...extra]) r['key']: r,
+            }.values.toList()
+          : <Json>[];
+      final done = hideDone
+          ? cloud
+                .rows('shelves')
+                .where((r) => r['state'] == 'Просмотрено')
+                .map((r) => r['key'].toString())
+                .toSet()
+          : <String>{};
       final rows = raw
+          .where((r) => allowed(r, done))
           .where(
             (r) =>
                 source == Source.shiki ||
@@ -1966,9 +2389,12 @@ class _Home extends State<Home> {
                   icon: const Icon(Icons.shuffle_rounded),
                 ),
                 IconButton(
-                  tooltip: 'Сортировка',
-                  onPressed: sortBy,
-                  icon: const Icon(Icons.tune_rounded, color: skyBlue),
+                  tooltip: listView ? 'Сетка' : 'Список',
+                  onPressed: () => setState(() {
+                    listView = !listView;
+                    persistFilters();
+                  }),
+                  icon: Icon(listView ? Icons.grid_view : Icons.view_list),
                 ),
               ],
             ),
@@ -2131,7 +2557,18 @@ class _Home extends State<Home> {
                       ],
                     ),
                   )
-                : grid(rows, paging: pages),
+                : NotificationListener<ScrollUpdateNotification>(
+                    onNotification: (v) {
+                      if (pages &&
+                          v.metrics.axis == Axis.vertical &&
+                          v.metrics.extentAfter < 360 &&
+                          v.scrollDelta != null &&
+                          v.scrollDelta! > 0)
+                        more();
+                      return false;
+                    },
+                    child: grid(rows, paging: pages),
+                  ),
           ),
         ],
       );
@@ -2170,7 +2607,23 @@ class _Home extends State<Home> {
     }
   }
 
+  final primary = List.generate(6, (_) => ScrollController());
   void select(int i) {
+    if (i == 0) {
+      rotate();
+    } else {
+      rotation?.cancel();
+    }
+    if (i == tab && i != 0) {
+      for (final pos in primary[i].positions) {
+        pos.animateTo(
+          0,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
     if (i == tab && i == 0 && scroll.hasClients) {
       scroll.animateTo(
         0,
@@ -2201,7 +2654,8 @@ class _Home extends State<Home> {
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
               : const Duration(milliseconds: 190),
-          child: KeyedSubtree(
+          child: PrimaryScrollController(
+            controller: primary[tab],
             key: ValueKey(tab),
             child: switch (tab) {
               5 => Schedule(
@@ -2209,6 +2663,7 @@ class _Home extends State<Home> {
                 detail,
                 cloud,
                 () => select(5),
+                play: playEvent,
                 compact: false,
               ),
 

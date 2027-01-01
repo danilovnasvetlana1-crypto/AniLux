@@ -87,6 +87,7 @@ class Library {
 
                   'shelves',
                   'reminders',
+                  'seeds',
                   'ignored',
                   'genres',
                   'searches',

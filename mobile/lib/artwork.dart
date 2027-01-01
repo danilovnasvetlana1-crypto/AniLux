@@ -24,7 +24,14 @@ void warmArtwork(BuildContext context, List<Json> rows) {
     final url = artworkUrls(r).firstOrNull;
     if (url != null)
       precacheImage(
-        CachedNetworkImageProvider(url),
+        ResizeImage.resizeIfNeeded(
+          (MediaQuery.sizeOf(context).width *
+                  MediaQuery.devicePixelRatioOf(context))
+              .ceil()
+              .clamp(480, 1280),
+          null,
+          CachedNetworkImageProvider(url),
+        ),
         context,
         onError: (_, s) {},
       );

@@ -57,12 +57,14 @@ class Schedule extends StatefulWidget {
   final ValueChanged<Json> open;
   final Library lib;
   final VoidCallback expand;
+  final ValueChanged<Json>? play;
   final bool compact;
   const Schedule(
     this.data,
     this.open,
     this.lib,
     this.expand, {
+    this.play,
     this.compact = true,
     super.key,
   });
@@ -324,19 +326,32 @@ class _Schedule extends State<Schedule> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: sub
-                          ? 'Отключить напоминания'
-                          : 'Напомнить в приложении',
-                      onPressed: () => setState(
-                        () => storeRow(l, 'reminders', r, remove: sub),
-                      ),
-                      icon: Icon(
-                        sub
-                            ? Icons.notifications_active
-                            : Icons.notifications_none,
-                        color: sub ? ice : muted,
-                      ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (min <= 0 &&
+                            widget.play != null &&
+                            r['next'] != null)
+                          IconButton(
+                            tooltip: 'Найти и запустить серию',
+                            onPressed: () => widget.play!(r),
+                            icon: const Icon(Icons.manage_search, color: ice),
+                          ),
+                        IconButton(
+                          tooltip: sub
+                              ? 'Отключить напоминания'
+                              : 'Напомнить в приложении',
+                          onPressed: () => setState(
+                            () => storeRow(l, 'reminders', r, remove: sub),
+                          ),
+                          icon: Icon(
+                            sub
+                                ? Icons.notifications_active
+                                : Icons.notifications_none,
+                            color: sub ? ice : muted,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

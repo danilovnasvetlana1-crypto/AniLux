@@ -32,3 +32,8 @@ if grep -Ei 'Unhandled Exception|FATAL EXCEPTION|overflowed by|EXCEPTION CAUGHT|
  exit 1
 fi
 grep -i 'flutter' /tmp/mobile.log | head -6
+# CI diagnostics for the emulator, not physical device frame rates.
+adb logcat -d -s ActivityTaskManager | grep "Displayed $package" | tail -1 || true
+adb shell dumpsys meminfo "$package" | grep -E 'TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap' || true
+adb shell dumpsys gfxinfo "$package" | grep -E 'Total frames|Janky frames|percentile' || true
+adb shell dumpsys cpuinfo | grep "$package" | head -2 || true

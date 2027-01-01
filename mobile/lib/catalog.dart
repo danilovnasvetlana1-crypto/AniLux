@@ -421,11 +421,16 @@ Future<void> enhance(List<Json> rows) async {
   if (ids.isEmpty) return;
   try {
     final data = await shikiGraph(
-      '{animes(ids:"$ids",limit:50,censored:true){id poster{originalUrl mainUrl} airedOn{year month day} }}',
+      '{animes(ids:"$ids",limit:50,censored:true){id duration rating synonyms japanese studios{name} genres{russian} poster{originalUrl mainUrl} airedOn{year month day} }}',
     ).timeout(const Duration(seconds: 4));
     for (final r in data['animes']) {
       final row = rows.where((v) => v['key'] == 'shiki:${r["id"]}').firstOrNull;
       if (row == null) continue;
+      row['aliases'] = [r['japanese'], ...?r['synonyms']];
+      row['duration'] = r['duration'];
+      row['rating'] = r['rating'];
+      row['studios'] = [for (final g in r['studios'] ?? []) g['name']];
+      row['genres'] = [for (final g in r['genres'] ?? []) g['russian']];
       if (r['poster']?['originalUrl'] != null) {
         row['backup'] = row['photo'];
         row['photo'] = r['poster']['originalUrl'];

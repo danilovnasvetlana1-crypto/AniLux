@@ -26,6 +26,7 @@ class _SnowTaps extends State<SnowTaps> {
     onPointerUp: (e) {
       if (starts.remove(e.pointer) == null ||
           !frostMotion.value ||
+          activePlayers > 0 ||
           MediaQuery.disableAnimationsOf(context))
         return;
       setState(() {
@@ -113,6 +114,7 @@ class SnowPainter extends CustomPainter {
   }
 }
 
+int activePlayers = 0;
 final frostMotion = ValueNotifier(true);
 
 class WinterSky extends StatefulWidget {
@@ -202,7 +204,7 @@ class _Sky extends CustomPainter {
   bool shouldRepaint(_Sky old) => clock != old.clock;
   @override
   void paint(Canvas c, Size size) {
-    if (!frostMotion.value) return;
+    if (!frostMotion.value || reducedEffects.value || activePlayers > 0) return;
 
     final rng = Random(83), p = Paint()..strokeCap = StrokeCap.round;
     for (int i = 0; i < 9; i++) {
@@ -234,4 +236,30 @@ class _Sky extends CustomPainter {
       c.restore();
     }
   }
+}
+
+final reducedEffects = ValueNotifier(false);
+void monitorFrames() {
+  var total = 0, slow = 0;
+  WidgetsBinding.instance.addTimingsCallback((batch) {
+    if (reducedEffects.value || activePlayers > 0) return;
+    for (final timing in batch) {
+      total++;
+      if (max(
+            timing.buildDuration.inMilliseconds,
+            timing.rasterDuration.inMilliseconds,
+          ) >
+          25)
+        slow++;
+      if (total >= 120) {
+        if (slow >= 36) {
+          reducedEffects.value = true;
+          PaintingBinding.instance.imageCache.maximumSizeBytes = 40 << 20;
+          return;
+        }
+        total = 0;
+        slow = 0;
+      }
+    }
+  });
 }
