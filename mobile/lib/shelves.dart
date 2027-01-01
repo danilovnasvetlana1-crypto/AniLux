@@ -32,6 +32,9 @@ void storeRow(Library l, String k, Json row, {bool remove = false}) {
   l.list(k, records);
 }
 
+String shelfStatus(String status) =>
+    status == 'Планирую' ? 'Запланировано' : status;
+
 const animeStatuses = [
   'Смотрю',
   'Просмотрено',
@@ -55,7 +58,7 @@ Future<void> pickList(BuildContext c, Library l, Json row) async {
         children: [
           for (final label in labels)
             ListTile(
-              title: Text(label),
+              title: Text(shelfStatus(label)),
               trailing: (label == labels.last ? loved : old?['state'] == label)
                   ? const Icon(Icons.check, color: ice)
                   : null,
@@ -74,7 +77,11 @@ Future<void> pickList(BuildContext c, Library l, Json row) async {
   if (choice == labels.last) {
     storeRow(l, fav, row, remove: loved);
   } else {
-    storeRow(l, key, {...row, 'state': choice}, remove: choice.isEmpty);
+    storeRow(l, key, {
+      ...?old,
+      ...row,
+      'state': choice,
+    }, remove: choice.isEmpty);
   }
   l.changes.value++;
 }

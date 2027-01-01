@@ -147,7 +147,7 @@ class Poster extends StatelessWidget {
       ),
     ),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
           child: ClipRRect(
@@ -204,9 +204,10 @@ class Poster extends StatelessWidget {
         ),
         SizedBox(height: 8),
         SizedBox(
-          height: 39,
+          height: MediaQuery.textScalerOf(context).scale(39),
           child: Text(
-            item['title'],
+            titleOnly(item),
+            textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
@@ -594,7 +595,7 @@ class LuxBar extends StatelessWidget {
             Positioned.fill(
               child: Row(
                 children: [
-                  for (final i in const [1, 2, 0, 3, 4])
+                  for (final i in const [0, 1, 4, 3, 2])
                     Expanded(
                       child: Semantics(
                         selected: tab == ids[i],
@@ -610,16 +611,16 @@ class LuxBar extends StatelessWidget {
                               AnimatedContainer(
                                 duration: duration,
                                 curve: Curves.easeOutCubic,
-                                width: i == 0 ? 50 : 39,
-                                height: i == 0 ? 50 : 31,
+                                width: i == 4 ? 50 : 39,
+                                height: i == 4 ? 50 : 31,
                                 decoration: BoxDecoration(
-                                  shape: i == 0
+                                  shape: i == 4
                                       ? BoxShape.circle
                                       : BoxShape.rectangle,
-                                  borderRadius: i == 0
+                                  borderRadius: i == 4
                                       ? null
                                       : BorderRadius.circular(18),
-                                  gradient: i == 0
+                                  gradient: i == 4
                                       ? const LinearGradient(
                                           begin: Alignment.topLeft,
                                           end: Alignment.bottomRight,
@@ -629,7 +630,7 @@ class LuxBar extends StatelessWidget {
                                           ],
                                         )
                                       : null,
-                                  color: i == 0
+                                  color: i == 4
                                       ? null
                                       : tab == ids[i]
                                       ? const Color(0x553ea7fb)
@@ -648,8 +649,8 @@ class LuxBar extends StatelessWidget {
                                   scale: tab == ids[i] ? 1.12 : 1,
                                   child: Icon(
                                     icons[i],
-                                    size: i == 0 ? 27 : 21,
-                                    color: i == 0
+                                    size: i == 4 ? 27 : 21,
+                                    color: i == 4
                                         ? const Color(0xff0b2042)
                                         : tab == ids[i]
                                         ? ice

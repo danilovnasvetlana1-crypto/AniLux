@@ -53,59 +53,45 @@ class _IcePress extends State<IcePress> {
 class SnowShelf extends StatelessWidget {
   const SnowShelf({super.key});
   @override
-  Widget build(BuildContext context) => const RepaintBoundary(
-    child: CustomPaint(size: Size(double.infinity, 23), painter: _Drift()),
+  Widget build(BuildContext context) => const SizedBox(
+    height: 12,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          height: 7,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Colors.transparent,
+                  Color(0x2865ccff),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+        SizedBox(
+          width: double.infinity,
+          height: 1,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Colors.transparent,
+                  Color(0xff65ccff),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+        Icon(Icons.ac_unit, size: 11, color: Color(0xffa4e6ff)),
+      ],
+    ),
   );
-}
-
-class _Drift extends CustomPainter {
-  const _Drift();
-  @override
-  void paint(Canvas c, Size size) {
-    final w = size.width;
-    final rim = Path()..moveTo(0, 7);
-    for (int i = 0; i < 8; i++) {
-      final x = w * i / 8, dx = w / 8;
-      rim.cubicTo(
-        x + dx * .18,
-        i.isEven ? 0 : 8,
-        x + dx * .65,
-        i % 3 == 0 ? 0 : 5,
-        x + dx,
-        6,
-      );
-    }
-    rim.lineTo(w, 10);
-    rim.lineTo(0, 10);
-    rim.close();
-    for (double x = 7; x < w - 10; x += 31) {
-      final length = 5 + (x.toInt() % 11);
-      rim.moveTo(x, 8);
-      rim.lineTo(x + 3, 8 + length.toDouble());
-      rim.lineTo(x + 6, 8);
-      rim.close();
-    }
-    c.drawPath(
-      rim,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xffefffff), Color(0xff85cef6), Color(0x332d7cbc)],
-          stops: [.14, .4, 1],
-        ).createShader(Offset.zero & size),
-    );
-    c.drawLine(
-      const Offset(0, 10),
-      Offset(w, 10),
-      Paint()
-        ..color = const Color(0xff5286bd)
-        ..strokeWidth = 1.2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Drift old) => false;
 }
 
 class IceLoading extends StatefulWidget {

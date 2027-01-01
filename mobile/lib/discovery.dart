@@ -56,7 +56,7 @@ class BlueShelf extends StatelessWidget {
       final w = (c.maxWidth - 30 - (columns - 1) * 10) / columns;
       final h = w * 1.5;
       return Padding(
-        padding: const EdgeInsets.fromLTRB(15, 4, 15, 14),
+        padding: const EdgeInsets.fromLTRB(15, 4, 15, 2),
         child: Column(
           children: [
             Row(
@@ -64,7 +64,11 @@ class BlueShelf extends StatelessWidget {
               children: [
                 for (final (i, item) in books.indexed) ...[
                   if (i > 0) const SizedBox(width: 10),
-                  SizedBox(width: w, height: h + 65, child: item),
+                  SizedBox(
+                    width: w,
+                    height: h + 25 + MediaQuery.textScalerOf(context).scale(42),
+                    child: item,
+                  ),
                 ],
               ],
             ),

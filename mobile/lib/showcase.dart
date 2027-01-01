@@ -107,7 +107,7 @@ class CatalogCover extends StatelessWidget {
         onLongPress: () => preview(context),
         borderRadius: BorderRadius.circular(18),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: Container(
@@ -245,6 +245,7 @@ class CatalogCover extends StatelessWidget {
               height: MediaQuery.textScalerOf(context).scale(dense ? 33 : 38),
               child: Text(
                 titleOnly(item),
+                textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -257,6 +258,7 @@ class CatalogCover extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               facts,
+              textAlign: TextAlign.center,
               style: caption.copyWith(fontSize: dense ? 11 : 12),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -264,6 +266,7 @@ class CatalogCover extends StatelessWidget {
             if (!dense)
               Text(
                 genresLabel(item),
+                textAlign: TextAlign.center,
                 style: caption.copyWith(fontSize: 12, color: ice),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

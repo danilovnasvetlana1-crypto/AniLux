@@ -141,42 +141,46 @@ class _Artwork extends State<Artwork> {
         ),
       );
     final url = urls[i];
-    return Image(
-      key: ValueKey('$url/$retry'),
-      image: ResizeImage.resizeIfNeeded(
-        widget.banner
-            ? (MediaQuery.sizeOf(context).width *
-                      MediaQuery.devicePixelRatioOf(context))
-                  .ceil()
-                  .clamp(480, 1280)
-            : (148 * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
-                220,
-                480,
+    return LayoutBuilder(
+      builder: (context, bounds) => Image(
+        key: ValueKey('$url/$retry'),
+        image: ResizeImage.resizeIfNeeded(
+          widget.banner
+              ? (MediaQuery.sizeOf(context).width *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .ceil()
+                    .clamp(480, 1280)
+              : (((bounds.hasBoundedWidth ? bounds.maxWidth : 148) *
+                                MediaQuery.devicePixelRatioOf(context) /
+                                48)
+                            .ceil() *
+                        48)
+                    .clamp(96, 480),
+          null,
+          retry == 0 && !recovered
+              ? CachedNetworkImageProvider(url)
+              : NetworkImage(url),
+        ),
+        fit: BoxFit.cover,
+        alignment: widget.banner ? const Alignment(0, -.65) : Alignment.center,
+        filterQuality: FilterQuality.low,
+        frameBuilder: (_, child, frame, sync) => frame == null
+            ? const ColoredBox(
+                color: Color(0xff152446),
+                child: Center(
+                  child: Icon(Icons.image_outlined, color: Colors.white24),
+                ),
+              )
+            : sync || MediaQuery.disableAnimationsOf(context)
+            ? child
+            : TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 230),
+                builder: (_, v, body) => Opacity(opacity: v, child: body),
+                child: child,
               ),
-        null,
-        retry == 0 && !recovered
-            ? CachedNetworkImageProvider(url)
-            : NetworkImage(url),
+        errorBuilder: (_, e, s) => show(urls, i + 1, recovered: recovered),
       ),
-      fit: BoxFit.cover,
-      alignment: widget.banner ? const Alignment(0, -.65) : Alignment.center,
-      filterQuality: FilterQuality.medium,
-      frameBuilder: (_, child, frame, sync) => frame == null
-          ? const ColoredBox(
-              color: Color(0xff152446),
-              child: Center(
-                child: Icon(Icons.image_outlined, color: Colors.white24),
-              ),
-            )
-          : sync || MediaQuery.disableAnimationsOf(context)
-          ? child
-          : TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 230),
-              builder: (_, v, body) => Opacity(opacity: v, child: body),
-              child: child,
-            ),
-      errorBuilder: (_, e, s) => show(urls, i + 1, recovered: recovered),
     );
   }
 }

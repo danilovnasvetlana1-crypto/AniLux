@@ -22,7 +22,7 @@ for i in $(seq 1 36); do
  if [ "$i" = 36 ]; then exit 1; fi
 done
 focused
-for x in 64 192 448 576 320; do
+for x in 192 320 448 576 64; do
  adb shell input tap "$x" 1150
  sleep 4
  adb shell pidof "$package"
@@ -52,11 +52,11 @@ tap 272 912
 capture touch
 sleep 1
 capture melted
-tap 64 1140
+tap 192 1140
 capture loading
 sleep 12
 capture catalog
-tap 475 108
+tap 475 202
 sleep .32
 capture swirl
 sleep 1
@@ -67,12 +67,12 @@ sleep 4
 capture reroll
 adb shell input keyevent BACK
 sleep 1
-tap 64 1140
+tap 192 1140
 sleep 1
-tap 565 108
+tap 565 202
 sleep 1
 capture modes
-tap 430 206
+tap 430 300
 sleep 2
 capture compact
 adb shell input swipe 300 950 300 545 420
@@ -85,7 +85,7 @@ sleep 3
 capture title
 adb shell input keyevent BACK
 sleep 1
-tap 320 1136
+tap 64 1136
 sleep 1
 adb shell input swipe 328 914 328 340 480
 sleep 1

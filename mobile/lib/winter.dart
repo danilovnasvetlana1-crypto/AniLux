@@ -30,7 +30,7 @@ class _SnowTaps extends State<SnowTaps> {
           MediaQuery.disableAnimationsOf(context))
         return;
       setState(() {
-        if (flakes.length >= 3) flakes.remove(flakes.keys.first);
+        if (flakes.length >= 1) flakes.remove(flakes.keys.first);
         flakes[++seed] = e.localPosition;
       });
     },
@@ -74,14 +74,12 @@ class SnowPainter extends CustomPainter {
   void paint(Canvas c, Size size) {
     final r = Random(seed);
     final brush = Paint()..strokeCap = StrokeCap.round;
-    for (int i = 0; i < 10; i++) {
-      final angle = i * 2 * pi / 10 + r.nextDouble() * .25;
+    for (int i = 0; i < 6; i++) {
+      final angle = i * 2 * pi / 6 + r.nextDouble() * .25;
       final distance = (16 + 28 * r.nextDouble()) * (1 - pow(1 - t, 3));
       final radius = (2 + 3 * r.nextDouble()) * (1 - t * .5);
       brush
-        ..color = (i.isEven ? Colors.white : const Color(0xff9addff)).withAlpha(
-          ((1 - t * t) * 250).round(),
-        )
+        ..color = const Color(0xff9addff).withAlpha(((1 - t * t) * 135).round())
         ..strokeWidth = 1.4;
       c.save();
       c.translate(
@@ -144,6 +142,8 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
 
   void sync() {
     if (TickerMode.of(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        activePlayers == 0 &&
         frostMotion.value &&
         !MediaQuery.disableAnimationsOf(context)) {
       if (!clock.isAnimating) clock.repeat();
@@ -212,7 +212,7 @@ class SkyPainter extends CustomPainter {
     if (!frostMotion.value || reducedEffects.value || activePlayers > 0) return;
 
     final p = Paint()..strokeCap = StrokeCap.round;
-    for (int i = 0; i < 18; i++) {
+    for (int i = 0; i < 10; i++) {
       final a = clock.value * 2 * pi;
       final r = 2.0 + (i * 13 % 11) * .52;
       final x = ((i * .618034 + .09) % 1) * size.width + 11 * sin(a * 4 + i);
@@ -223,11 +223,16 @@ class SkyPainter extends CustomPainter {
               (size.height + 18) -
           9;
       p
-        ..color = Color.fromARGB(36 + i * 11 % 44, 128, 207, 255)
+        ..color = Color.fromARGB(27 + i * 11 % 32, 128, 207, 255)
         ..strokeWidth = r > 5 ? 1.2 : .85;
       c.save();
       c.translate(x, y);
       c.rotate(a + i);
+      c.drawCircle(
+        Offset.zero,
+        r * 1.15,
+        Paint()..color = const Color(0x1059baff),
+      );
       if (r < 3)
         c.drawCircle(Offset.zero, r / 2, p);
       else

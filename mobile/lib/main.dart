@@ -24,12 +24,15 @@ import 'community.dart';
 import 'design.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show SystemChrome, SystemUiMode, SystemUiOverlayStyle;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'player.dart';
 import 'catalog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   monitorFrames();
   PaintingBinding.instance.imageCache.maximumSizeBytes = 64 << 20;
   await connectAccount();
@@ -1358,7 +1361,7 @@ class _Home extends State<Home> {
                       ),
                     ),
                     const SnowShelf(),
-                    const SizedBox(height: 9),
+                    const SizedBox(height: 3),
                   ],
                 ),
               ),
@@ -2494,11 +2497,23 @@ class _Home extends State<Home> {
             padding: const EdgeInsets.fromLTRB(16, 6, 8, 5),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: Text('Каталог', style: heading),
+                    child: Row(
+                      children: [
+                        const Flake(22, branch: true),
+                        const SizedBox(width: 8),
+                        ShaderMask(
+                          blendMode: BlendMode.srcIn,
+                          shaderCallback: (bounds) => const LinearGradient(
+                            colors: [Colors.white, ice],
+                          ).createShader(bounds),
+                          child: const Text('Каталог', style: heading),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -2562,6 +2577,8 @@ class _Home extends State<Home> {
                   child: IcePress(
                     TextField(
                       controller: search,
+                      textAlignVertical: TextAlignVertical.center,
+                      textAlign: TextAlign.center,
                       onChanged: (v) {
                         debounce?.cancel();
                         debounce = Timer(const Duration(milliseconds: 520), () {
@@ -2576,7 +2593,9 @@ class _Home extends State<Home> {
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
-                        contentPadding: EdgeInsets.zero,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
                         prefixIcon: IconButton(
                           onPressed: searchNow,
                           icon: const Icon(Icons.search),
@@ -2754,7 +2773,261 @@ class _Home extends State<Home> {
       tab = i;
       pass = false;
       libraryTab = 0;
+      listQuery = '';
     });
+  }
+
+  String listQuery = '';
+  String? listStatus;
+  int listSort = 0;
+
+  static const listStatuses = [
+    'Смотрю',
+    'Запланировано',
+    'Просмотрено',
+    'Брошено',
+  ];
+
+  int watchedCount(Json row, List<Json> sources) {
+    final key = row['key'];
+    final id = sid(row);
+    var watched = (row['manualWatched'] as int?) ?? 0;
+    for (final source in [
+      row,
+      ...sources.where((r) => id != null && sid(r) == id),
+    ]) {
+      final k = source['key'] ?? key;
+      final last = cloud.p.getInt(cloud.key('last:$k')) ?? 0;
+      final done = cloud.p.getInt(cloud.key('done:$k')) == 1;
+      final count = cloud.p.getInt(cloud.key('count:$k')) ?? last + 1;
+      final progress = done ? count : last;
+      if (progress > watched) watched = progress;
+    }
+    return watched;
+  }
+
+  Widget myList() {
+    final shelves = cloud.rows('shelves');
+    final states = {for (final row in shelves) row['key']: row};
+    final base = [
+      <Json>{
+        for (final row in [...saved, ...shelves]) row['key']: row,
+      }.values.toList(),
+      favorites,
+      history,
+    ][libraryTab];
+    String status(Json row) =>
+        shelfStatus(states[row['key']]?['state'] ?? 'Планирую');
+    final query = listQuery.trim().toLowerCase();
+    final rows = base
+        .where(
+          (row) =>
+              (libraryTab != 0 ||
+                  listStatus == null ||
+                  status(row) == listStatus) &&
+              (query.isEmpty ||
+                  [row['title'], row['alt'], ...?(row['aliases'] as List?)]
+                      .whereType<String>()
+                      .any((name) => name.toLowerCase().contains(query))),
+        )
+        .toList();
+    if (listSort == 1)
+      rows.sort(
+        (a, b) =>
+            titleOnly(a).toLowerCase().compareTo(titleOnly(b).toLowerCase()),
+      );
+    if (listSort == 2)
+      rows.sort(
+        (a, b) => (b['score'] as num? ?? 0).compareTo(a['score'] as num? ?? 0),
+      );
+    return Column(
+      children: [
+        header(),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              for (final (i, label) in [
+                'Список',
+                'Избранное',
+                'История',
+              ].indexed)
+                Glow(
+                  label,
+                  [
+                    Icons.bookmark_outline,
+                    Icons.favorite_outline,
+                    Icons.history,
+                  ][i],
+                  libraryTab == i,
+                  () => setState(() => libraryTab = i),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  onChanged: (value) => setState(() => listQuery = value),
+                  textAlignVertical: TextAlignVertical.center,
+                  textAlign: TextAlign.center,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Поиск в списке',
+                    contentPadding: EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+              PopupMenuButton<int>(
+                tooltip: 'Сортировка',
+                icon: const Icon(Icons.sort),
+                initialValue: listSort,
+                onSelected: (value) => setState(() => listSort = value),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 0, child: Text('По добавлению')),
+                  PopupMenuItem(value: 1, child: Text('По названию')),
+                  PopupMenuItem(value: 2, child: Text('По рейтингу')),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (libraryTab == 0)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                for (final label in [
+                  'Все',
+                  ...listStatuses,
+                  if (shelves.any((r) => r['state'] == 'Отложено')) 'Отложено',
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(label),
+                      selected: (listStatus ?? 'Все') == label,
+                      onSelected: (_) => setState(
+                        () => listStatus = label == 'Все' ? null : label,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: rows.isEmpty
+              ? Notice(
+                  'empty_list',
+                  query.isNotEmpty || base.isNotEmpty
+                      ? 'Ничего не найдено'
+                      : [
+                          'Список пока пуст',
+                          'В избранном пока пусто',
+                          'История пуста',
+                        ][libraryTab],
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount: rows.length,
+                  separatorBuilder: (_, _) => const SnowShelf(),
+                  itemBuilder: (_, i) {
+                    final row = rows[i];
+                    final entry = states[row['key']];
+                    final total = int.tryParse('${row["episodeCount"]}') ?? 0;
+                    final aired = int.tryParse('${row["aired"]}') ?? 0;
+                    final maximum = row['ongoing'] == true && aired > 0
+                        ? aired
+                        : total;
+                    final watched = watchedCount({...row, ...?entry}, history);
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 5,
+                        horizontal: 4,
+                      ),
+                      onTap: () => detail(row),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: 36,
+                          height: 54,
+                          child: cover(row),
+                        ),
+                      ),
+                      title: Text(
+                        titleOnly(row),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: libraryTab != 0
+                          ? null
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${status(row)} · $watched${total > 0 ? "/$total" : ""} сер.',
+                                  style: caption,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (total > 0)
+                                  LinearProgressIndicator(
+                                    value: (watched / total).clamp(0, 1),
+                                    color: ice,
+                                    minHeight: 2,
+                                  ),
+                              ],
+                            ),
+                      trailing: libraryTab != 0
+                          ? null
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Изменить статус',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.more_vert),
+                                  onPressed: () async {
+                                    await pickList(context, cloud, row);
+                                    if (mounted) setState(() {});
+                                  },
+                                ),
+                                IconButton(
+                                  tooltip: 'Отметить ещё одну серию',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Text('+1'),
+                                  onPressed:
+                                      row['statusLabel'] == 'Не вышел' ||
+                                          (maximum > 0 && watched >= maximum)
+                                      ? null
+                                      : () => setState(() {
+                                          storeRow(cloud, 'shelves', {
+                                            ...row,
+                                            ...?entry,
+                                            'manualWatched': watched + 1,
+                                            'state':
+                                                total > 0 &&
+                                                    watched + 1 >= total
+                                                ? 'Просмотрено'
+                                                : 'Смотрю',
+                                          });
+                                        }),
+                                ),
+                              ],
+                            ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -2763,96 +3036,58 @@ class _Home extends State<Home> {
     onPopInvokedWithResult: (popped, result) {
       if (!popped) select(0);
     },
-    child: Scaffold(
-      resizeToAvoidBottomInset: tab != 1,
-      body: SafeArea(
-        top: tab != 0,
-        bottom: false,
-        child: WinterSky(
-          AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 190),
-            child: PrimaryScrollController(
-              controller: primary[tab],
-              key: ValueKey(tab),
-              child: switch (tab) {
-                5 => Schedule(
-                  schedule,
-                  detail,
-                  cloud,
-                  () => select(5),
-                  play: playEvent,
-                  compact: false,
-                ),
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        resizeToAvoidBottomInset: tab != 1,
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: WinterSky(
+            AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 190),
+              child: PrimaryScrollController(
+                controller: primary[tab],
+                key: ValueKey(tab),
+                child: SafeArea(
+                  top: ![0, 1, 2].contains(tab),
+                  bottom: false,
+                  child: switch (tab) {
+                    5 => Schedule(
+                      schedule,
+                      detail,
+                      cloud,
+                      () => select(5),
+                      play: playEvent,
+                      compact: false,
+                    ),
 
-                0 => home(),
-                1 => catalog(),
-                2 => Column(
-                  children: [
-                    Wrap(
+                    0 => home(),
+                    1 => Column(
                       children: [
-                        TextButton.icon(
-                          onPressed: () =>
-                              pushPage(context, ShelfPage(cloud, detail)),
-                          icon: const Icon(Icons.movie_outlined),
-                          label: const Text('Мои аниме'),
-                        ),
+                        header(),
+                        Expanded(child: catalog()),
                       ],
                     ),
-
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.fromLTRB(12, 14, 8, 14),
-                      child: Row(
-                        children: [
-                          for (final (i, t) in [
-                            'Список',
-                            'Избранное',
-                            'История',
-                          ].indexed)
-                            Glow(
-                              t,
-                              [
-                                Icons.bookmark_outline,
-                                Icons.favorite_outline,
-                                Icons.history,
-                              ][i],
-                              libraryTab == i,
-                              () => setState(() => libraryTab = i),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Builder(
-                        builder: (_) {
-                          final rows = [saved, favorites, history][libraryTab];
-                          return rows.isEmpty
-                              ? Notice(
-                                  'empty_list',
-                                  [
-                                    'Список пуст',
-                                    'В избранном пока пусто',
-                                    'История пуста',
-                                  ][libraryTab],
-                                )
-                              : grid(rows);
-                        },
-                      ),
-                    ),
-                  ],
+                    2 => myList(),
+                    4 => Hub(widget.prefs, chooseMenu, history.firstOrNull, () {
+                      if (history.isNotEmpty) detail(history.first);
+                    }, detail: detail),
+                    _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
+                  },
                 ),
-                4 => Hub(widget.prefs, chooseMenu, history.firstOrNull, () {
-                  if (history.isNotEmpty) detail(history.first);
-                }, detail: detail),
-                _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
-              },
+              ),
             ),
           ),
         ),
+        bottomNavigationBar: LuxBar(tab, select),
       ),
-      bottomNavigationBar: LuxBar(tab, select),
     ),
   );
 }
