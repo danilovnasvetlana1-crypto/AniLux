@@ -20,8 +20,12 @@ class Example extends TitleData {
         item: <String, dynamic>{'source': name},
         parts: List<Episode>.generate(
           12,
-          (i) =>
-              (name: 'Серия ${i + 1}', still: null, streams: <String, Uri>{}),
+          (i) => (
+            name: 'Серия ${i + 1}',
+            still: null,
+            cuts: const <String, (int, int)>{},
+            streams: <String, Uri>{},
+          ),
         ),
       ),
   ];

@@ -30,7 +30,67 @@ class Player extends StatefulWidget {
 }
 
 class _Player extends State<Player> {
-  Timer? sync;
+  Timer? sync, countdown, hintTimer;
+  String hint = '';
+  bool boost = false, crop = false, auto = true;
+  int left = 0;
+  String setting(String key) => scope(owner, 'video.$key');
+  bool get independent => widget.room == null;
+  bool get canControl =>
+      !locked &&
+      independent &&
+      controller.value.isInitialized &&
+      !controller.value.hasError;
+  void flash(String message) {
+    hintTimer?.cancel();
+    setState(() => hint = message);
+    hintTimer = Timer(const Duration(milliseconds: 850), () {
+      if (mounted) setState(() => hint = '');
+    });
+  }
+
+  void cancelNext() {
+    countdown?.cancel();
+    if (mounted) setState(() => left = 0);
+  }
+
+  void queueNext() {
+    if (!mounted || !controller.value.isCompleted) return;
+    setState(() => left = 5);
+    countdown = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted || !controller.value.isCompleted || !auto) {
+        cancelNext();
+        return;
+      }
+      if (left <= 1) {
+        change(index + 1);
+        return;
+      }
+      setState(() => left--);
+    });
+  }
+
+  void settings() => choices(
+    [
+      'Качество · ${quality ?? "По умолчанию"}',
+      crop ? 'Вписать в экран' : 'Заполнить экран',
+      if (independent) 'Следующая серия автоматически · ${auto ? "да" : "нет"}',
+    ],
+    (i) {
+      if (i == 0) {
+        qualities();
+        return;
+      }
+      if (i == 1) {
+        setState(() => crop = !crop);
+        prefs?.setBool(setting('crop'), crop);
+        return;
+      }
+      setState(() => auto = !auto);
+      prefs?.setBool(setting('auto'), auto);
+      if (!auto) cancelNext();
+    },
+  );
   bool syncing = false;
   Future<void> tick() async {
     if (syncing || !mounted || !controller.value.isInitialized) return;
@@ -49,6 +109,8 @@ class _Player extends State<Player> {
         final row = await db.rpc('ani_room', params: {'token': widget.room});
         if (!mounted) return;
         if (row == null) {
+          countdown?.cancel();
+          hintTimer?.cancel();
           sync?.cancel();
           await controller.pause();
           if (mounted)
@@ -235,7 +297,13 @@ class _Player extends State<Player> {
       lib.number('done:${widget.item["key"]}', 1);
     }
     final seconds = v.position.inSeconds;
+    if (!v.isCompleted && advancing) {
+      advancing = false;
+      countdown?.cancel();
+      left = 0;
+    }
     if (v.isCompleted &&
+        (auto || widget.host) &&
         !force &&
         !advancing &&
         index + 1 < widget.episodes.length &&
@@ -243,7 +311,13 @@ class _Player extends State<Player> {
       advancing = true;
       final current = controller;
       scheduleMicrotask(() {
-        if (mounted && current == controller) change(index + 1);
+        if (mounted && current == controller && current.value.isCompleted) {
+          if (widget.host) {
+            change(index + 1);
+          } else {
+            queueNext();
+          }
+        }
       });
     }
     if (!force && !v.isCompleted && (seconds - last).abs() < 5) return;
@@ -287,6 +361,11 @@ class _Player extends State<Player> {
   }
 
   void load() {
+    countdown?.cancel();
+    left = 0;
+    boost = false;
+    final preferred = prefs?.getString(setting('quality'));
+    quality = episode.streams.containsKey(preferred) ? preferred : null;
     captions = false;
     advancing = false;
     last = 0;
@@ -296,13 +375,13 @@ class _Player extends State<Player> {
     ready = start();
   }
 
-  void change(int i, [String? q]) {
+  void change(int i) {
     save(force: true);
     controller.removeListener(save);
     controller.dispose();
     setState(() {
       index = i;
-      quality = q;
+
       load();
     });
   }
@@ -310,6 +389,10 @@ class _Player extends State<Player> {
   @override
   void initState() {
     super.initState();
+    prefs = libraryForPlayer();
+    speed = independent ? prefs?.getDouble(setting('speed')) ?? 1 : 1;
+    auto = prefs?.getBool(setting('auto')) ?? true;
+    crop = prefs?.getBool(setting('crop')) ?? false;
     if (widget.room != null)
       sync = Timer.periodic(const Duration(seconds: 2), (_) => tick());
     SystemChrome.setPreferredOrientations([
@@ -331,6 +414,8 @@ class _Player extends State<Player> {
   SharedPreferences? libraryForPlayer() => libraries[owner]?.p;
   @override
   void dispose() {
+    countdown?.cancel();
+    hintTimer?.cancel();
     sync?.cancel();
     hide?.cancel();
     save(force: true);
@@ -343,7 +428,11 @@ class _Player extends State<Player> {
 
   String time(Duration d) =>
       '${d.inMinutes.toString().padLeft(2, "0")}:${(d.inSeconds % 60).toString().padLeft(2, "0")}';
-  void choices(List<String> options, ValueChanged<int> select) {
+  void choices(
+    List<String> options,
+    ValueChanged<int> select, {
+    bool episodes = false,
+  }) {
     hide?.cancel();
     showModalBottomSheet(
       context: context,
@@ -352,6 +441,20 @@ class _Player extends State<Player> {
         shrinkWrap: true,
         itemCount: options.length,
         itemBuilder: (_, i) => ListTile(
+          selected: episodes && i == index,
+          leading: episodes && widget.episodes[i].still != null
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    widget.episodes[i].still!,
+                    width: 88,
+                    height: 50,
+                    cacheWidth: 240,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, e, t) => const Icon(Icons.movie_outlined),
+                  ),
+                )
+              : null,
           title: Text(options[i]),
           onTap: () {
             Navigator.pop(c);
@@ -362,15 +465,54 @@ class _Player extends State<Player> {
     ).whenComplete(schedule);
   }
 
-  void qualities() => choices(
-    ['Авто', ...episode.streams.keys],
-    (i) => change(index, i == 0 ? null : episode.streams.keys.elementAt(i - 1)),
-  );
+  void qualities() => choices(['По умолчанию', ...episode.streams.keys], (i) {
+    prefs?.setString(
+      setting('quality'),
+      i == 0 ? '' : episode.streams.keys.elementAt(i - 1),
+    );
+    change(index);
+  });
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     body: GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onDoubleTapDown: (d) {
+        if (!canControl) return;
+        final forward =
+            d.localPosition.dx > MediaQuery.sizeOf(context).width / 2;
+        final v = controller.value;
+        controller.seekTo(
+          Duration(
+            milliseconds:
+                (v.position.inMilliseconds + (forward ? 10000 : -10000)).clamp(
+                  0,
+                  v.duration.inMilliseconds,
+                ),
+          ),
+        );
+        flash(forward ? '+10 с' : '−10 с');
+      },
+      onLongPressStart: (_) {
+        if (!canControl || !controller.value.isPlaying) return;
+        setState(() => boost = true);
+        controller.setPlaybackSpeed(2);
+      },
+      onLongPressEnd: (_) {
+        if (boost) {
+          setState(() => boost = false);
+          controller.setPlaybackSpeed(speed);
+        }
+      },
+      onVerticalDragUpdate: (d) {
+        if (!canControl) return;
+        final volume =
+            (controller.value.volume -
+                    d.delta.dy / MediaQuery.sizeOf(context).height * 1.7)
+                .clamp(0.0, 1.0);
+        controller.setVolume(volume);
+        flash('Звук  ${(volume * 100).round()}%');
+      },
       onTap: () {
         setState(() => visible = !visible);
         schedule();
@@ -381,19 +523,29 @@ class _Player extends State<Player> {
           FutureBuilder<void>(
             future: ready,
             builder: (_, s) {
-              if (s.hasError)
-                return const Center(
-                  child: Text(
-                    'Не удалось загрузить видео. Выберите другое качество.',
-                  ),
-                );
               if (s.connectionState != ConnectionState.done)
                 return const Center(child: LuxPet(walking: true));
-              return Center(
-                child: AspectRatio(
-                  aspectRatio: controller.value.aspectRatio,
-                  child: VideoPlayer(controller),
+              return ValueListenableBuilder(
+                valueListenable: controller,
+                child: FittedBox(
+                  fit: crop ? BoxFit.cover : BoxFit.contain,
+                  clipBehavior: Clip.hardEdge,
+                  child: SizedBox.fromSize(
+                    size: controller.value.size,
+                    child: VideoPlayer(controller),
+                  ),
                 ),
+                builder: (_, v, video) {
+                  if (s.hasError || v.hasError)
+                    return Center(
+                      child: FilledButton.icon(
+                        onPressed: () => change(index),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Ошибка видео · Повторить'),
+                      ),
+                    );
+                  return video!;
+                },
               );
             },
           ),
@@ -489,7 +641,7 @@ class _Player extends State<Player> {
                                   icon: const Icon(Icons.lock_outline),
                                 ),
                                 IconButton(
-                                  onPressed: qualities,
+                                  onPressed: settings,
                                   icon: const Icon(Icons.settings_outlined),
                                 ),
                               ],
@@ -619,6 +771,7 @@ class _Player extends State<Player> {
                                               .map((e) => e.name)
                                               .toList(),
                                           (i) => change(i),
+                                          episodes: true,
                                         ),
                                       ),
                                       const SizedBox(width: 8),
@@ -638,6 +791,11 @@ class _Player extends State<Player> {
                                             [for (final x in speeds) '${x}×'],
                                             (i) {
                                               setState(() => speed = speeds[i]);
+                                              if (independent)
+                                                prefs?.setDouble(
+                                                  setting('speed'),
+                                                  speed,
+                                                );
                                               controller.setPlaybackSpeed(
                                                 speed,
                                               );
@@ -647,7 +805,7 @@ class _Player extends State<Player> {
                                       ),
                                       const SizedBox(width: 8),
                                       pill(
-                                        quality ?? 'Авто',
+                                        quality ?? episode.streams.keys.first,
                                         icon: Icons.ondemand_video,
                                         tap: qualities,
                                       ),
@@ -662,6 +820,44 @@ class _Player extends State<Player> {
                     );
                   },
                 ),
+              ),
+            ),
+          if (!locked && independent && episode.cuts.isNotEmpty)
+            Positioned(
+              right: 16,
+              bottom: visible ? 116 : 20,
+              child: ValueListenableBuilder(
+                valueListenable: controller,
+                builder: (_, v, c) {
+                  for (final mark in episode.cuts.entries) {
+                    final (a, b) = mark.value;
+                    if (v.position.inSeconds >= a &&
+                        v.position.inSeconds < b &&
+                        b <= v.duration.inSeconds) {
+                      return FilledButton.tonal(
+                        onPressed: () =>
+                            controller.seekTo(Duration(seconds: b)),
+                        child: Text('Пропустить ${mark.key}'),
+                      );
+                    }
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          if (left > 0)
+            Center(
+              child: FilledButton.icon(
+                onPressed: cancelNext,
+                icon: const Icon(Icons.close),
+                label: Text('Следующая через $left с · Отмена'),
+              ),
+            ),
+          if (boost || hint.isNotEmpty)
+            IgnorePointer(
+              child: Align(
+                alignment: const Alignment(0, -.48),
+                child: Chip(label: Text(boost ? 'Скорость 2×' : hint)),
               ),
             ),
         ],

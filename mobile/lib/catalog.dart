@@ -234,7 +234,23 @@ Json normalize(Source s, Json r) {
 }
 
 bool playable(Json item) => RegExp(r'^(libria|vost):').hasMatch(item['key']);
-typedef Episode = ({String name, String? still, Map<String, Uri> streams});
+Map<String, (int, int)> episodeCuts(Map row) {
+  final result = <String, (int, int)>{};
+  for (final e in const {'opening': 'опенинг', 'ending': 'эндинг'}.entries) {
+    final mark = row[e.key];
+    if (mark is! Map) continue;
+    final a = mark['start'], b = mark['stop'];
+    if (a is int && b is int && a >= 0 && b > a) result[e.value] = (a, b);
+  }
+  return result;
+}
+
+typedef Episode = ({
+  Map<String, (int, int)> cuts,
+  String name,
+  String? still,
+  Map<String, Uri> streams,
+});
 Future<List<Episode>> episodes(Json item) async {
   final id = int.parse(item['key'].split(':').last);
   final isVost = item['key'].startsWith('vost:');
@@ -283,6 +299,7 @@ List<Episode> playlist(dynamic raw, bool isVost) {
     if (streams.isNotEmpty)
       result.add((
         name: isVost ? '${r["name"]}' : 'Серия ${r["ordinal"]}',
+        cuts: episodeCuts(r),
         still: episodeStill(r['preview']),
         streams: streams,
       ));

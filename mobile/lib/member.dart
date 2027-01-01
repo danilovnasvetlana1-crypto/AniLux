@@ -162,7 +162,12 @@ class Horizon extends CustomPainter {
   bool shouldRepaint(Horizon old) => tone != old.tone;
 }
 
-Widget banner(Member m, {VoidCallback? tap, ImageProvider? wall}) {
+Widget banner(
+  Member m, {
+  Color? nickColor,
+  VoidCallback? tap,
+  ImageProvider? wall,
+}) {
   final xp = points(m), title = badge(m), tone = m['theme'] as int;
   Widget stat(String a, String b) => Expanded(
     child: Column(
@@ -267,7 +272,8 @@ Widget banner(Member m, {VoidCallback? tap, ImageProvider? wall}) {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
+                  color: nickColor,
                   fontFamily: 'Manrope',
                   fontWeight: FontWeight.w800,
                   fontSize: 21,
@@ -932,6 +938,8 @@ class _AvatarRing extends State<AvatarRing>
       const Color(0xffa19cff),
       const Color(0xff82eaff),
       const Color(0xffff634e),
+      const Color(0xff83d5ff),
+      const Color(0xffffa4c5),
     ][widget.frame];
     return Stack(
       alignment: Alignment.center,
@@ -973,11 +981,11 @@ class Orbit extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     c.translate(55, 55);
-    final n = [12, 4, 8, 16][kind - 4];
+    final n = [12, 4, 8, 16, 12, 5][kind - 4];
     for (int i = 0; i < n; i++) {
       c.rotate(6.283185307 / n);
       final paint = Paint()..color = i.isEven ? color : Colors.white;
-      if (kind == 5 || kind == 6) {
+      if (kind == 5 || kind == 6 || kind == 8 || kind == 9) {
         c.drawPath(
           Path()
             ..moveTo(0, 59)

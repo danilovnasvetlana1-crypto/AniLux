@@ -238,9 +238,9 @@ class _Home extends State<Home> {
           ListTile(
             leading: const Icon(Icons.system_update),
             title: Text(
-              buildNumber > 15
+              buildNumber > 16
                   ? 'В репозитории новая версия'
-                  : 'AniLux Aurora · 3.2.0 · Сборки GitHub',
+                  : 'AniLux Aurora · 3.3.0 · Сборки GitHub',
             ),
             onTap: openUpdates,
           ),
@@ -1413,7 +1413,7 @@ class _Home extends State<Home> {
             tooltip: 'Уведомления',
             onPressed: inbox,
             icon: Badge(
-              isLabelVisible: alerts.isNotEmpty || buildNumber > 15,
+              isLabelVisible: alerts.isNotEmpty || buildNumber > 16,
               child: const Icon(Icons.notifications_none_rounded),
             ),
           ),
@@ -2264,7 +2264,7 @@ class _Home extends State<Home> {
               ),
               4 => Hub(widget.prefs, chooseMenu, history.firstOrNull, () {
                 if (history.isNotEmpty) detail(history.first);
-              }),
+              }, detail: detail),
               _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
             },
           ),

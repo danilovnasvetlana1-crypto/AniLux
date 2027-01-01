@@ -1,3 +1,6 @@
+import 'library.dart';
+import 'artwork.dart';
+import 'manga.dart';
 import 'mascot.dart';
 import 'bubble.dart';
 import 'talk.dart';
@@ -24,7 +27,15 @@ class Hub extends StatefulWidget {
   final ValueChanged<String> select;
   final Json? last;
   final VoidCallback resume;
-  const Hub(this.prefs, this.select, this.last, this.resume, {super.key});
+  final ValueChanged<Json>? detail;
+  const Hub(
+    this.prefs,
+    this.select,
+    this.last,
+    this.resume, {
+    this.detail,
+    super.key,
+  });
   @override
   State<Hub> createState() => _Hub();
 }
@@ -61,6 +72,210 @@ class _Hub extends State<Hub> {
     final raw = widget.prefs.getString(keyName);
     final wall = raw == null ? null : MemoryImage(base64Decode(raw));
     final goals = logged ? milestones(m) : [];
+    final lib = libraryFor(widget.prefs, m['id']);
+    final localFrame = widget.prefs.getInt(lib.key('localFrame'));
+    final tint = widget.prefs.getInt(lib.key('nickTint'));
+    final anime = logged ? lib.rows('favorites') : <Json>[];
+    final books = logged ? lib.rows('bookFav') : <Json>[];
+    final unlocked = goals
+        .where((g) => g.$2 >= g.$3)
+        .map((g) => g.$1.toString())
+        .toList();
+    List<String> pins(String name, List<String> values, int limit) =>
+        (widget.prefs.getStringList(lib.key(name)) ?? values)
+            .where(values.contains)
+            .take(limit)
+            .toList();
+    final selected = pins('pins', [
+      for (final r in anime) r['key'] as String,
+    ], 5);
+    final reading = pins('booksPinned', [
+      for (final r in books) r['key'] as String,
+    ], 5);
+    final awards = pins('awards', unlocked, 3);
+    Future<void> customize() async {
+      int? frame = localFrame, color = tint;
+      final result = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, refresh) {
+            Widget options(
+              String name,
+              Map<String, String> labels,
+              List<String> chosen,
+              int limit,
+            ) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$name · ${chosen.length}/$limit', style: heading),
+                if (labels.isEmpty) const Text('Пока нечего закрепить'),
+                for (final e in labels.entries)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      e.value,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    value: chosen.contains(e.key),
+                    onChanged: chosen.length >= limit && !chosen.contains(e.key)
+                        ? null
+                        : (v) => refresh(() {
+                            if (v == true) {
+                              chosen.add(e.key);
+                            } else {
+                              chosen.remove(e.key);
+                            }
+                          }),
+                  ),
+              ],
+            );
+            return SafeArea(
+              child: SizedBox(
+                height: MediaQuery.sizeOf(ctx).height * .78,
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        children: [
+                          const Text('Моя витрина', style: heading),
+                          const Text('Видна только вам на этом устройстве'),
+                          banner({
+                            ...m,
+                            if (frame != null) 'frame': frame,
+                          }, nickColor: color == null ? null : Color(color!)),
+                          Wrap(
+                            spacing: 6,
+                            children: [
+                              for (final e in const <int?, String>{
+                                null: 'Рамка профиля',
+                                8: 'Полярная ночь',
+                                9: 'Сакура',
+                              }.entries)
+                                ChoiceChip(
+                                  label: Text(e.value),
+                                  selected: frame == e.key,
+                                  onSelected: (_) =>
+                                      refresh(() => frame = e.key),
+                                ),
+                            ],
+                          ),
+                          Wrap(
+                            children: [
+                              for (final c in const [
+                                0xfff5f8ff,
+                                0xff83d5ff,
+                                0xffffc479,
+                                0xffffa4c5,
+                                0xff85ffcf,
+                              ])
+                                IconButton(
+                                  tooltip: 'Цвет ника',
+                                  onPressed: () => refresh(() => color = c),
+                                  icon: Icon(
+                                    (color ?? 0xfff5f8ff) == c
+                                        ? Icons.check_circle
+                                        : Icons.circle,
+                                    color: Color(c),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          options(
+                            'Аниме',
+                            {for (final r in anime) r['key']: r['title']},
+                            selected,
+                            5,
+                          ),
+                          options(
+                            'Манга',
+                            {for (final r in books) r['key']: r['title']},
+                            reading,
+                            5,
+                          ),
+                          options(
+                            'Достижения',
+                            {for (final a in unlocked) a: a},
+                            awards,
+                            3,
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Сохранить витрину'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      if (result != true || !mounted) return;
+      final p = widget.prefs;
+      await Future.wait([
+        p.setStringList(lib.key('pins'), selected),
+        p.setStringList(lib.key('booksPinned'), reading),
+        p.setStringList(lib.key('awards'), awards),
+        if (frame == null)
+          p.remove(lib.key('localFrame'))
+        else
+          p.setInt(lib.key('localFrame'), frame!),
+        if (color != null) p.setInt(lib.key('nickTint'), color!),
+      ]);
+      if (mounted) setState(() {});
+    }
+
+    Widget shelf(List<Json> items, List<String> ids, bool manga) => SizedBox(
+      height: 154,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final r in items.where((r) => ids.contains(r['key'])))
+            SizedBox(
+              width: 98,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: InkWell(
+                  onTap: () async {
+                    if (manga) {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => BookPage(lib, r)),
+                      );
+                      if (mounted) setState(() {});
+                    } else {
+                      widget.detail?.call(r);
+                    }
+                  },
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        width: 88,
+                        height: 118,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Artwork(r),
+                        ),
+                      ),
+                      Text(
+                        r['title'],
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
     void account() => pushPage(context, const AccountPage());
     void open(String name) {
       if (!logged &&
@@ -147,7 +362,12 @@ class _Hub extends State<Hub> {
             ],
           ),
           if (logged) ...[
-            banner(m, wall: wall, tap: () => open('Косметика')),
+            banner(
+              {...m, if (localFrame != null) 'frame': localFrame},
+              nickColor: tint == null ? null : Color(tint),
+              wall: wall,
+              tap: () => open('Косметика'),
+            ),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -169,6 +389,29 @@ class _Hub extends State<Hub> {
                     ),
                   ),
                 ),
+              ],
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Моя витрина', style: heading),
+              subtitle: const Text('На этом устройстве'),
+              trailing: const Icon(Icons.tune),
+              onTap: customize,
+            ),
+            if (selected.isNotEmpty) shelf(anime, selected, false),
+            if (reading.isNotEmpty) shelf(books, reading, true),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final a in awards)
+                  Chip(
+                    avatar: const Icon(
+                      Icons.workspace_premium,
+                      color: Colors.amber,
+                      size: 18,
+                    ),
+                    label: Text(a),
+                  ),
               ],
             ),
             if (m['clan'] != null)
