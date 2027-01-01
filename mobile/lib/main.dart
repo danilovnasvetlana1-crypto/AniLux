@@ -1,3 +1,4 @@
+import 'ice_ui.dart';
 import 'showcase.dart';
 import 'search.dart';
 import 'dart:ui' show ImageFilter;
@@ -1223,26 +1224,45 @@ class _Home extends State<Home> {
             )
           else if (controls != null)
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-              sliver: SliverGrid.builder(
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 16,
-                  mainAxisExtent:
-                      tile * 1.42 +
-                      12 +
-                      MediaQuery.textScalerOf(
-                        context,
-                      ).scale(denseCatalog ? 48 : 70),
-                ),
-                itemCount: rows.length,
-                itemBuilder: (_, i) => CatalogCover(
-                  rows[i],
-                  saved: has(rows[i]),
-                  dense: denseCatalog,
-                  open: () => detail(rows[i]),
-                  save: () => bookmark(rows[i]),
+              padding: const EdgeInsets.fromLTRB(16, 5, 16, 14),
+              sliver: SliverFixedExtentList.builder(
+                itemExtent:
+                    tile * 1.42 +
+                    42 +
+                    MediaQuery.textScalerOf(
+                      context,
+                    ).scale(denseCatalog ? 52 : 77),
+                itemCount: (rows.length / columns).ceil(),
+                itemBuilder: (_, i) => Column(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final item
+                              in rows.skip(i * columns).take(columns)) ...[
+                            if (item != rows[i * columns])
+                              const SizedBox(width: 12),
+                            SizedBox(
+                              width: tile,
+                              child: CatalogCover(
+                                item,
+                                saved: has(item),
+                                dense: denseCatalog,
+                                open: () => detail(
+                                  item,
+                                  heroTag: 'catalog-${item["key"]}',
+                                ),
+                                save: () => bookmark(item),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SnowShelf(),
+                    const SizedBox(height: 9),
+                  ],
                 ),
               ),
             )
@@ -2275,25 +2295,34 @@ class _Home extends State<Home> {
             child: Row(
               children: [
                 Expanded(
-                  child: InkWell(
-                    onTap: () => genres(raw),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.category_outlined,
-                          color: skyBlue,
-                          size: 18,
+                  child: IcePress(
+                    InkWell(
+                      onTap: () => genres(raw),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 13,
                         ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            genre ?? 'Все жанры',
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.category_outlined,
+                              color: skyBlue,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                genre ?? 'Все жанры',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const Icon(Icons.expand_more, size: 18),
+                          ],
                         ),
-                        const Icon(Icons.expand_more, size: 18),
-                      ],
+                      ),
                     ),
+                    active: genre != null,
                   ),
                 ),
                 if (genre != null ||
@@ -2318,16 +2347,20 @@ class _Home extends State<Home> {
                       reload(1);
                     },
                   ),
+                const SizedBox(width: 6),
                 Flexible(
-                  child: TextButton.icon(
-                    onPressed: sortBy,
-                    icon: const Icon(Icons.swap_vert, size: 17),
-                    label: Text(
-                      query.isNotEmpty ? 'По совпадению' : sorts[sort]!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: skyBlue),
+                  child: IcePress(
+                    TextButton.icon(
+                      onPressed: sortBy,
+                      icon: const Icon(Icons.swap_vert, size: 17),
+                      label: Text(
+                        query.isNotEmpty ? 'По совпадению' : sorts[sort]!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: skyBlue),
+                      ),
                     ),
+                    active: sort != 'popularity',
                   ),
                 ),
               ],
@@ -2367,88 +2400,119 @@ class _Home extends State<Home> {
                     child: Text('Каталог', style: heading),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Календарь',
-                  onPressed: () => select(5),
-                  icon: const Icon(Icons.calendar_month),
-                ),
-                IconButton(
-                  tooltip: 'Фильтры и история поиска',
-                  onPressed: filters,
-                  icon: const Icon(Icons.filter_list),
-                ),
-                IconButton(
-                  tooltip: 'Случайное из найденного',
-                  onPressed: rows.isEmpty
-                      ? null
-                      : () => detail(rows[Random().nextInt(rows.length)]),
-                  icon: const Icon(Icons.shuffle_rounded),
-                ),
-                PopupMenuButton<int>(
-                  tooltip: 'Вид каталога',
-                  initialValue: listView
-                      ? 2
-                      : denseCatalog
-                      ? 1
-                      : 0,
-                  icon: Icon(
-                    listView
-                        ? Icons.view_list_rounded
-                        : denseCatalog
-                        ? Icons.apps_rounded
-                        : Icons.grid_view_rounded,
+                const SizedBox(width: 4),
+                IcePress(
+                  IconButton(
+                    tooltip: 'Календарь',
+                    onPressed: () => select(5),
+                    icon: const Icon(Icons.calendar_month),
                   ),
-                  onSelected: (value) => setState(() {
-                    listView = value == 2;
-                    denseCatalog = value == 1;
-                    persistFilters();
-                  }),
-                  itemBuilder: (_) => [
-                    for (final e in [
-                      'Крупные постеры',
-                      'Компактная сетка',
-                      'Список',
-                    ].indexed)
-                      PopupMenuItem(value: e.$1, child: Text(e.$2)),
-                  ],
+                  active: false,
+                ),
+                const SizedBox(width: 4),
+                IcePress(
+                  IconButton(
+                    tooltip: 'Случайное из найденного',
+                    onPressed: rows.isEmpty
+                        ? null
+                        : () => detail(rows[Random().nextInt(rows.length)]),
+                    icon: const Icon(Icons.shuffle_rounded),
+                  ),
+                  active: false,
+                ),
+                const SizedBox(width: 4),
+                IcePress(
+                  PopupMenuButton<int>(
+                    tooltip: 'Вид каталога',
+                    initialValue: listView
+                        ? 2
+                        : denseCatalog
+                        ? 1
+                        : 0,
+                    icon: Icon(
+                      listView
+                          ? Icons.view_list_rounded
+                          : denseCatalog
+                          ? Icons.apps_rounded
+                          : Icons.grid_view_rounded,
+                    ),
+                    onSelected: (value) => setState(() {
+                      listView = value == 2;
+                      denseCatalog = value == 1;
+                      persistFilters();
+                    }),
+                    itemBuilder: (_) => [
+                      for (final e in [
+                        'Крупные постеры',
+                        'Компактная сетка',
+                        'Список',
+                      ].indexed)
+                        PopupMenuItem(value: e.$1, child: Text(e.$2)),
+                    ],
+                  ),
+                  active: listView || denseCatalog,
                 ),
               ],
             ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: TextField(
-              controller: search,
-              onChanged: (v) {
-                debounce?.cancel();
-                debounce = Timer(const Duration(milliseconds: 520), () {
-                  if (mounted && tab == 1) reload(1);
-                });
-              },
-              onSubmitted: (_) => searchNow(),
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: 'Название аниме…',
-                filled: true,
-                fillColor: const Color(0xff12223a),
-                contentPadding: EdgeInsets.zero,
-                prefixIcon: IconButton(
-                  onPressed: searchNow,
-                  icon: const Icon(Icons.search),
-                ),
-                suffixIcon: ValueListenableBuilder(
-                  valueListenable: search,
-                  builder: (_, v, child) => v.text.isEmpty
-                      ? const SizedBox.shrink()
-                      : IconButton(
-                          onPressed: () {
-                            search.clear();
-                            reload(1);
-                          },
-                          icon: const Icon(Icons.close),
+            child: Row(
+              children: [
+                Expanded(
+                  child: IcePress(
+                    TextField(
+                      controller: search,
+                      onChanged: (v) {
+                        debounce?.cancel();
+                        debounce = Timer(const Duration(milliseconds: 520), () {
+                          if (mounted && tab == 1) reload(1);
+                        });
+                      },
+                      onSubmitted: (_) => searchNow(),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Название аниме…',
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                        prefixIcon: IconButton(
+                          onPressed: searchNow,
+                          icon: const Icon(Icons.search),
                         ),
+                        suffixIcon: ValueListenableBuilder(
+                          valueListenable: search,
+                          builder: (_, v, child) => v.text.isEmpty
+                              ? const SizedBox.shrink()
+                              : IconButton(
+                                  onPressed: () {
+                                    search.clear();
+                                    reload(1);
+                                  },
+                                  icon: const Icon(Icons.close),
+                                ),
+                        ),
+                      ),
+                    ),
+                    active: query.isNotEmpty,
+                  ),
                 ),
-              ),
+                const SizedBox(width: 4),
+                IcePress(
+                  IconButton(
+                    tooltip: 'Фильтры и история поиска',
+                    onPressed: filters,
+                    icon: const Icon(Icons.filter_list),
+                  ),
+                  active:
+                      genre != null ||
+                      hideDone ||
+                      year != null ||
+                      minimum != null,
+                ),
+              ],
             ),
           ),
           if ((rows.isEmpty || !ready) &&
@@ -2457,7 +2521,25 @@ class _Home extends State<Home> {
             controls,
           Expanded(
             child: !ready
-                ? const Center(child: LuxPet(walking: true))
+                ? IceLoading(
+                    GridView.builder(
+                      padding: const EdgeInsets.all(16),
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: denseCatalog ? 3 : 2,
+                        childAspectRatio: .64,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 16,
+                      ),
+                      itemCount: 8,
+                      itemBuilder: (_, i) => DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(17),
+                        ),
+                      ),
+                    ),
+                  )
                 : snap.hasError
                 ? Notice(
                     'error_state',

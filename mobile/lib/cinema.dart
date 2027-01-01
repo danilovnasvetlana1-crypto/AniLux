@@ -155,7 +155,7 @@ extension _Cinema on _AnimeView {
           right: 0,
           top: 0,
           height: h + 60,
-          child: frames.isNotEmpty && !saveTraffic.value
+          child: widget.hero == null && frames.isNotEmpty && !saveTraffic.value
               ? shot(
                   frames.first['originalUrl'] ?? frames.first['x332Url'],
                   width: 1080,

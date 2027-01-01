@@ -552,83 +552,136 @@ class LuxBar extends StatelessWidget {
       Icons.person_rounded,
     ];
     const ids = [0, 1, 5, 2, 4];
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: MediaQuery.disableAnimationsOf(context) ? 0 : 10,
-          sigmaY: MediaQuery.disableAnimationsOf(context) ? 0 : 10,
-        ),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: Color(0xeb0d192e),
-            border: Border(top: BorderSide(color: Colors.white10)),
-            boxShadow: [BoxShadow(blurRadius: 20, color: Colors.black38)],
-          ),
-          child: SafeArea(
-            top: false,
-            child: Row(
-              children: [
-                for (final (i, id) in ids.indexed)
-                  Expanded(
-                    child: Semantics(
-                      selected: tab == id,
-                      button: true,
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
+    final motion = !MediaQuery.disableAnimationsOf(context);
+    final duration = motion ? const Duration(milliseconds: 230) : Duration.zero;
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(9, 4, 9, 7),
+      child: SizedBox(
+        height: 78,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 64,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(34),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(
+                    sigmaX: motion ? 8 : 0,
+                    sigmaY: motion ? 8 : 0,
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(34),
+                      border: Border.all(color: const Color(0x555fbbff)),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xee203c5b),
+                          Color(0xf00e1d35),
+                          Color(0xe8153050),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: Row(
+                children: [
+                  for (final i in const [1, 2, 0, 3, 4])
+                    Expanded(
+                      child: Semantics(
+                        selected: tab == ids[i],
+                        button: true,
+                        child: InkResponse(
                           onTap: () {
                             HapticFeedback.selectionClick();
-                            select(id);
+                            select(ids[i]);
                           },
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(2, 9, 2, 5),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                AnimatedScale(
-                                  scale: tab == id ? 1.12 : 1,
-                                  duration: const Duration(milliseconds: 180),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              AnimatedContainer(
+                                duration: duration,
+                                curve: Curves.easeOutCubic,
+                                width: i == 0 ? 50 : 39,
+                                height: i == 0 ? 50 : 31,
+                                decoration: BoxDecoration(
+                                  shape: i == 0
+                                      ? BoxShape.circle
+                                      : BoxShape.rectangle,
+                                  borderRadius: i == 0
+                                      ? null
+                                      : BorderRadius.circular(18),
+                                  gradient: i == 0
+                                      ? const LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [
+                                            Color(0xffc2f9ff),
+                                            Color(0xff569eff),
+                                          ],
+                                        )
+                                      : null,
+                                  color: i == 0
+                                      ? null
+                                      : tab == ids[i]
+                                      ? const Color(0x553ea7fb)
+                                      : Colors.transparent,
+                                  boxShadow: tab == ids[i]
+                                      ? const [
+                                          BoxShadow(
+                                            blurRadius: 15,
+                                            color: Color(0x8840baff),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: AnimatedScale(
+                                  duration: duration,
+                                  scale: tab == ids[i] ? 1.12 : 1,
                                   child: Icon(
                                     icons[i],
-                                    size: 23,
-                                    color: tab == id ? ice : muted,
-                                    shadows: tab == id
-                                        ? const [
-                                            Shadow(
-                                              color: Aurora.blue,
-                                              blurRadius: 12,
-                                            ),
-                                          ]
-                                        : null,
+                                    size: i == 0 ? 27 : 21,
+                                    color: i == 0
+                                        ? const Color(0xff0b2042)
+                                        : tab == ids[i]
+                                        ? ice
+                                        : muted,
                                   ),
                                 ),
-                                FittedBox(
+                              ),
+                              const SizedBox(height: 3),
+                              SizedBox(
+                                height: 15,
+                                child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
                                     labels[i],
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: tab == id ? ice : muted,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w700,
+                                      color: tab == ids[i] ? ice : muted,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 3),
-                                AnimatedScale(
-                                  scale: tab == id ? 1 : 0,
-                                  duration: const Duration(milliseconds: 220),
-                                  child: const Flake(11),
-                                ),
-                              ],
-                            ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

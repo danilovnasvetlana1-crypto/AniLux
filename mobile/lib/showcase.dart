@@ -110,12 +110,58 @@ class CatalogCover extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(dense ? 14 : 20),
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(dense ? 14 : 20),
+                  boxShadow: const [
+                    BoxShadow(
+                      blurRadius: 10,
+                      offset: Offset(0, 4),
+                      color: Colors.black45,
+                    ),
+                  ],
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(dense ? 14 : 20),
+                  border: Border.all(color: const Color(0x776ebcea)),
+                ),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    cover(item),
+                    Hero(tag: 'catalog-${item["key"]}', child: cover(item)),
+                    if ((item['score'] ?? 0) > 0)
+                      Positioned(
+                        top: 7,
+                        right: 5,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                color: gold,
+                                size: 13,
+                              ),
+                              Text(
+                                (item['score'] as num).toStringAsFixed(1),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -132,8 +178,8 @@ class CatalogCover extends StatelessWidget {
                     ),
                     if (age != null)
                       Positioned(
-                        top: 9,
-                        left: 9,
+                        top: 7,
+                        left: 5,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: Colors.black54,
@@ -195,14 +241,17 @@ class CatalogCover extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              titleOnly(item),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: dense ? 13 : 15,
-                height: 1.23,
+            SizedBox(
+              height: MediaQuery.textScalerOf(context).scale(dense ? 33 : 38),
+              child: Text(
+                titleOnly(item),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: dense ? 13 : 15,
+                  height: 1.23,
+                ),
               ),
             ),
             const SizedBox(height: 4),

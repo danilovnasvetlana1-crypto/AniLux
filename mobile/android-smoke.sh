@@ -21,7 +21,7 @@ for i in $(seq 1 36); do
  if [ "$i" = 36 ]; then exit 1; fi
 done
 focused
-for x in 192 320 448 576 64; do
+for x in 64 192 448 576 320; do
  adb shell input tap "$x" 1150
  sleep 4
  adb shell pidof "$package"

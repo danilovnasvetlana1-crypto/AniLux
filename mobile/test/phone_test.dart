@@ -32,6 +32,20 @@ void main() {
     }
 
     await tick();
+    final order = ['Каталог', 'Расписание', 'Главная', 'Мой список', 'Профиль'];
+    final points = order
+        .map(
+          (name) => t
+              .getCenter(
+                find.descendant(
+                  of: find.byType(LuxBar),
+                  matching: find.text(name),
+                ),
+              )
+              .dx,
+        )
+        .toList();
+    expect(points, orderedEquals([...points]..sort()));
     for (final label in [
       'Каталог',
       'Расписание',
