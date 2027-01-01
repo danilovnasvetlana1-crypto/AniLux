@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'ice_ui.dart';
-import 'mascot.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'catalog.dart';
@@ -157,7 +156,7 @@ class _Artwork extends State<Artwork> {
         child: Center(
           child: IconButton(
             tooltip: 'Загрузить постер повторно',
-            icon: const FittedBox(child: LuxPet(size: 40)),
+            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
             onPressed: () => setState(() {
               stalled.clear();
               recovery = null;
