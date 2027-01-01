@@ -128,10 +128,6 @@ class Audience extends StatelessWidget {
                   ) /
                   votes);
     const palette = [Color(0xff809bc4), ice, Color(0xff77e3c1), gold, coral];
-    Widget source() => TextButton(
-      onPressed: () => launchUrl(Uri.parse(shiki)),
-      child: const Text('Shikimori ↗', style: caption),
-    );
     return TweenAnimationBuilder<double>(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
@@ -142,14 +138,11 @@ class Audience extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (status.isNotEmpty) ...[
-            section('В списках у зрителей'),
+            section('В списках у зрителей AniLux'),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text('Всего · $total', style: caption),
-                source(),
-              ],
+              children: [Text('Всего · $total', style: caption)],
             ),
             for (final (i, e) in labels.entries.indexed)
               if (status[e.key] is int)

@@ -38,7 +38,23 @@ class Player extends StatefulWidget {
 }
 
 class _Player extends State<Player> {
-  Timer? sync, countdown, hintTimer;
+  Timer? sync, countdown, hintTimer, undoTimer;
+  Duration? beforeIntro;
+  void jumpIntro(int seconds) {
+    undoTimer?.cancel();
+    final from = controller.value.position;
+    setState(() {
+      beforeIntro = from;
+    });
+    controller.seekTo(Duration(seconds: seconds));
+    undoTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted)
+        setState(() {
+          beforeIntro = null;
+        });
+    });
+  }
+
   String hint = '';
   bool boost = false, crop = false, auto = true;
   int left = 0;
@@ -401,6 +417,8 @@ class _Player extends State<Player> {
   void change(int i, {bool reduce = false}) {
     stall?.cancel();
     stall = null;
+    undoTimer?.cancel();
+    beforeIntro = null;
     lowered = reduce;
     save(force: true);
     controller.removeListener(save);
@@ -442,6 +460,7 @@ class _Player extends State<Player> {
   SharedPreferences? libraryForPlayer() => libraries[owner]?.p;
   @override
   void dispose() {
+    undoTimer?.cancel();
     episodeSearch.dispose();
     activePlayers--;
     stall?.cancel();
@@ -856,13 +875,41 @@ class _Player extends State<Player> {
               ),
             ),
           ),
-        if (!locked && independent && episode.cuts.isNotEmpty)
+        if (!locked && independent)
           Positioned(
             right: 16,
             bottom: full && visible ? 116 : 20,
             child: ValueListenableBuilder(
               valueListenable: controller,
               builder: (_, v, c) {
+                if (!v.isInitialized || v.hasError)
+                  return const SizedBox.shrink();
+                if (beforeIntro != null)
+                  return FilledButton.tonalIcon(
+                    onPressed: () {
+                      controller.seekTo(beforeIntro!);
+                      undoTimer?.cancel();
+                      setState(() {
+                        beforeIntro = null;
+                      });
+                    },
+                    icon: const Icon(Icons.undo),
+                    label: const Text('Вернуться'),
+                  );
+                final opening = episode.cuts['опенинг'];
+                final target = openingTarget(
+                  opening,
+                  v.position.inSeconds,
+                  v.duration.inSeconds,
+                );
+                if (target != null &&
+                    opening != null &&
+                    opening.$2 <= v.duration.inSeconds) {
+                  return FilledButton.tonal(
+                    onPressed: () => jumpIntro(target),
+                    child: const Text('Пропустить опенинг'),
+                  );
+                }
                 for (final mark in episode.cuts.entries) {
                   final (a, b) = mark.value;
                   if (v.position.inSeconds >= a &&
@@ -874,6 +921,12 @@ class _Player extends State<Player> {
                     );
                   }
                 }
+                if (visible && target != null)
+                  return FilledButton.tonalIcon(
+                    onPressed: () => jumpIntro(target),
+                    icon: const Icon(Icons.fast_forward_rounded, size: 18),
+                    label: const Text('Опенинг · +90 с'),
+                  );
                 return const SizedBox.shrink();
               },
             ),

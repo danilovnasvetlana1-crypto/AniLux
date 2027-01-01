@@ -183,6 +183,10 @@ Json normalize(Source s, Json r) {
       'sid': '${r['shikimori']['id']}',
     'key': '${s.name}:${r["id"]}',
     'source': labels[s.index],
+    if (s == Source.libria && r['age_rating'] is Map)
+      'age': r['age_rating']['label'] ?? r['age_rating']['value'],
+    if (s == Source.list && r['idMal'] != null) 'sid': '${r["idMal"]}',
+    if (s == Source.shiki && r['rating'] is String) 'rating': r['rating'],
     'title': title,
     if (s == Source.libria &&
         panorama is String &&
@@ -703,7 +707,7 @@ Future<Json> _fetchCredits(Json item) async {
     final id = sid(item) ?? sid(await findTitle(item, Source.shiki) ?? {});
     if (id == null || int.tryParse(id) == null) return {};
     final data = await shikiGraph(
-      '{animes(ids:"$id",censored:true){id name russian japanese airedOn{year month day} description rating episodes episodesAired duration status studios{id name imageUrl} genres{russian} screenshots{originalUrl x332Url} statusesStats{status count} characterRoles{rolesEn character{id name russian poster{mainUrl}}} personRoles{rolesRu person{id russian name poster{mainUrl} url}} related{relationRu anime{id name russian kind status rating episodes airedOn{year month day} poster{originalUrl mainUrl}}} videos{kind url}}}',
+      '{animes(ids:"$id",censored:true){id name russian japanese airedOn{year month day} description rating episodes episodesAired duration status studios{id name imageUrl} genres{russian} screenshots{originalUrl x332Url} characterRoles{rolesEn character{id name russian poster{mainUrl}}} personRoles{rolesRu person{id russian name poster{mainUrl} url}} related{relationRu anime{id name russian kind status rating episodes airedOn{year month day} poster{originalUrl mainUrl}}}}}',
     ).timeout(const Duration(seconds: 8));
     final Json row = data['animes'].first;
     return {
@@ -868,4 +872,32 @@ List<Json> production(List source) {
   return [
     for (final id in keys) {...people[id]!, 'job': duties[id]!.join(' · ')},
   ];
+}
+
+// Reference bands for international ratings, not a local certification.
+String? ageBand(Object? value) {
+  final code = value?.toString().trim().toLowerCase().replaceAll('-', '_');
+  if (code == null) return null;
+  final age = RegExp(r'^(0|6|7|12|13|14|16|17|18)\+?$').firstMatch(code);
+  if (age != null) return '${age[1]}+';
+  return const {
+    'g': '0+',
+    'pg': '6+',
+    'pg_13': '13+',
+    'pg13': '13+',
+    'r': '17+',
+    'r_plus': '18+',
+    'rx': '18+',
+  }[code];
+}
+
+int? openingTarget((int, int)? mark, int position, int duration) {
+  if (position < 0 || duration <= 0) return null;
+  if (mark != null &&
+      mark.$1 >= 0 &&
+      mark.$2 > mark.$1 &&
+      mark.$2 <= duration) {
+    return position >= mark.$1 && position < mark.$2 ? mark.$2 : null;
+  }
+  return duration - position > 90 ? position + 90 : null;
 }

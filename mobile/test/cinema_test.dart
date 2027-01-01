@@ -12,7 +12,11 @@ class Fixture extends TitleData {
   @override
   Future<Json> react(String work, bool? desired) async => {'likes': 0};
   @override
-  Future<Json> stats() async => {'ratings': 0, 'viewers': 1};
+  Future<Json> stats() async => {
+    'ratings': 0,
+    'viewers': 1,
+    'lists': {'completed': 3},
+  };
   @override
   Future<List<Release>> loadVoices() async => [
     (
@@ -24,6 +28,10 @@ class Fixture extends TitleData {
   ];
   @override
   Future<Json> metadata() async => {
+    'rating': '16+',
+    'genres': [
+      {'russian': 'Драма'},
+    ],
     'info': 'Подробное описание сериала. ' * 14,
     'characterRoles': [
       <String, dynamic>{
@@ -111,14 +119,18 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     expect(find.text('Оценки зрителей'), findsNothing);
     expect(find.text('9.00'), findsNothing);
+    expect(find.text('16+'), findsOneWidget);
+    expect(find.text('Драма'), findsOneWidget);
+    expect(find.text('Shikimori ↗'), findsNothing);
+    expect(find.text('Трейлер'), findsNothing);
+    expect(find.text('Всего · 3'), findsOneWidget);
     double y = -1;
     for (final label in [
       'Продолжить просмотр',
       'Описание',
       'Серии',
       'Кадры из аниме',
-      'В списках у зрителей',
-      'Зрители AniLux',
+      'В списках у зрителей AniLux',
 
       'Оценки AniLux',
       'Персонажи',

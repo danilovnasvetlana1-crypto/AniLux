@@ -31,6 +31,7 @@ class TitleData {
       try {
         final r = await findTitle(item, source, report: true);
         if (r == null) return null;
+        _matched.add(r['key']);
         final parts = await episodes(r).timeout(const Duration(seconds: 14));
         if (parts.isEmpty) return null;
         return (item: r, parts: parts);
@@ -48,10 +49,19 @@ class TitleData {
 
   Future<Json> react(String work, bool? desired) async =>
       await db.rpc('ani_react', params: {'work': work, 'desired': desired});
+  final _matched = <String>{};
+  late final _list = findTitle(
+    item,
+    Source.list,
+  ).timeout(const Duration(seconds: 6), onTimeout: () => null);
   Future<Json> stats() async {
+    final list = await _list;
+
     final keys = {
       item['key'],
       for (final r in await voices) r.item['key'],
+      ..._matched,
+      if (list != null) list['key'],
       if ((await info)['sid'] != null) 'shiki:${(await info)["sid"]}',
     };
     return await db
@@ -74,7 +84,10 @@ String? frameFor(List<Release> choices, int voice, int i) {
 String? russian(dynamic raw) {
   if (raw is! String || !RegExp('[А-Яа-яЁё]').hasMatch(raw)) return null;
   return raw
+      .replaceAll(RegExp(r'<br\s*/?>|</p>', caseSensitive: false), '\n')
       .replaceAll(RegExp(r'\[[^\]]*\]|<[^>]*>'), '')
+      .replaceAll(RegExp(r'[\[\]]'), '')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
       .replaceAll('&quot;', '"')
       .replaceAll('&nbsp;', ' ')
       .replaceAll('&amp;', '&')

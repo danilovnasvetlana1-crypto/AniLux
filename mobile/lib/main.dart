@@ -1,3 +1,4 @@
+import 'showcase.dart';
 import 'search.dart';
 import 'dart:ui' show ImageFilter;
 import 'dart:async';
@@ -158,6 +159,7 @@ class _Home extends State<Home> {
       soon = f['soon'] == true;
       fresh = f['fresh'] == true;
       listView = f['list'] == true;
+      denseCatalog = f['dense'] == true;
       hideDone = f['hide'] == true;
       exclude = f['exclude'];
       format = f['type'];
@@ -760,6 +762,7 @@ class _Home extends State<Home> {
       .map((v) => jsonDecode(v) as Json)
       .toList();
   late final cache = ResultsCache(cloud);
+  bool denseCatalog = false;
   bool listView = false, hideDone = false, busyMore = false, ended = false;
   String? exclude, format, length, duration, season, rating;
   String studio = '';
@@ -779,6 +782,7 @@ class _Home extends State<Home> {
         'soon': soon,
         'fresh': fresh,
         'list': listView,
+        'dense': denseCatalog,
         'hide': hideDone,
         'exclude': exclude,
         'type': format,
@@ -1187,15 +1191,23 @@ class _Home extends State<Home> {
   Widget poster(Json row) =>
       Poster(row, has(row), () => detail(row), onSave: () => bookmark(row));
 
-  Widget grid(List<Json> rows, {bool paging = false}) => LayoutBuilder(
+  Widget grid(
+    List<Json> rows, {
+    bool paging = false,
+    Widget? controls,
+  }) => LayoutBuilder(
     builder: (_, c) {
-      final columns = max(2, (c.maxWidth / 120).floor());
+      final columns = controls == null
+          ? max(2, (c.maxWidth / 120).floor())
+          : max(2, (c.maxWidth / (denseCatalog ? 108 : 162)).floor());
+      final tile = (c.maxWidth - 32 - (columns - 1) * 12) / columns;
 
       return CustomScrollView(
         key: PageStorageKey(
-          '$tab/${tab == 1 ? revision : 0}/$source/$query/$libraryTab/$listView/$sort/$genre/$year',
+          '$tab/${tab == 1 ? revision : 0}/$source/$query/$libraryTab/$listView/$denseCatalog/$sort/$genre/$year',
         ),
         slivers: [
+          if (controls != null) SliverToBoxAdapter(child: controls),
           if (tab == 1 && listView)
             SliverList.builder(
               itemCount: rows.length,
@@ -1207,6 +1219,31 @@ class _Home extends State<Home> {
                     icon: Icon(has(rows[i]) ? Icons.check : Icons.add),
                   ),
                 ],
+              ),
+            )
+          else if (controls != null)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+              sliver: SliverGrid.builder(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 16,
+                  mainAxisExtent:
+                      tile * 1.42 +
+                      12 +
+                      MediaQuery.textScalerOf(
+                        context,
+                      ).scale(denseCatalog ? 48 : 70),
+                ),
+                itemCount: rows.length,
+                itemBuilder: (_, i) => CatalogCover(
+                  rows[i],
+                  saved: has(rows[i]),
+                  dense: denseCatalog,
+                  open: () => detail(rows[i]),
+                  save: () => bookmark(rows[i]),
+                ),
               ),
             )
           else
@@ -2172,81 +2209,8 @@ class _Home extends State<Home> {
           !ongoing &&
           !soon &&
           sort == 'popularity';
-      return Column(
+      final controls = Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 8, 5),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text('Каталог', style: heading),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Календарь',
-                  onPressed: () => select(5),
-                  icon: const Icon(Icons.calendar_month),
-                ),
-                IconButton(
-                  tooltip: 'Фильтры и история поиска',
-                  onPressed: filters,
-                  icon: const Icon(Icons.filter_list),
-                ),
-                IconButton(
-                  tooltip: 'Случайное из найденного',
-                  onPressed: rows.isEmpty
-                      ? null
-                      : () => detail(rows[Random().nextInt(rows.length)]),
-                  icon: const Icon(Icons.shuffle_rounded),
-                ),
-                IconButton(
-                  tooltip: listView ? 'Сетка' : 'Список',
-                  onPressed: () => setState(() {
-                    listView = !listView;
-                    persistFilters();
-                  }),
-                  icon: Icon(listView ? Icons.grid_view : Icons.view_list),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: TextField(
-              controller: search,
-              onChanged: (v) {
-                debounce?.cancel();
-                debounce = Timer(const Duration(milliseconds: 520), () {
-                  if (mounted && tab == 1) reload(1);
-                });
-              },
-              onSubmitted: (_) => searchNow(),
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: 'Найти аниме',
-                contentPadding: EdgeInsets.zero,
-                prefixIcon: IconButton(
-                  onPressed: searchNow,
-                  icon: const Icon(Icons.search),
-                ),
-                suffixIcon: ValueListenableBuilder(
-                  valueListenable: search,
-                  builder: (_, v, child) => v.text.isEmpty
-                      ? const SizedBox.shrink()
-                      : IconButton(
-                          onPressed: () {
-                            search.clear();
-                            reload(1);
-                          },
-                          icon: const Icon(Icons.close),
-                        ),
-                ),
-              ),
-            ),
-          ),
           if (search.text.trim().isNotEmpty && rows.isNotEmpty)
             SizedBox(
               height: 42,
@@ -2267,7 +2231,7 @@ class _Home extends State<Home> {
             ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(14, 14, 6, 13),
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 4),
             child: Row(
               children: [
                 Glow(
@@ -2281,6 +2245,17 @@ class _Home extends State<Home> {
                   Icons.play_circle_outline,
                   ongoing,
                   () => mode(1),
+                ),
+                Glow(
+                  'Скрыть просмотренные',
+                  Icons.visibility_off_outlined,
+                  hideDone,
+                  () {
+                    setState(() {
+                      hideDone = !hideDone;
+                      persistFilters();
+                    });
+                  },
                 ),
                 Glow('Новинки', Icons.bolt, fresh, () => mode(2)),
                 Glow('Скоро', Icons.calendar_month, soon, () => mode(3)),
@@ -2321,17 +2296,165 @@ class _Home extends State<Home> {
                     ),
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: sortBy,
-                  icon: const Icon(Icons.swap_vert, size: 17),
-                  label: Text(
-                    query.isNotEmpty ? 'По совпадению' : sorts[sort]!,
-                    style: const TextStyle(color: skyBlue),
+                if (genre != null ||
+                    hideDone ||
+                    high ||
+                    films ||
+                    year != null ||
+                    minimum != null ||
+                    released ||
+                    format != null ||
+                    studio.isNotEmpty ||
+                    season != null ||
+                    rating != null ||
+                    exclude != null ||
+                    length != null ||
+                    duration != null)
+                  IconButton(
+                    tooltip: 'Сбросить фильтры',
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 19),
+                    onPressed: () {
+                      clearFilters();
+                      reload(1);
+                    },
+                  ),
+                Flexible(
+                  child: TextButton.icon(
+                    onPressed: sortBy,
+                    icon: const Icon(Icons.swap_vert, size: 17),
+                    label: Text(
+                      query.isNotEmpty ? 'По совпадению' : sorts[sort]!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: skyBlue),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
+          if (ready && rows.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Загружено · ${rows.length}', style: caption),
+                  ),
+                  if (!listView)
+                    Flexible(
+                      child: Text(
+                        'Удерживай для обзора',
+                        style: caption.copyWith(color: ice, fontSize: 11),
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      );
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 8, 5),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('Каталог', style: heading),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Календарь',
+                  onPressed: () => select(5),
+                  icon: const Icon(Icons.calendar_month),
+                ),
+                IconButton(
+                  tooltip: 'Фильтры и история поиска',
+                  onPressed: filters,
+                  icon: const Icon(Icons.filter_list),
+                ),
+                IconButton(
+                  tooltip: 'Случайное из найденного',
+                  onPressed: rows.isEmpty
+                      ? null
+                      : () => detail(rows[Random().nextInt(rows.length)]),
+                  icon: const Icon(Icons.shuffle_rounded),
+                ),
+                PopupMenuButton<int>(
+                  tooltip: 'Вид каталога',
+                  initialValue: listView
+                      ? 2
+                      : denseCatalog
+                      ? 1
+                      : 0,
+                  icon: Icon(
+                    listView
+                        ? Icons.view_list_rounded
+                        : denseCatalog
+                        ? Icons.apps_rounded
+                        : Icons.grid_view_rounded,
+                  ),
+                  onSelected: (value) => setState(() {
+                    listView = value == 2;
+                    denseCatalog = value == 1;
+                    persistFilters();
+                  }),
+                  itemBuilder: (_) => [
+                    for (final e in [
+                      'Крупные постеры',
+                      'Компактная сетка',
+                      'Список',
+                    ].indexed)
+                      PopupMenuItem(value: e.$1, child: Text(e.$2)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: TextField(
+              controller: search,
+              onChanged: (v) {
+                debounce?.cancel();
+                debounce = Timer(const Duration(milliseconds: 520), () {
+                  if (mounted && tab == 1) reload(1);
+                });
+              },
+              onSubmitted: (_) => searchNow(),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Название аниме…',
+                filled: true,
+                fillColor: const Color(0xff12223a),
+                contentPadding: EdgeInsets.zero,
+                prefixIcon: IconButton(
+                  onPressed: searchNow,
+                  icon: const Icon(Icons.search),
+                ),
+                suffixIcon: ValueListenableBuilder(
+                  valueListenable: search,
+                  builder: (_, v, child) => v.text.isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          onPressed: () {
+                            search.clear();
+                            reload(1);
+                          },
+                          icon: const Icon(Icons.close),
+                        ),
+                ),
+              ),
+            ),
+          ),
+          if ((rows.isEmpty || !ready) &&
+              MediaQuery.viewInsetsOf(context).bottom == 0 &&
+              MediaQuery.sizeOf(context).height > 500)
+            controls,
           Expanded(
             child: !ready
                 ? const Center(child: LuxPet(walking: true))
@@ -2381,7 +2504,7 @@ class _Home extends State<Home> {
                         more();
                       return false;
                     },
-                    child: grid(rows, paging: pages),
+                    child: grid(rows, paging: pages, controls: controls),
                   ),
           ),
         ],
