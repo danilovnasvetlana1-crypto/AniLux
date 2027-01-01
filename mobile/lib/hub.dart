@@ -24,6 +24,7 @@ void pushPage(BuildContext context, Widget page) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
 class Hub extends StatefulWidget {
+ final Widget? viewing;
   final SharedPreferences prefs;
   final ValueChanged<String> select;
   final Json? last;
@@ -34,6 +35,7 @@ class Hub extends StatefulWidget {
     this.select,
     this.last,
     this.resume, {
+    this.viewing,
     this.detail,
     super.key,
   });
@@ -376,7 +378,7 @@ class HubState extends State<Hub> {
                   child: FilledButton.tonalIcon(
                     onPressed: () => open('Косметика'),
                     icon: const Icon(Icons.edit_outlined, size: 17),
-                    label: const FittedBox(child: Text('Оформление')),
+                    label: const FittedBox(child: Text('Редактировать')),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -480,6 +482,7 @@ class HubState extends State<Hub> {
             ),
           ] else
             box(const AccountButton()),
+          if(widget.viewing!=null) widget.viewing!,
           if (widget.last != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),

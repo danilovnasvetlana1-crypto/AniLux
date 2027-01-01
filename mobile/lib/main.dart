@@ -2939,6 +2939,72 @@ class _Home extends State<Home> {
       );
     },
   );
+  Widget viewing() {
+    final p = widget.prefs;
+    final prefix = cloud.key('watched:');
+    final episodes = p
+        .getKeys()
+        .where((k) => k.startsWith(prefix) && p.getInt(k) == 1)
+        .map((k) => k.substring(prefix.length))
+        .toList();
+    final times = episodes
+        .map((e) => p.getInt(cloud.key('runtime:$e')))
+        .whereType<int>()
+        .where((v) => v > 0)
+        .toList();
+    final seconds = times.fold<int>(0, (a, b) => a + b);
+    final finished = history
+        .where((r) => p.getInt(cloud.key('done:${r["key"]}')) == 1)
+        .toList();
+    final posters = history
+        .where(
+          (r) =>
+              finished.contains(r) ||
+              episodes.any((e) => e.startsWith('${r["key"]}:')),
+        )
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ResumeRail(cloud, history, detail, watch, label: 'Сейчас смотрю'),
+        const SizedBox(height: 18),
+        const Text('Всего просмотрено', style: heading),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(
+            'Завершено аниме в истории · ${finished.length}\nСерий · ${episodes.length}' +
+                (times.isEmpty
+                    ? ''
+                    : '\nДлительность ${times.length} серий · ${seconds ~/ 3600} ч ${seconds ~/ 60 % 60} мин'),
+          ),
+        ),
+        if (posters.isNotEmpty) ...[
+          const Text('Что посмотрел', style: heading),
+          SizedBox(
+            height: 164,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: posters.length,
+              itemBuilder: (_, i) => Padding(
+                padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
+                child: GestureDetector(
+                  onTap: () => detail(posters[i]),
+                  child: SizedBox(
+                    width: 98,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(15),
+                      child: Artwork(posters[i]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   void chooseMenu(String name) {
     switch (name) {
       case 'Интересы':
@@ -3412,6 +3478,7 @@ class _Home extends State<Home> {
                       },
                       detail: detail,
                       key: profileKey,
+                      viewing: viewing(),
                     ),
                     _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
                   },

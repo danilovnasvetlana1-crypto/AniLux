@@ -5,10 +5,11 @@ import 'design.dart';
 import 'library.dart';
 
 class ResumeRail extends StatefulWidget {
+  final String label;
   final Library lib;
   final List<Json> history;
   final ValueChanged<Json> open, watch;
-  const ResumeRail(this.lib, this.history, this.open, this.watch, {super.key});
+  const ResumeRail(this.lib, this.history, this.open, this.watch, {super.key,this.label="Продолжить просмотр"});
   @override
   State<ResumeRail> createState() => _ResumeRail();
 }
@@ -30,9 +31,9 @@ class _ResumeRail extends State<ResumeRail> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: SparkTitle('Продолжить просмотр'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: SparkTitle(widget.label),
         ),
         SizedBox(
           height: 162,
