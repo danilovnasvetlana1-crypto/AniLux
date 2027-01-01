@@ -63,17 +63,43 @@ void main() {
       true,
     );
   });
-  test('Released episodes only and secondary cast', () {
+  test('Released episode count and compact statistics', () {
     expect(
       airedCount({}, {'status': 'ongoing', 'episodes': 24, 'episodesAired': 7}),
       7,
     );
-    expect(
-      role({
-        'rolesEn': ['Supporting'],
-      }),
-      'Второстепенные персонажи',
-    );
     expect(compactNumber(12500), '12,5 тыс.');
+  });
+  test('Only confirmed main roles across season cast and appearances', () {
+    Json entry(int id, List<String> roles) => {
+      'character': {'id': id},
+      'rolesEn': roles,
+    };
+    final lead = entry(1, ['Main']);
+    expect(
+      leadCast([
+        entry(1, ['Supporting']),
+        lead,
+        lead,
+        entry(2, ['Supporting']),
+        entry(3, []),
+        null,
+      ]),
+      [lead],
+    );
+    expect(
+      leadCast([
+        entry(2, ['Supporting']),
+      ]),
+      isEmpty,
+    );
+    expect(
+      isLead({
+        'roles': ['Main'],
+      }),
+      isTrue,
+    );
+    expect(isLead({'role': 'Supporting'}), isFalse);
+    expect(isLead({}), isFalse);
   });
 }

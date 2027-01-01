@@ -14,11 +14,17 @@ import 'player.dart';
 String compactNumber(num n) => n < 1000
     ? '$n'
     : '${(n / (n >= 1000000 ? 1000000 : 1000)).toStringAsFixed(1).replaceFirst(RegExp(r"\.0$"), "").replaceAll(".", ",")} ${n >= 1000000 ? "млн" : "тыс."}';
-String role(Json r) => switch ((r['rolesEn'] as List).firstOrNull) {
-  'Main' => 'Главные герои',
-  'Supporting' => 'Второстепенные персонажи',
-  _ => 'Другие персонажи',
-};
+bool isLead(dynamic row) {
+  if (row is! Map) return false;
+  final roles = row['rolesEn'] ?? row['roles'];
+  return roles is List ? roles.contains('Main') : row['role'] == 'Main';
+}
+
+List<Json> leadCast(List roles) => <String, Json>{
+  for (final row in roles.whereType<Json>())
+    if (isLead(row) && row['character']?['id'] != null)
+      '${row["character"]["id"]}': row,
+}.values.toList();
 
 class AnimeView extends StatefulWidget {
   final Json item;
@@ -57,11 +63,8 @@ class _AnimeView extends State<AnimeView> {
     final result = await shikiGraph(
       '{animes(ids:"$key",censored:true){characterRoles{rolesEn character{id name russian poster{mainUrl}}}}}',
     ).timeout(const Duration(seconds: 14));
-    final roles = result['animes'].first['characterRoles'] as List;
-    return <String, Json>{
-      for (final row in roles)
-        if (row['character'] != null) '${row["character"]["id"]}': row,
-    }.values.toList();
+    final anime = (result['animes'] as List).firstOrNull;
+    return leadCast(anime?['characterRoles'] ?? []);
   }
 
   late final similar = findSimilar();
@@ -651,30 +654,24 @@ class _AnimeView extends State<AnimeView> {
       if (rows.isEmpty)
         return preview
             ? const SizedBox.shrink()
-            : const Text('У этого сезона пока нет персонажей в Shikimori');
-      final ordered = [
-        for (final name in const [
-          'Главные герои',
-          'Второстепенные персонажи',
-          'Другие персонажи',
-        ])
-          ...rows.where((r) => role(r) == name),
-      ];
+            : const Text(
+                'Shikimori пока не указал главных героев этого сезона',
+              );
       if (preview)
         return Column(
           children: [
             const SizedBox(height: 18),
-            const SparkTitle('Персонажи'),
+            const SparkTitle('Главные герои'),
             TextButton(
               onPressed: () => select(2),
-              child: Text('Все персонажи · ${rows.length}'),
+              child: Text('Все главные герои · ${rows.length}'),
             ),
             SizedBox(
               height: 201,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 children: [
-                  for (final row in ordered.take(8))
+                  for (final row in rows.take(8))
                     Padding(
                       padding: const EdgeInsets.only(right: 10),
                       child: SizedBox(width: 104, child: portrait(row)),
@@ -686,18 +683,15 @@ class _AnimeView extends State<AnimeView> {
         );
       return Column(
         children: [
-          for (final group in ordered.map(role).toSet()) ...[
-            SparkTitle(group),
-            Wrap(
-              spacing: 10,
-              runSpacing: 14,
-              children: [
-                for (final row in rows.where((v) => role(v) == group))
-                  SizedBox(width: 104, height: 201, child: portrait(row)),
-              ],
-            ),
-            const SizedBox(height: 20),
-          ],
+          const SparkTitle('Главные герои'),
+          Wrap(
+            spacing: 10,
+            runSpacing: 14,
+            children: [
+              for (final row in rows)
+                SizedBox(width: 104, height: 201, child: portrait(row)),
+            ],
+          ),
         ],
       );
     },
@@ -855,7 +849,11 @@ class _CharacterPage extends State<CharacterPage> {
               ),
             ),
             Text(c['name'], style: heading, textAlign: TextAlign.center),
-            Text(role(widget.row), textAlign: TextAlign.center, style: caption),
+            const Text(
+              'Главная роль',
+              textAlign: TextAlign.center,
+              style: caption,
+            ),
             FutureBuilder<dynamic>(
               future: info,
               builder: (_, s) {
@@ -863,7 +861,10 @@ class _CharacterPage extends State<CharacterPage> {
                 if (!s.hasData) return const LinearProgressIndicator();
                 final d = s.requireData;
                 final bio = russian(d['description']);
-                final appearances = parse(Source.shiki, d['animes'] ?? []);
+                final appearances = parse(
+                  Source.shiki,
+                  (d['animes'] as List? ?? []).where(isLead).toList(),
+                );
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -891,7 +892,7 @@ class _CharacterPage extends State<CharacterPage> {
                         ),
                     ],
                     if (appearances.isNotEmpty) ...[
-                      const SparkTitle('Аниме с персонажем'),
+                      const SparkTitle('Аниме с главной ролью'),
                       for (final r in appearances)
                         animeTile(r, () => widget.open(r)),
                     ],

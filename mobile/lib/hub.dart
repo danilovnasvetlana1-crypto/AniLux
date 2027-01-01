@@ -76,6 +76,10 @@ class _Hub extends State<Hub> {
     final lib = libraryFor(widget.prefs, m['id']);
     final localFrame = widget.prefs.getInt(lib.key('localFrame'));
     final tint = widget.prefs.getInt(lib.key('nickTint'));
+    final leads = lib
+        .rows('characters')
+        .where((row) => isLead(row['role']))
+        .toList();
     final anime = logged ? lib.rows('favorites') : <Json>[];
 
     final unlocked = goals
@@ -385,11 +389,11 @@ class _Hub extends State<Hub> {
               trailing: const Icon(Icons.tune),
               onTap: customize,
             ),
-            if (lib.rows('characters').isNotEmpty)
+            if (leads.isNotEmpty)
               ExpansionTile(
                 title: const Text('Любимые персонажи'),
                 children: [
-                  for (final row in lib.rows('characters'))
+                  for (final row in leads)
                     ListTile(
                       title: Text(
                         row['role']['character']['russian'] ??
