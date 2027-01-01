@@ -66,11 +66,7 @@ class _Quests extends State<Quests> {
         .rows('history')
         .expand((r) => (r['genres'] as List?) ?? [])
         .toSet();
-    final books = lib.rows('reading');
-    final pages = books.fold<int>(
-      0,
-      (sum, r) => sum + (p.getInt(lib.key('page:${r["key"]}')) ?? 0) + 1,
-    );
+
     final days = p.getStringList('visits') ?? [];
     final completed = [
       'search',
@@ -155,13 +151,10 @@ class _Quests extends State<Quests> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('Личные открытия', style: heading),
-                Text(
-                  'В истории чтения ${books.length} · Страниц по позиции $pages',
-                  style: caption,
-                ),
+
                 for (final goal in {
                   'Первый просмотр': lib.rows('history').isNotEmpty,
-                  'Знакомство с мангой': books.isNotEmpty,
+
                   'Моя подборка': lib.rows('saved').length >= 3,
                   'Три жанра': genres.length >= 3,
                 }.entries)

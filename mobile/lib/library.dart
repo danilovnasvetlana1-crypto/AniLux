@@ -84,11 +84,9 @@ class Library {
                   'saved',
                   'history',
                   'favorites',
-                  'books',
-                  'bookFav',
-                  'reading',
+
                   'shelves',
-                  'subscriptions',
+                  'reminders',
                   'ignored',
                   'genres',
                   'searches',

@@ -17,7 +17,7 @@ void main() {
       },
     }).single;
     expect(row['title'], 'Test');
-    expect(row['meta'], '★ 8.5');
+    expect(row['meta'], '');
     expect(playable(row), false);
     expect(() => parse(Source.list, {'errors': []}), throwsFormatException);
   });

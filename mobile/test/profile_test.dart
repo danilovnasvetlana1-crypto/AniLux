@@ -53,7 +53,7 @@ void main() {
     );
     expect(tester.getCenter(find.byType(CircleAvatar)).dx, 160);
     expect(find.textContaining('Олд'), findsOneWidget);
-    expect(find.byIcon(Icons.auto_awesome), findsNWidgets(2));
+    expect(find.byIcon(Icons.ac_unit), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 }

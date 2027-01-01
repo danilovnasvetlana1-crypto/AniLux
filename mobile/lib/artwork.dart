@@ -91,10 +91,22 @@ class _Artwork extends State<Artwork> {
     final url = urls[i];
     return Image(
       key: ValueKey('$url/$retry'),
-      image: retry == 0 ? CachedNetworkImageProvider(url) : NetworkImage(url),
+      image: ResizeImage.resizeIfNeeded(
+        widget.banner
+            ? (MediaQuery.sizeOf(context).width *
+                      MediaQuery.devicePixelRatioOf(context))
+                  .ceil()
+                  .clamp(480, 1280)
+            : (148 * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
+                220,
+                480,
+              ),
+        null,
+        retry == 0 ? CachedNetworkImageProvider(url) : NetworkImage(url),
+      ),
       fit: BoxFit.cover,
       alignment: widget.banner ? const Alignment(0, -.65) : Alignment.center,
-      filterQuality: FilterQuality.high,
+      filterQuality: FilterQuality.medium,
       frameBuilder: (_, child, frame, sync) => frame == null
           ? const ColoredBox(
               color: Color(0xff152446),

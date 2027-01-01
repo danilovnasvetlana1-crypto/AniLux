@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/services.dart';
 import 'artwork.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/material.dart';
 import 'mascot.dart';
 import 'catalog.dart';
@@ -16,10 +17,15 @@ const coral = Color(0xffff777c),
 const heading = TextStyle(
   fontFamily: 'Manrope',
   fontWeight: FontWeight.w700,
-  fontSize: 20,
+  fontSize: 21,
   height: 1.25,
 );
-const caption = TextStyle(fontFamily: 'Manrope', fontSize: 13, color: muted);
+const caption = TextStyle(
+  fontFamily: 'Manrope',
+  fontSize: 13,
+  fontWeight: FontWeight.w500,
+  color: muted,
+);
 final theme = ThemeData(
   brightness: Brightness.dark,
   fontFamily: 'Manrope',
@@ -112,6 +118,34 @@ class Poster extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: open,
+    onLongPress: () => showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(titleOnly(item)),
+              leading: const Icon(Icons.info_outline),
+              onTap: () {
+                Navigator.pop(c);
+                open();
+              },
+            ),
+            if (onSave != null)
+              ListTile(
+                title: Text(saved ? 'Убрать из списка' : 'В список'),
+                leading: const Icon(Icons.bookmark_outline),
+                onTap: () {
+                  Navigator.pop(c);
+                  onSave!();
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -126,25 +160,7 @@ class Poster extends StatelessWidget {
                   Positioned(
                     left: 6,
                     top: 6,
-                    child: box(
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.star_rounded, color: gold, size: 14),
-                          const SizedBox(width: 3),
-                          Text(
-                            item["score"].toStringAsFixed(1),
-                            style: caption.copyWith(
-                              color: gold,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      color: Colors.black87,
-                      pad: 5,
-                      radius: 9,
-                    ),
+                    child: FrostRating(item['score']),
                   ),
                 if (onSave != null)
                   Positioned(
@@ -260,7 +276,7 @@ class Feature extends StatelessWidget {
   final Json item;
   final VoidCallback open, save;
   final VoidCallback? watch, onFavorite;
-  final bool favorite;
+  final bool favorite, resume;
   final bool saved;
   final String? heroTag;
   const Feature(
@@ -272,6 +288,7 @@ class Feature extends StatelessWidget {
     this.watch,
     this.onFavorite,
     this.favorite = false,
+    this.resume = false,
     required this.saved,
   });
   @override
@@ -279,11 +296,7 @@ class Feature extends StatelessWidget {
     final d =
         context.dependOnInheritedWidgetOfExactType<_Parallax>()?.shift ?? 0;
     final name = titleOnly(item);
-    final alt =
-        item['alt'] ??
-        (item['title'].toString().split(' / ').skip(1).firstOrNull ?? '')
-            .split(' [')
-            .first;
+
     final desc = (item['info'] ?? '')
         .toString()
         .replaceAll(RegExp(r'\[[^\]]*\]|<[^>]*>'), '')
@@ -308,45 +321,26 @@ class Feature extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'ОТКРОЙ НОВЫЙ МИР',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                    letterSpacing: 2,
-                    color: ice,
-                  ),
-                ),
-                const SizedBox(height: 7),
                 Text(
                   name,
-                  maxLines: 2,
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: Aurora.title.copyWith(
-                    fontSize: name.length > 26 ? 28 : 33,
+                    fontSize: name.length > 40
+                        ? 24
+                        : name.length > 24
+                        ? 28
+                        : 33,
                   ),
                 ),
-                if (alt != '' && alt != name)
-                  Text(
-                    alt,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: caption,
-                  ),
+
                 const SizedBox(height: 9),
                 Wrap(
                   spacing: 12,
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if ((item['score'] ?? 0) > 0)
-                      Text(
-                        '★ ${item["score"]}',
-                        style: caption.copyWith(
-                          color: gold,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+                    if ((item['score'] ?? 0) > 0) FrostRating(item['score']),
                     if ((item['year'] ?? '') != '')
                       Text(item['year'], style: caption),
                     if (item['episodeCount'] != null)
@@ -359,13 +353,24 @@ class Feature extends StatelessWidget {
                   ],
                 ),
                 if (genresLabel(item).isNotEmpty)
-                  Text(
-                    genresLabel(item),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: ice,
-                      fontWeight: FontWeight.w600,
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final g
+                            in (item['genres'] as List? ?? [])
+                                .whereType<String>()
+                                .take(3))
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6, top: 6),
+                            child: box(
+                              Text(g, style: caption.copyWith(color: ice)),
+                              color: Colors.white10,
+                              pad: 6,
+                              radius: 12,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 if (MediaQuery.sizeOf(context).height >= 735 &&
@@ -388,8 +393,8 @@ class Feature extends StatelessWidget {
                   children: [
                     Expanded(
                       child: GlassAction(
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 5),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Row(
@@ -397,13 +402,16 @@ class Feature extends StatelessWidget {
                               children: [
                                 Icon(Icons.play_arrow_rounded),
                                 SizedBox(width: 4),
-                                Text('Смотреть', style: Aurora.button),
+                                Text(
+                                  resume ? 'Продолжить' : 'Смотреть',
+                                  style: Aurora.button,
+                                ),
                               ],
                             ),
                           ),
                         ),
                         watch ?? open,
-                        'Смотреть',
+                        resume ? 'Продолжить' : 'Смотреть',
                         primary: true,
                       ),
                     ),
@@ -500,10 +508,7 @@ class _Ranking extends State<Ranking> {
                 value: (row['score'] / 10).clamp(0.0, 1.0),
                 color: i == 0 ? purple : muted,
               ),
-              trailing: Text(
-                '★ ${row['score']}',
-                style: caption.copyWith(color: gold),
-              ),
+              trailing: FrostRating(row['score']),
             ),
           if (sorted.length > 5)
             TextButton(
@@ -522,11 +527,17 @@ class LuxBar extends StatelessWidget {
   const LuxBar(this.tab, this.select, {super.key});
   @override
   Widget build(BuildContext context) {
-    const labels = ['Главная', 'Каталог', 'Манга', 'Мой список', 'Профиль'];
+    const labels = [
+      'Главная',
+      'Каталог',
+      'Расписание',
+      'Мой список',
+      'Профиль',
+    ];
     const icons = [
       Icons.home_rounded,
       Icons.explore_rounded,
-      Icons.menu_book_rounded,
+      Icons.calendar_month_rounded,
       Icons.bookmarks_rounded,
       Icons.person_rounded,
     ];
@@ -536,7 +547,7 @@ class LuxBar extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Container(
           decoration: const BoxDecoration(
-            color: Color(0xf00d1728),
+            color: Color(0xeb0d192e),
             border: Border(top: BorderSide(color: Colors.white10)),
             boxShadow: [BoxShadow(blurRadius: 20, color: Colors.black38)],
           ),
@@ -552,24 +563,31 @@ class LuxBar extends StatelessWidget {
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          onTap: () => select(id),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            select(id);
+                          },
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(2, 9, 2, 5),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  icons[i],
-                                  size: 23,
-                                  color: tab == id ? ice : muted,
-                                  shadows: tab == id
-                                      ? const [
-                                          Shadow(
-                                            color: Aurora.blue,
-                                            blurRadius: 12,
-                                          ),
-                                        ]
-                                      : null,
+                                AnimatedScale(
+                                  scale: tab == id ? 1.12 : 1,
+                                  duration: const Duration(milliseconds: 180),
+                                  child: Icon(
+                                    icons[i],
+                                    size: 23,
+                                    color: tab == id ? ice : muted,
+                                    shadows: tab == id
+                                        ? const [
+                                            Shadow(
+                                              color: Aurora.blue,
+                                              blurRadius: 12,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
                                 ),
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
@@ -582,15 +600,11 @@ class LuxBar extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 5),
-                                Transform.rotate(
-                                  angle: .7854,
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 200),
-                                    height: 5,
-                                    width: 5,
-                                    color: tab == id ? ice : Colors.transparent,
-                                  ),
+                                const SizedBox(height: 3),
+                                AnimatedScale(
+                                  scale: tab == id ? 1 : 0,
+                                  duration: const Duration(milliseconds: 220),
+                                  child: const Flake(11),
                                 ),
                               ],
                             ),
@@ -614,15 +628,7 @@ class SparkTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      const Icon(
-        Icons.auto_awesome_rounded,
-        size: 19,
-        color: Color(0xff98dcff),
-        shadows: [
-          Shadow(color: Color(0xff167cff), blurRadius: 13),
-          Shadow(color: Color(0xff167cff), blurRadius: 6),
-        ],
-      ),
+      const Flake(22, branch: true),
       const SizedBox(width: 8),
       Flexible(child: Text(text, style: heading)),
     ],

@@ -1,0 +1,148 @@
+import 'package:flutter/material.dart';
+import 'artwork.dart';
+import 'catalog.dart';
+import 'design.dart';
+import 'library.dart';
+
+class ResumeRail extends StatefulWidget {
+  final Library lib;
+  final List<Json> history;
+  final ValueChanged<Json> open, watch;
+  const ResumeRail(this.lib, this.history, this.open, this.watch, {super.key});
+  @override
+  State<ResumeRail> createState() => _ResumeRail();
+}
+
+class _ResumeRail extends State<ResumeRail> {
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.lib;
+    int get(String k) => l.p.getInt(l.key(k)) ?? 0;
+    final rows = widget.history
+        .where(
+          (r) =>
+              playable(r) &&
+              get('hidden:${r["key"]}') == 0 &&
+              get('done:${r["key"]}') == 0,
+        )
+        .toList();
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: SparkTitle('Продолжить просмотр'),
+        ),
+        SizedBox(
+          height: 162,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: rows.length,
+            separatorBuilder: (_, i) => const SizedBox(width: 12),
+            itemBuilder: (_, i) {
+              final r = rows[i], k = r['key'];
+              final index = get('last:$k'),
+                  count = get('count:$k'),
+                  pos = get('pos:$k'),
+                  duration = get('duration:$k');
+              final next = index + 1 < count;
+              void mark() {
+                l.number('pos:$k', 0, send: false);
+                l.number('duration:$k', 0, send: false);
+                if (next) {
+                  l.number('last:$k', index + 1);
+                } else {
+                  l.number('done:$k', 1);
+                }
+                setState(() {});
+              }
+
+              return SizedBox(
+                width: 288,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: GestureDetector(
+                    onTap: () => widget.watch(r),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Artwork(r, banner: true),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(gradient: Aurora.mist),
+                        ),
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          child: PopupMenuButton<String>(
+                            onSelected: (v) {
+                              if (v == 'Открыть') widget.open(r);
+                              if (v == 'Скрыть')
+                                setState(() => l.number('hidden:$k', 1));
+                              if (v == 'Просмотрено') mark();
+                              if (v == 'Следующая серия') {
+                                mark();
+                                widget.watch(r);
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              for (final action in [
+                                'Открыть',
+                                'Скрыть',
+                                if (count > 0) 'Просмотрено',
+                                if (next) 'Следующая серия',
+                              ])
+                                PopupMenuItem(
+                                  value: action,
+                                  child: Text(action),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const Center(
+                          child: Icon(Icons.play_circle_fill, size: 36),
+                        ),
+                        Positioned(
+                          left: 12,
+                          right: 12,
+                          bottom: 12,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                titleOnly(r),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                [
+                                  if (count > 0) 'Серия ${index + 1}',
+                                  if (duration > pos)
+                                    'Осталось ${((duration - pos) / 60).ceil()} мин',
+                                ].join(' · '),
+                                style: caption,
+                              ),
+                              if (duration > 0)
+                                LinearProgressIndicator(
+                                  value: (pos / duration).clamp(0, 1),
+                                  color: ice,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}

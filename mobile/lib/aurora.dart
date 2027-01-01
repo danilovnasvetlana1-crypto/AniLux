@@ -1,14 +1,14 @@
 part of 'design.dart';
 
 abstract final class Aurora {
-  static const sky = Color(0xff070b14),
-      deep = Color(0xff0d1728),
-      surface = Color(0xff111d30),
-      light = Color(0xff83d5ff),
-      blue = Color(0xff439fff),
-      royal = Color(0xff304fea),
+  static const sky = Color(0xff070d1b),
+      deep = Color(0xff0d192e),
+      surface = Color(0xff12223b),
+      light = Color(0xffa4e6ff),
+      blue = Color(0xff65ccff),
+      royal = Color(0xff315bff),
       ink = Color(0xfff5f8ff),
-      secondary = Color(0xff9aaac0);
+      secondary = Color(0xffa5b4cc);
   static const inset = 18.0;
   static const title = TextStyle(
     fontFamily: 'Manrope',
@@ -22,16 +22,16 @@ abstract final class Aurora {
   static const button = TextStyle(
     fontFamily: 'Manrope',
     fontSize: 16,
-    fontWeight: FontWeight.w500,
+    fontWeight: FontWeight.w700,
   );
   static const mist = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
-      Color(0xe0070b14),
-      Color(0x19070b14),
-      Color(0x21070b14),
-      Color(0xd6070b14),
+      Color(0xe0070d1b),
+      Color(0x19070d1b),
+      Color(0x21070d1b),
+      Color(0xd6070d1b),
       sky,
     ],
     stops: [0, .2, .38, .73, 1],
@@ -78,97 +78,60 @@ class LuxOrbit extends StatelessWidget {
   final int count;
   const LuxOrbit(this.controller, this.count, {super.key});
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: controller,
-    builder: (_, child) {
-      final pos = positionOf(controller).clamp(0.0, count - 1.0);
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Aurora.inset),
-        child: Row(
+  Widget build(BuildContext context) => Center(
+    child: AnimatedBuilder(
+      animation: controller,
+      builder: (_, c) {
+        final page =
+            controller.positions.length == 1 &&
+                controller.position.hasContentDimensions
+            ? controller.page ?? 0.0
+            : 0.0;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (_, box) {
-                  final step = box.maxWidth / count;
-                  return SizedBox(
-                    height: 48,
-                    child: Stack(
-                      alignment: Alignment.centerLeft,
-                      children: [
-                        Row(
-                          children: [
-                            for (int i = 0; i < count; i++)
-                              Expanded(
-                                child: Semantics(
-                                  label: 'Рекомендация ${i + 1}',
-                                  selected: i == pos.round(),
-                                  button: true,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () {
-                                      if (!controller.hasClients) return;
-                                      if (MediaQuery.disableAnimationsOf(
-                                        context,
-                                      ))
-                                        controller.jumpToPage(i);
-                                      else
-                                        controller.animateToPage(
-                                          i,
-                                          duration: const Duration(
-                                            milliseconds: 380,
-                                          ),
-                                          curve: Curves.easeOutCubic,
-                                        );
-                                    },
-                                    child: SizedBox(
-                                      height: 48,
-                                      child: Center(
-                                        child: Transform.rotate(
-                                          angle: .7854,
-                                          child: Container(
-                                            width: 7,
-                                            height: 7,
-                                            color: ice.withAlpha(
-                                              (100 *
-                                                      (pos - i).abs().clamp(
-                                                        0,
-                                                        1,
-                                                      ))
-                                                  .round(),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+            for (var i = 0; i < count; i++)
+              Semantics(
+                button: true,
+                label: 'Рекомендация ${i + 1}',
+                selected: page.round() == i,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (controller.positions.length == 1)
+                      controller.animateToPage(
+                        i,
+                        duration: const Duration(milliseconds: 360),
+                        curve: Curves.easeOutCubic,
+                      );
+                  },
+                  child: SizedBox(
+                    width: 28,
+                    height: 42,
+                    child: Center(
+                      child: page.round() == i
+                          ? Transform.translate(
+                              offset: Offset((page - i) * 28, 0),
+                              child: Transform.rotate(
+                                angle: page * .7,
+                                child: Transform.scale(
+                                  scale: 1 - (page - i).abs() * .6,
+                                  child: const Flake(21, branch: true),
                                 ),
                               ),
-                          ],
-                        ),
-                        Positioned(
-                          left: (pos + .5) * step - 13,
-                          child: const IgnorePointer(
-                            child: CustomPaint(
-                              size: Size.square(26),
-                              painter: _Crystal(),
+                            )
+                          : const CircleAvatar(
+                              radius: 2.6,
+                              backgroundColor: Colors.white30,
                             ),
-                          ),
-                        ),
-                      ],
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Text(
-              '${(pos.round() + 1).toString().padLeft(2, "0")} / ${count.toString().padLeft(2, "0")}',
-              style: caption,
-            ),
           ],
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }
 
@@ -205,28 +168,47 @@ class AuroraLoading extends StatelessWidget {
   );
 }
 
-class _Crystal extends CustomPainter {
-  const _Crystal();
+class Flake extends StatelessWidget {
+  final double size;
+  final bool branch;
+  const Flake(this.size, {this.branch = false, super.key});
   @override
-  bool shouldRepaint(_Crystal old) => false;
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: RadialGradient(colors: [Color(0x5565ccff), Colors.transparent]),
+    ),
+    child: SvgPicture.asset(
+      'assets/frost${branch ? 2 : 1}.svg',
+      width: size,
+      height: size,
+    ),
+  );
+}
+
+class FrostRating extends StatelessWidget {
+  final Object? score;
+  const FrostRating(this.score, {super.key});
   @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    canvas.drawCircle(
-      center,
-      12,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Aurora.blue, Color(0x00439fff)],
-        ).createShader(Offset.zero & size),
-    );
-    final path = Path()
-      ..moveTo(13, 1)
-      ..quadraticBezierTo(14, 12, 25, 13)
-      ..quadraticBezierTo(14, 14, 13, 25)
-      ..quadraticBezierTo(12, 14, 1, 13)
-      ..quadraticBezierTo(12, 12, 13, 1)
-      ..close();
-    canvas.drawPath(path, Paint()..color = const Color(0xffccf6ff));
-  }
+  Widget build(BuildContext context) => score == null || score == 0
+      ? const SizedBox.shrink()
+      : box(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Flake(16),
+              const SizedBox(width: 3),
+              Text(
+                '$score',
+                style: caption.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          color: Colors.black54,
+          pad: 5,
+          radius: 10,
+        );
 }

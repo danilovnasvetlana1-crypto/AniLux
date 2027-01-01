@@ -3,8 +3,30 @@ import 'package:url_launcher/url_launcher.dart';
 import 'catalog.dart';
 import 'design.dart';
 import 'library.dart';
-import 'manga.dart';
+import 'shelves.dart';
 import 'talk.dart';
+
+String reason(Library l, Json r) {
+  final genres = (r['genres'] as List? ?? [])
+      .whereType<String>()
+      .map((g) => g.toLowerCase())
+      .toSet();
+  for (final k in ['genres', 'history', 'favorites', 'saved']) {
+    for (final v in l.rows(k)) {
+      if ((v['genres'] as List? ?? []).any(
+        (g) => genres.contains(g.toString().toLowerCase()),
+      )) {
+        return switch (k) {
+          'genres' => 'По любимым жанрам',
+          'history' => 'Вы смотрели «${titleOnly(v)}»',
+          'favorites' => 'По жанрам избранного',
+          _ => 'По жанрам вашего списка',
+        };
+      }
+    }
+  }
+  return 'Откройте для себя';
+}
 
 List<Json> personal(Library l, List<Json> pool, int cycle) {
   final scores = <String, int>{};
@@ -35,17 +57,14 @@ List<Json> personal(Library l, List<Json> pool, int cycle) {
     'saved': 2,
     'favorites': 6,
     'shelves': 4,
-    'reading': 2,
-    'bookFav': 4,
-    'books': 2,
+
     'ignored': -3,
   }.entries) {
     for (final r in l.rows(entry.key)) {
       final rating = l.p.getInt(l.key('score${r["key"]}'));
       final done =
           l.p.getInt(l.key('done:${r["key"]}')) == 1 ||
-          r['state'] == 'Просмотрено' ||
-          r['state'] == 'Прочитано';
+          r['state'] == 'Просмотрено';
       final value = entry.key == 'ignored'
           ? -3
           : rating != null
@@ -55,8 +74,13 @@ List<Json> personal(Library l, List<Json> pool, int cycle) {
           : done
           ? 5
           : entry.value;
+      final duration = l.p.getInt(l.key('duration:${r["key"]}')) ?? 0;
+      final pos = l.p.getInt(l.key('pos:${r["key"]}')) ?? 0;
+      final boost = entry.key == 'history' && value > 0 && duration > 0
+          ? (4 * pos / duration).round().clamp(0, 4)
+          : 0;
       for (final genre in tags(r)) {
-        scores[genre] = (scores[genre] ?? 0) + value;
+        scores[genre] = (scores[genre] ?? 0) + value + boost;
       }
       if (['history', 'favorites', 'ignored'].contains(entry.key) ||
           done ||
@@ -66,85 +90,15 @@ List<Json> personal(Library l, List<Json> pool, int cycle) {
   }
   final unique = {
     for (final r in pool)
-      if (!excluded.contains(r['key'])) r['key']: r,
+      if (!excluded.contains(r['key']) &&
+          l.p.getInt(l.key('done:${r['key']}')) != 1)
+        r['key']: r,
   }.values.toList();
   int rank(Json row) => tags(row).fold<int>(0, (n, g) => n + (scores[g] ?? 0));
   unique.sort((a, b) => rank(b).compareTo(rank(a)));
   if (unique.isEmpty) return [];
   final start = cycle % unique.length;
   return [...unique.skip(start), ...unique.take(start)].take(12).toList();
-}
-
-Future<List<Json>> calendar() async {
-  final List raw = await getPublic(Uri.parse('$shiki/api/calendar'));
-  return [
-    for (final v in raw)
-      if (v['anime'] != null &&
-          !['rx', 'r_plus'].contains(v['anime']['rating']) &&
-          DateTime.tryParse(v['next_episode_at'] ?? '') != null)
-        {
-          ...normalize(Source.shiki, v['anime']),
-          'date': DateTime.parse(
-            v['next_episode_at'],
-          ).toLocal().toString().substring(5, 16),
-          'next': v['next_episode'],
-        },
-  ];
-}
-
-class Schedule extends StatelessWidget {
-  final Future<List<Json>> data;
-  final ValueChanged<Json> open;
-  final bool compact;
-  const Schedule(this.data, this.open, {this.compact = true, super.key});
-  @override
-  Widget build(BuildContext context) => FutureBuilder<List<Json>>(
-    future: data,
-    builder: (_, s) {
-      if (s.hasError)
-        return const ListTile(
-          title: Text('Расписание недоступно. Обновите главную.'),
-        );
-      if (!s.hasData) return const LinearProgressIndicator();
-      final rows = s.requireData;
-      return Column(
-        children: [
-          if (compact)
-            ListTile(
-              title: const Text('Расписание серий', style: heading),
-              trailing: const Icon(Icons.calendar_month),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Расписание')),
-                    body: SingleChildScrollView(
-                      child: Schedule(data, open, compact: false),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (rows.isEmpty) const Text('Даты пока не объявлены'),
-          for (final r in rows.take(compact ? 3 : rows.length))
-            ListTile(
-              onTap: () => open(r),
-              leading: Text(
-                r['date'].replaceAll(' ', '\n'),
-                style: caption.copyWith(color: ice),
-              ),
-              title: Text(
-                r['title'],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text('Серия ${r["next"] ?? "—"}'),
-              trailing: const Icon(Icons.chevron_right),
-            ),
-        ],
-      );
-    },
-  );
 }
 
 class MoreInfo extends StatefulWidget {
@@ -292,7 +246,7 @@ class _Similar extends State<Similar> {
                   in s.requireData
                       .where((v) => !sameRelease(widget.item, v))
                       .take(5))
-                bookTile(r, () => widget.open(r)),
+                animeTile(r, () => widget.open(r)),
             ],
           ),
   );

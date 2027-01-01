@@ -227,7 +227,6 @@ Json normalize(Source s, Json r) {
     'meta': [
       if (year != null) '$year',
       if (count != null && count != 0) '$count эп.',
-      if (score != null && '$score' != '0.0') '★ $score',
     ].join('  ·  '),
     'info': '${info ?? ""}'.replaceAll(RegExp(r'<[^>]*>'), ' ').trim(),
   };

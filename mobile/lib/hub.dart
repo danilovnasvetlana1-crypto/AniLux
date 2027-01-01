@@ -1,6 +1,6 @@
 import 'library.dart';
 import 'artwork.dart';
-import 'manga.dart';
+
 import 'mascot.dart';
 import 'bubble.dart';
 import 'talk.dart';
@@ -76,7 +76,7 @@ class _Hub extends State<Hub> {
     final localFrame = widget.prefs.getInt(lib.key('localFrame'));
     final tint = widget.prefs.getInt(lib.key('nickTint'));
     final anime = logged ? lib.rows('favorites') : <Json>[];
-    final books = logged ? lib.rows('bookFav') : <Json>[];
+
     final unlocked = goals
         .where((g) => g.$2 >= g.$3)
         .map((g) => g.$1.toString())
@@ -89,9 +89,7 @@ class _Hub extends State<Hub> {
     final selected = pins('pins', [
       for (final r in anime) r['key'] as String,
     ], 5);
-    final reading = pins('booksPinned', [
-      for (final r in books) r['key'] as String,
-    ], 5);
+
     final awards = pins('awards', unlocked, 3);
     Future<void> customize() async {
       int? frame = localFrame, color = tint;
@@ -190,12 +188,7 @@ class _Hub extends State<Hub> {
                             selected,
                             5,
                           ),
-                          options(
-                            'Манга',
-                            {for (final r in books) r['key']: r['title']},
-                            reading,
-                            5,
-                          ),
+
                           options(
                             'Достижения',
                             {for (final a in unlocked) a: a},
@@ -220,7 +213,7 @@ class _Hub extends State<Hub> {
       final p = widget.prefs;
       await Future.wait([
         p.setStringList(lib.key('pins'), selected),
-        p.setStringList(lib.key('booksPinned'), reading),
+
         p.setStringList(lib.key('awards'), awards),
         if (frame == null)
           p.remove(lib.key('localFrame'))
@@ -231,7 +224,7 @@ class _Hub extends State<Hub> {
       if (mounted) setState(() {});
     }
 
-    Widget shelf(List<Json> items, List<String> ids, bool manga) => SizedBox(
+    Widget shelf(List<Json> items, List<String> ids) => SizedBox(
       height: 154,
       child: ListView(
         scrollDirection: Axis.horizontal,
@@ -243,15 +236,7 @@ class _Hub extends State<Hub> {
                 padding: const EdgeInsets.only(right: 10),
                 child: InkWell(
                   onTap: () async {
-                    if (manga) {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => BookPage(lib, r)),
-                      );
-                      if (mounted) setState(() {});
-                    } else {
-                      widget.detail?.call(r);
-                    }
+                    widget.detail?.call(r);
                   },
                   child: Column(
                     children: [
@@ -398,8 +383,8 @@ class _Hub extends State<Hub> {
               trailing: const Icon(Icons.tune),
               onTap: customize,
             ),
-            if (selected.isNotEmpty) shelf(anime, selected, false),
-            if (reading.isNotEmpty) shelf(books, reading, true),
+            if (selected.isNotEmpty) shelf(anime, selected),
+
             Wrap(
               spacing: 6,
               children: [

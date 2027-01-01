@@ -322,7 +322,7 @@ Widget banner(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.auto_awesome),
+                        const Icon(Icons.ac_unit),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
@@ -346,7 +346,7 @@ Widget banner(
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Icon(Icons.auto_awesome),
+                        const Icon(Icons.ac_unit),
                       ],
                     ),
                   ),

@@ -324,7 +324,22 @@ class _Player extends State<Player> {
     last = seconds;
     if (prefs != null) {
       final cloud = libraryFor(prefs!, owner);
-      cloud.number('last:${widget.item["key"]}', index, send: false);
+      final key = widget.item["key"];
+      final advance = v.isCompleted && index + 1 < widget.episodes.length;
+      cloud.number('last:$key', advance ? index + 1 : index, send: false);
+      cloud.number('count:$key', widget.episodes.length, send: false);
+      cloud.number('pos:$key', v.isCompleted ? 0 : seconds, send: false);
+      cloud.number(
+        'duration:$key',
+        v.isCompleted ? 0 : v.duration.inSeconds,
+        send: false,
+      );
+      if (!v.isCompleted &&
+          seconds > 0 &&
+          prefs!.getInt(cloud.key('done:$key')) == 1) {
+        cloud.number('done:$key', 0, send: false);
+        completed = false;
+      }
       cloud.number(progressKey, v.isCompleted ? 0 : seconds);
     }
   }
