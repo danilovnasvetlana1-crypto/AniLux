@@ -26,28 +26,59 @@ class _SnowDraw extends State<SnowDraw> {
   Widget build(BuildContext context) {
     final disabled = MediaQuery.disableAnimationsOf(context);
     final again = widget.pool.any((v) => identityOf(v) != identityOf(item));
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(18),
-          child: Material(
-            color: Colors.transparent,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 356),
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey(identityOf(item)),
-                duration: disabled ? Duration.zero : const Duration(seconds: 1),
-                tween: Tween(begin: disabled ? 1.0 : 0.0, end: 1.0),
-                builder: (_, t, body) {
-                  final v = Curves.easeOutQuart.transform(t);
-                  return CustomPaint(
-                    foregroundPainter: _Swirl(t),
-                    child: Transform.scale(
-                      scale: .74 + .26 * v,
-                      child: Opacity(opacity: v, child: body),
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(identityOf(item)),
+      duration: disabled ? Duration.zero : const Duration(milliseconds: 1650),
+      tween: Tween(begin: disabled ? 1.0 : 0.0, end: 1.0),
+      builder: (_, t, body) {
+        final reveal = Curves.easeOutBack.transform(
+          ((t - .66) / .34).clamp(0.0, 1.0),
+        );
+        return CustomPaint(
+          foregroundPainter: _Swirl(t),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (t < .78)
+                Center(
+                  child: Transform.rotate(
+                    angle: .12 * sin(t * 25),
+                    child: Opacity(
+                      opacity: 1 - reveal.clamp(0.0, 1.0),
+                      child: SizedBox(
+                        width: MediaQuery.sizeOf(context).width * .52,
+                        child: AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: cover(
+                              widget.pool[(t * 7).floor() % widget.pool.length],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  );
-                },
+                  ),
+                ),
+              IgnorePointer(
+                ignoring: t < .84,
+                child: Transform.scale(
+                  scale: .7 + .3 * reveal,
+                  child: Opacity(opacity: reveal.clamp(0.0, 1.0), child: body),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(18),
+            child: Material(
+              color: Colors.transparent,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 356),
                 child: Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -89,13 +120,16 @@ class _SnowDraw extends State<SnowDraw> {
                           IconButton(
                             tooltip: 'Закрыть',
                             onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: Colors.white,
+                            ),
                           ),
                         ],
                       ),
                       SizedBox(
-                        height: (MediaQuery.sizeOf(context).height * .35)
-                            .clamp(148.0, 310.0)
+                        height: (MediaQuery.sizeOf(context).height * .43)
+                            .clamp(148.0, 390.0)
                             .toDouble(),
                         child: AspectRatio(
                           aspectRatio: .69,
@@ -108,7 +142,7 @@ class _SnowDraw extends State<SnowDraw> {
                       const SizedBox(height: 15),
                       Text(
                         titleOnly(item),
-                        style: heading,
+                        style: heading.copyWith(color: Colors.white),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 10),
@@ -132,13 +166,16 @@ class _SnowDraw extends State<SnowDraw> {
                           Expanded(
                             child: FilledButton(
                               onPressed: () => Navigator.pop(context, item),
-                              child: const Text('Открыть'),
+                              child: const Text('Смотреть'),
                             ),
                           ),
                           if (again) ...[
                             const SizedBox(width: 8),
                             Expanded(
                               child: TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: ice,
+                                ),
                                 onPressed: () {
                                   final next = drawNext(
                                     widget.pool,

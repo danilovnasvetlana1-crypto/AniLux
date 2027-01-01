@@ -42,7 +42,7 @@ class FrostTransitions extends PageTransitionsBuilder {
           .accessibilityFeatures
           .disableAnimations
       ? Duration.zero
-      : const Duration(milliseconds: 250);
+      : const Duration(milliseconds: 300);
   @override
   Duration get reverseTransitionDuration => transitionDuration;
   const FrostTransitions();
@@ -75,9 +75,29 @@ final transitions = PageTransitionsTheme(
       platform: const FrostTransitions(),
   },
 );
+Widget pressLayer(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+) => AnimatedScale(
+  scale: states.contains(WidgetState.pressed) ? .94 : 1,
+  duration: MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : const Duration(milliseconds: 220),
+  curve: states.contains(WidgetState.pressed)
+      ? Curves.easeOut
+      : Curves.easeOutBack,
+  child: child,
+);
+
+const pressStyle = ButtonStyle(foregroundBuilder: pressLayer);
 final dayTheme = ThemeData(
   pageTransitionsTheme: transitions,
+  iconButtonTheme: const IconButtonThemeData(style: pressStyle),
+  outlinedButtonTheme: const OutlinedButtonThemeData(style: pressStyle),
+  textButtonTheme: const TextButtonThemeData(style: pressStyle),
   fontFamily: 'Manrope',
+  filledButtonTheme: const FilledButtonThemeData(style: pressStyle),
   brightness: Brightness.light,
   colorScheme: const ColorScheme.light(
     primary: Color(0xff1459a8),
@@ -105,6 +125,9 @@ final dayTheme = ThemeData(
 );
 final theme = ThemeData(
   pageTransitionsTheme: transitions,
+  iconButtonTheme: const IconButtonThemeData(style: pressStyle),
+  outlinedButtonTheme: const OutlinedButtonThemeData(style: pressStyle),
+  textButtonTheme: const TextButtonThemeData(style: pressStyle),
   brightness: Brightness.dark,
   fontFamily: 'Manrope',
   scaffoldBackgroundColor: bg,
@@ -125,7 +148,7 @@ final theme = ThemeData(
       foregroundColor: Colors.white,
       minimumSize: const Size(48, 48),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    ),
+    ).merge(pressStyle),
   ),
   listTileTheme: const ListTileThemeData(iconColor: lilac),
   chipTheme: ChipThemeData(

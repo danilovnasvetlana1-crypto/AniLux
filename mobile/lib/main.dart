@@ -1,4 +1,4 @@
-import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'window_search.dart';
 import 'globe.dart';
 import 'snow_draw.dart';
 import 'ice_ui.dart';
@@ -276,13 +276,13 @@ class _Home extends State<Home> {
       transitionDuration: Duration.zero,
       pageBuilder: (_, animation, secondary) => SnowDraw(rows, first, record),
     );
-    if (choice != null && mounted) detail(choice);
+    if (choice != null && mounted) await watch(choice);
   }
 
   int banners = 0;
   void rotate() {
     rotation?.cancel();
-    rotation = Timer.periodic(const Duration(seconds: 7), (_) {
+    rotation = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!mounted ||
           tab != 0 ||
           !frostMotion.value ||
@@ -740,121 +740,126 @@ class _Home extends State<Home> {
       if (rows.isNotEmpty)
         SizedBox(
           height: 258,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: rows.length,
-            separatorBuilder: (_, i) => const SizedBox(width: 12),
-            itemBuilder: (_, i) {
-              final r = rows[i];
-              return AnimatedSwitcher(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 230),
-                child: SizedBox(
-                  key: ValueKey(r['key']),
-                  width: 258,
-                  child: InkWell(
-                    onTap: () => detail(r),
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(18),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Artwork(r, banner: true),
-                                const DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: Aurora.mist,
-                                  ),
-                                ),
-                                Positioned(
-                                  top: 8,
-                                  left: 8,
-                                  child: FrostRating(r['score']),
-                                ),
-                                Positioned(
-                                  top: 0,
-                                  right: 0,
-                                  child: IconButton.filledTonal(
-                                    onPressed: () => bookmark(r),
-                                    icon: Icon(
-                                      has(r) ? Icons.check : Icons.add,
+          child: AutoPicks(
+            builder: (controller) => ListView.separated(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: rows.length,
+              separatorBuilder: (_, i) => const SizedBox(width: 12),
+              itemBuilder: (_, i) {
+                final r = rows[i];
+                return AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 230),
+                  child: SizedBox(
+                    key: ValueKey(r['key']),
+                    width: 258,
+                    child: InkWell(
+                      onTap: () => detail(r),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(18),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Artwork(r, banner: true),
+                                  const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: Aurora.mist,
                                     ),
                                   ),
-                                ),
-                                Positioned(
-                                  bottom: 10,
-                                  left: 12,
-                                  right: 12,
-                                  child: Text(
-                                    r['title'],
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
+                                  Positioned(
+                                    top: 8,
+                                    left: 8,
+                                    child: FrostRating(r['score']),
+                                  ),
+                                  Positioned(
+                                    top: 0,
+                                    right: 0,
+                                    child: IconButton.filledTonal(
+                                      onPressed: () => bookmark(r),
+                                      icon: Icon(
+                                        has(r) ? Icons.check : Icons.add,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                  Positioned(
+                                    bottom: 10,
+                                    left: 12,
+                                    right: 12,
+                                    child: Text(
+                                      r['title'],
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        Text(
-                          reason(cloud, r),
-                          style: secondaryLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          [genresLabel(r), r['year']]
-                              .whereType<String>()
-                              .where((v) => v.isNotEmpty)
-                              .join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: secondaryLabel,
-                        ),
-                        TextButton.icon(
-                          icon: const Icon(
-                            Icons.visibility_off_outlined,
-                            size: 15,
+                          Text(
+                            reason(cloud, r),
+                            style: secondaryLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          label: const Text('Не интересно'),
-                          onPressed: () {
-                            setState(() => storeRow(cloud, 'ignored', r));
-                            ScaffoldMessenger.of(context)
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(
-                                SnackBar(
-                                  content: const Text('Убрано из рекомендаций'),
-                                  action: SnackBarAction(
-                                    label: 'Отменить',
-                                    onPressed: () {
-                                      if (mounted)
-                                        setState(
-                                          () => storeRow(
-                                            cloud,
-                                            'ignored',
-                                            r,
-                                            remove: true,
-                                          ),
-                                        );
-                                    },
+                          Text(
+                            [genresLabel(r), r['year']]
+                                .whereType<String>()
+                                .where((v) => v.isNotEmpty)
+                                .join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: secondaryLabel,
+                          ),
+                          TextButton.icon(
+                            icon: const Icon(
+                              Icons.visibility_off_outlined,
+                              size: 15,
+                            ),
+                            label: const Text('Не интересно'),
+                            onPressed: () {
+                              setState(() => storeRow(cloud, 'ignored', r));
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content: const Text(
+                                      'Убрано из рекомендаций',
+                                    ),
+                                    action: SnackBarAction(
+                                      label: 'Отменить',
+                                      onPressed: () {
+                                        if (mounted)
+                                          setState(
+                                            () => storeRow(
+                                              cloud,
+                                              'ignored',
+                                              r,
+                                              remove: true,
+                                            ),
+                                          );
+                                      },
+                                    ),
                                   ),
-                                ),
-                              );
-                          },
-                        ),
-                      ],
+                                );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
     ],
@@ -1095,6 +1100,7 @@ class _Home extends State<Home> {
     cloud.changes.removeListener(restored);
     rotation?.cancel();
     midnight?.cancel();
+    barProgress.dispose();
     scroll.dispose();
     carousel.dispose();
     debounce?.cancel();
@@ -1234,12 +1240,13 @@ class _Home extends State<Home> {
   }
 
   Future<void> watch(Json item) async {
+    final origin = tab;
     if (launching) return;
     setState(() => launching = true);
     final match = await resolveRelease(item);
     if (!mounted) return;
     setState(() => launching = false);
-    if (ModalRoute.of(context)?.isCurrent != true || tab != 0) return;
+    if (ModalRoute.of(context)?.isCurrent != true || tab != origin) return;
     if (match == null) {
       detail(item);
       feedbackMessage(context, 'Серии недоступны. Попробуйте позже.');
@@ -1905,7 +1912,13 @@ class _Home extends State<Home> {
             ),
           IconButton(
             tooltip: 'Поиск',
-            onPressed: () => select(1),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) =>
+                    WindowSearch(cloud, charts, detail, () => quest('search')),
+              ),
+            ),
             icon: const Icon(Icons.search_rounded),
           ),
           IconButton(
@@ -1921,15 +1934,19 @@ class _Home extends State<Home> {
       ),
     ),
   );
-  bool homeBarHidden = false;
-  bool trackHomeScroll(UserScrollNotification notice) {
+  final barProgress = ValueNotifier(0.0);
+  bool trackHomeScroll(ScrollNotification notice) {
     if (tab != 0 || notice.depth != 0 || notice.metrics.axis != Axis.vertical)
       return false;
-    final direction = notice.direction;
-    if (direction == ScrollDirection.idle) return false;
-    final hidden =
-        direction == ScrollDirection.reverse && notice.metrics.pixels > 0;
-    if (hidden != homeBarHidden) setState(() => homeBarHidden = hidden);
+    if (notice.metrics.pixels <= 0) {
+      barProgress.value = 0;
+    } else if (notice is ScrollUpdateNotification &&
+        !notice.metrics.outOfRange) {
+      final delta = notice.scrollDelta ?? 0;
+      barProgress.value = (barProgress.value + delta / 210).clamp(0.0, 1.0);
+    } else if (notice is ScrollEndNotification) {
+      barProgress.value = barProgress.value >= .5 ? 1 : 0;
+    }
     return false;
   }
 
@@ -2910,7 +2927,7 @@ class _Home extends State<Home> {
     }
     setState(() {
       tab = i;
-      homeBarHidden = false;
+      barProgress.value = 0;
       pass = false;
       libraryTab = 0;
       listQuery = '';
@@ -3202,7 +3219,22 @@ class _Home extends State<Home> {
             AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 240),
+                  : const Duration(milliseconds: 300),
+              transitionBuilder: (child, animation) {
+                final eased = animation.drive(
+                  CurveTween(curve: Curves.easeOutCubic),
+                );
+                return FadeTransition(
+                  opacity: eased,
+                  child: SlideTransition(
+                    position: Tween(
+                      begin: const Offset(.045, 0),
+                      end: Offset.zero,
+                    ).animate(eased),
+                    child: child,
+                  ),
+                );
+              },
               child: PrimaryScrollController(
                 controller: primary[tab],
                 key: ValueKey(tab),
@@ -3219,7 +3251,7 @@ class _Home extends State<Home> {
                       compact: false,
                     ),
 
-                    0 => NotificationListener<UserScrollNotification>(
+                    0 => NotificationListener<ScrollNotification>(
                       onNotification: trackHomeScroll,
                       child: home(),
                     ),
@@ -3247,29 +3279,84 @@ class _Home extends State<Home> {
             ),
           ),
         ),
-        bottomNavigationBar: ExcludeSemantics(
-          excluding: tab == 0 && homeBarHidden,
-          child: IgnorePointer(
-            ignoring: tab == 0 && homeBarHidden,
-            child: AnimatedSlide(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 250),
-              curve: Curves.easeOutCubic,
-              offset: tab == 0 && homeBarHidden
-                  ? const Offset(0, 1.2)
-                  : Offset.zero,
-              child: LuxBar(tab, (i) {
-                if (i == 4) {
-                  openMenu();
-                } else {
-                  select(i);
-                }
-              }),
-            ),
+        bottomNavigationBar: ValueListenableBuilder<double>(
+          valueListenable: barProgress,
+          builder: (context, value, bar) => AnimatedSlide(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            curve: Curves.easeOutQuad,
+            offset: Offset(0, tab == 0 ? value * 1.12 : 0),
+            child: bar,
           ),
+          child: LuxBar(tab, (i) {
+            if (i == 4) {
+              openMenu();
+            } else {
+              select(i);
+            }
+          }),
         ),
       ),
     ),
+  );
+}
+
+class AutoPicks extends StatefulWidget {
+  final Widget Function(ScrollController) builder;
+  const AutoPicks({super.key, required this.builder});
+  @override
+  State<AutoPicks> createState() => _AutoPicks();
+}
+
+class _AutoPicks extends State<AutoPicks> {
+  final controller = ScrollController();
+  Timer? timer;
+  void start([bool pause = false]) {
+    timer?.cancel();
+    timer = Timer(Duration(seconds: pause ? 10 : 5), () {
+      start();
+      if (!controller.hasClients ||
+          controller.position.isScrollingNotifier.value ||
+          !frostMotion.value ||
+          MediaQuery.disableAnimationsOf(context) ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          !TickerMode.of(context) ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        return;
+      final box = context.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final y = box.localToGlobal(Offset.zero).dy;
+      if (y + box.size.height <= 0 || y >= MediaQuery.sizeOf(context).height)
+        return;
+      final max = controller.position.maxScrollExtent;
+      if (max > 0)
+        controller.animateTo(
+          controller.offset >= max - 1 ? 0 : min(max, controller.offset + 270),
+          duration: const Duration(milliseconds: 340),
+          curve: Curves.easeInOut,
+        );
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    start();
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => timer?.cancel(),
+    onPointerUp: (_) => start(true),
+    onPointerCancel: (_) => start(true),
+    child: widget.builder(controller),
   );
 }

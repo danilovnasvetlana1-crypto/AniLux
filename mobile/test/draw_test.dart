@@ -65,13 +65,15 @@ void main() {
     );
     await t.tap(find.text('Выбрать'));
     await t.pump();
-    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(milliseconds: 1700));
     expect(find.text('Путь'), findsOneWidget);
+    await t.ensureVisible(find.text('Ещё раз'));
     await t.tap(find.text('Ещё раз'));
     await t.pump();
-    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(milliseconds: 1700));
     expect(find.text('Море'), findsOneWidget);
-    await t.tap(find.text('Открыть'));
+    await t.ensureVisible(find.text('Смотреть'));
+    await t.tap(find.text('Смотреть'));
     await t.pump();
     await t.pump();
     expect(selected, next);
