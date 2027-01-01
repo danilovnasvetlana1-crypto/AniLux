@@ -310,6 +310,8 @@ class _Schedule extends State<Schedule> {
                           ),
                           Text(
                             [
+                              if (seasonNumber(r) != null)
+                                'Сезон ${seasonNumber(r)}',
                               if (r['next'] != null) 'Серия ${r["next"]}',
                               stamp(d),
                             ].join(' · '),

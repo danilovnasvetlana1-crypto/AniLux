@@ -20,6 +20,7 @@ List<String> artworkUrls(Json item) {
 }
 
 void warmArtwork(BuildContext context, List<Json> rows) {
+  if (saveTraffic.value) return;
   for (final r in rows.take(2)) {
     final url = artworkUrls(r).firstOrNull;
     if (url != null)
@@ -63,12 +64,17 @@ class _Artwork extends State<Artwork> {
   Widget build(BuildContext context) {
     final urls = artworkUrls(widget.item);
     final key = widget.item['key'];
+    if (!widget.banner || saveTraffic.value) {
+      final small = widget.item['small'];
+      if (small is String && urls.remove(small)) urls.insert(0, small);
+      if (saveTraffic.value) return show(urls, 0);
+    }
     if (widget.banner && key is String && key.startsWith('libria:')) {
       return LayoutBuilder(
         builder: (_, bounds) {
           if (bounds.maxWidth < bounds.maxHeight * .85) return show(urls, 0);
           return FutureBuilder<Json?>(
-            future: panorama(key),
+            future: widget.item['wide'] == null ? panorama(key) : null,
             builder: (_, s) {
               final wide = widget.item['wide'] ?? s.data?['wide'];
               return show([
@@ -132,4 +138,102 @@ class _Artwork extends State<Artwork> {
       errorBuilder: (_, e, s) => show(urls, i + 1),
     );
   }
+}
+
+final saveTraffic = ValueNotifier(false);
+
+class PosterLight extends StatefulWidget {
+  final Json item;
+  const PosterLight(this.item, {super.key});
+  @override
+  State<PosterLight> createState() => _PosterLight();
+}
+
+class _PosterLight extends State<PosterLight> {
+  ImageStream? stream;
+  late final listener = ImageStreamListener(
+    sample,
+    onError: (_, s) => detach(),
+  );
+  Color glow = const Color(0x282173cf);
+  void detach() {
+    stream?.removeListener(listener);
+    stream = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    refresh();
+  }
+
+  @override
+  void didUpdateWidget(PosterLight old) {
+    super.didUpdateWidget(old);
+    if (old.item['photo'] != widget.item['photo']) refresh();
+  }
+
+  void refresh() {
+    detach();
+    if (saveTraffic.value || MediaQuery.disableAnimationsOf(context)) return;
+    final url = artworkUrls(widget.item).firstOrNull;
+    if (url == null) return;
+    stream = ResizeImage(
+      CachedNetworkImageProvider(url),
+      width: 3,
+      height: 3,
+    ).resolve(createLocalImageConfiguration(context));
+    stream!.addListener(listener);
+  }
+
+  Future<void> sample(ImageInfo frame, bool sync) async {
+    final key = widget.item['key'];
+    detach();
+    try {
+      final bytes = await frame.image.toByteData();
+      if (!mounted ||
+          key != widget.item['key'] ||
+          bytes == null ||
+          bytes.lengthInBytes < 36)
+        return;
+      int channel(int n) =>
+          [
+            for (int i = 0; i < 9; i++) bytes.getUint8(i * 4 + n),
+          ].reduce((a, b) => a + b) ~/
+          9;
+      final hue = HSLColor.fromColor(
+        Color.fromARGB(255, channel(0), channel(1), channel(2)),
+      );
+      if (hue.saturation < .08) return;
+      setState(
+        () => glow = HSLColor.fromAHSL(.21, hue.hue, .76, .56).toColor(),
+      );
+    } catch (_) {
+      // A static cool glow is retained for unsupported image formats.
+    } finally {
+      frame.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    detach();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 680),
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(-.45, .68),
+          radius: .86,
+          colors: [glow, Colors.transparent],
+        ),
+      ),
+    ),
+  );
 }

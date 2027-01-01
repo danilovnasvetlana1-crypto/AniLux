@@ -1,3 +1,4 @@
+import 'package:anilux/player.dart';
 import 'package:anilux/catalog.dart';
 import 'package:anilux/explore.dart';
 import 'package:anilux/library.dart';
@@ -7,6 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('Quality priority respects manual settings and low traffic', () {
+    expect(chooseStream(['HD', 'SD'], null, true), 'SD');
+    expect(chooseStream(['720p', '480p'], '720p', true), '720p');
+    expect(chooseStream(['720p', '480p'], null, true), '480p');
+    expect(chooseStream(['HD'], 'SD', false), 'HD');
+  });
   test('Airings sort by instant across offsets and omit invalid dates', () {
     Json row(String at, int id) => {
       'next_episode_at': at,

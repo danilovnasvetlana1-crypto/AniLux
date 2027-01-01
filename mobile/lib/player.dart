@@ -73,7 +73,7 @@ class _Player extends State<Player> {
 
   void settings() => choices(
     [
-      'Качество · ${quality ?? "По умолчанию"}',
+      'Качество · ${quality ?? "Авто"}',
       crop ? 'Вписать в экран' : 'Заполнить экран',
       if (independent) 'Следующая серия автоматически · ${auto ? "да" : "нет"}',
     ],
@@ -272,10 +272,48 @@ class _Player extends State<Player> {
     }
   }
 
+  Timer? stall;
+  bool lowered = false;
+  bool get automatic => quality == null;
+  String get currentStream => chooseStream(
+    episode.streams.keys,
+    quality,
+    lowered || prefs?.getBool('lowData') == true,
+  );
+  void monitorBuffer(VideoPlayerValue v) {
+    if (!independent ||
+        !automatic ||
+        lowered ||
+        episode.streams.length < 2 ||
+        !v.isBuffering ||
+        !v.isPlaying ||
+        captions) {
+      stall?.cancel();
+      stall = null;
+      return;
+    }
+    final current = controller;
+    stall ??= Timer(const Duration(seconds: 6), () {
+      stall = null;
+      if (!mounted ||
+          controller != current ||
+          !current.value.isBuffering ||
+          !current.value.isPlaying ||
+          captions ||
+          !automatic)
+        return;
+      if (currentStream == chooseStream(episode.streams.keys, null, true))
+        return;
+      change(index, reduce: true);
+      flash('Авто · $currentStream');
+    });
+  }
+
   int last = 0;
   void save({bool force = false}) {
     final v = controller.value;
     if (!v.isInitialized || v.hasError) return;
+    if (!force) monitorBuffer(v);
     meter.sample(
       v.position.inMilliseconds,
       v.isPlaying && !v.isBuffering,
@@ -356,6 +394,11 @@ class _Player extends State<Player> {
       await controller.seekTo(Duration(seconds: seconds));
     }
     if (!mounted || current != controller) return;
+    if (episode.still != null)
+      prefs!.setString(
+        scope(owner, 'still:${widget.item["key"]}:$index'),
+        episode.still!,
+      );
     controller.addListener(save);
     await controller.setPlaybackSpeed(speed);
     if (mounted && current == controller) {
@@ -386,12 +429,15 @@ class _Player extends State<Player> {
     advancing = false;
     last = 0;
     controller = VideoPlayerController.networkUrl(
-      episode.streams[quality] ?? episode.streams.values.first,
+      episode.streams[currentStream]!,
     );
     ready = start();
   }
 
-  void change(int i) {
+  void change(int i, {bool reduce = false}) {
+    stall?.cancel();
+    stall = null;
+    lowered = reduce;
     save(force: true);
     controller.removeListener(save);
     controller.dispose();
@@ -432,6 +478,7 @@ class _Player extends State<Player> {
   @override
   void dispose() {
     activePlayers--;
+    stall?.cancel();
     countdown?.cancel();
     hintTimer?.cancel();
     sync?.cancel();
@@ -483,7 +530,7 @@ class _Player extends State<Player> {
     ).whenComplete(schedule);
   }
 
-  void qualities() => choices(['По умолчанию', ...episode.streams.keys], (i) {
+  void qualities() => choices(['Авто', ...episode.streams.keys], (i) {
     prefs?.setString(
       setting('quality'),
       i == 0 ? '' : episode.streams.keys.elementAt(i - 1),
@@ -823,7 +870,7 @@ class _Player extends State<Player> {
                                       ),
                                       const SizedBox(width: 8),
                                       pill(
-                                        quality ?? episode.streams.keys.first,
+                                        quality ?? 'Авто · $currentStream',
                                         icon: Icons.ondemand_video,
                                         tap: qualities,
                                       ),
@@ -882,4 +929,14 @@ class _Player extends State<Player> {
       ),
     ),
   );
+}
+
+String chooseStream(Iterable<String> streams, String? manual, bool economize) {
+  if (manual != null && streams.contains(manual)) return manual;
+  if (economize) {
+    for (final option in ['SD', '480p', '720p']) {
+      if (streams.contains(option)) return option;
+    }
+  }
+  return streams.first;
 }

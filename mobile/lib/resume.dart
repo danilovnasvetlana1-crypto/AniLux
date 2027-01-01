@@ -68,7 +68,15 @@ class _ResumeRail extends State<ResumeRail> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Artwork(r, banner: true),
+                        Artwork({
+                          ...r,
+                          if (l.p.getString(l.key('still:$k:$index')) !=
+                              null) ...{
+                            'photo': l.p.getString(l.key('still:$k:$index')),
+                            'backup': r['photo'],
+                            'wide': l.p.getString(l.key('still:$k:$index')),
+                          },
+                        }, banner: true),
                         const DecoratedBox(
                           decoration: BoxDecoration(gradient: Aurora.mist),
                         ),
@@ -100,6 +108,15 @@ class _ResumeRail extends State<ResumeRail> {
                             ],
                           ),
                         ),
+                        if (get('new:$k') == 1)
+                          Positioned(
+                            left: 10,
+                            top: 10,
+                            child: box(
+                              const Text('Новая серия', style: caption),
+                              pad: 5,
+                            ),
+                          ),
                         const Center(
                           child: Icon(Icons.play_circle_fill, size: 36),
                         ),
@@ -120,10 +137,14 @@ class _ResumeRail extends State<ResumeRail> {
                               ),
                               Text(
                                 [
+                                  if (seasonNumber(r) != null)
+                                    'Сезон ${seasonNumber(r)}',
                                   if (count > 0) 'Серия ${index + 1}',
                                   if (duration > pos)
                                     'Осталось ${((duration - pos) / 60).ceil()} мин',
                                 ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: caption,
                               ),
                               if (duration > 0)

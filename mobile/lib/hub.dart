@@ -306,6 +306,7 @@ class _Hub extends State<Hub> {
               ),
       ),
       child: ListView(
+        key: const PageStorageKey('profile'),
         padding: const EdgeInsets.fromLTRB(14, 6, 14, 36),
         children: [
           Row(

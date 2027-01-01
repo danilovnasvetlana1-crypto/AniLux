@@ -323,6 +323,7 @@ class Feature extends StatelessWidget {
                 : Hero(tag: heroTag!, child: poster),
           ),
           const DecoratedBox(decoration: BoxDecoration(gradient: Aurora.mist)),
+          PosterLight(item),
           Positioned(
             left: Aurora.inset,
             right: Aurora.inset,

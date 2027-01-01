@@ -33,6 +33,7 @@ Future<void> main() async {
   await connectAccount();
   listenAccount();
   final prefs = await SharedPreferences.getInstance();
+  saveTraffic.value = prefs.getBool('lowData') ?? false;
   frostMotion.value = prefs.getBool('winterMotion') ?? true;
   final visits = prefs.getStringList('visits') ?? [];
   if (!visits.contains(today())) {
@@ -114,7 +115,8 @@ class _Home extends State<Home> {
   List<Json> alerts = [];
   int buildNumber = 0;
   void refreshCloud() {
-    if (mounted) setState(() => schedule = calendar()..ignore());
+    if (mounted && activePlayers == 0)
+      setState(() => schedule = calendar()..ignore());
     cloud.sync(pull: true);
     checkAlerts();
   }
@@ -199,7 +201,7 @@ class _Home extends State<Home> {
 
   bool checking = false;
   Future<void> checkAlerts() async {
-    if (!mounted || checking) return;
+    if (!mounted || checking || activePlayers > 0) return;
     checking = true;
     final news = <Json>[];
     if ((widget.prefs.getInt(cloud.key('notify')) ?? 1) == 0) {
@@ -238,7 +240,10 @@ class _Home extends State<Home> {
       ].where(playable))
         r['key']: r,
     }.values.take(12)) {
-      if (!mounted) break;
+      if (!mounted ||
+          activePlayers > 0 ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        break;
       try {
         final count = (await episodes(
           item,
@@ -250,6 +255,8 @@ class _Home extends State<Home> {
         if (old != null &&
             count > old &&
             widget.prefs.getInt(cloud.key('done:${item["key"]}')) == 1) {
+          cloud.number('new:${item["key"]}', 1, send: false);
+          cloud.number('count:${item["key"]}', count, send: false);
           cloud.number('last:${item["key"]}', old, send: false);
           cloud.number('done:${item["key"]}', 0);
         }
@@ -321,9 +328,9 @@ class _Home extends State<Home> {
           ListTile(
             leading: const Icon(Icons.system_update),
             title: Text(
-              buildNumber > 18
+              buildNumber > 19
                   ? 'В репозитории новая версия'
-                  : 'AniLux Frost · 3.4.1 · Сборки GitHub',
+                  : 'AniLux Frost · 3.4.2 · Сборки GitHub',
             ),
             onTap: openUpdates,
           ),
@@ -630,102 +637,110 @@ class _Home extends State<Home> {
             separatorBuilder: (_, i) => const SizedBox(width: 12),
             itemBuilder: (_, i) {
               final r = rows[i];
-              return SizedBox(
-                width: 258,
-                child: InkWell(
-                  onTap: () => detail(r),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(18),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Artwork(r, banner: true),
-                              Positioned(
-                                top: 8,
-                                left: 8,
-                                child: FrostRating(r['score']),
-                              ),
-                              Positioned(
-                                top: 0,
-                                right: 0,
-                                child: IconButton.filledTonal(
-                                  onPressed: () => bookmark(r),
-                                  icon: Icon(has(r) ? Icons.check : Icons.add),
-                                ),
-                              ),
-                              const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: Aurora.mist,
-                                ),
-                              ),
-                              Positioned(
-                                bottom: 10,
-                                left: 12,
-                                right: 12,
-                                child: Text(
-                                  r['title'],
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
+              return AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 230),
+                child: SizedBox(
+                  key: ValueKey(r['key']),
+                  width: 258,
+                  child: InkWell(
+                    onTap: () => detail(r),
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Artwork(r, banner: true),
+                                const DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: Aurora.mist,
                                   ),
                                 ),
-                              ),
-                            ],
+                                Positioned(
+                                  top: 8,
+                                  left: 8,
+                                  child: FrostRating(r['score']),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: IconButton.filledTonal(
+                                    onPressed: () => bookmark(r),
+                                    icon: Icon(
+                                      has(r) ? Icons.check : Icons.add,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 10,
+                                  left: 12,
+                                  right: 12,
+                                  child: Text(
+                                    r['title'],
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      Text(
-                        reason(cloud, r),
-                        style: caption,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        [genresLabel(r), r['year']]
-                            .whereType<String>()
-                            .where((v) => v.isNotEmpty)
-                            .join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: caption,
-                      ),
-                      TextButton.icon(
-                        icon: const Icon(
-                          Icons.visibility_off_outlined,
-                          size: 15,
+                        Text(
+                          reason(cloud, r),
+                          style: caption,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        label: const Text('Не интересно'),
-                        onPressed: () {
-                          setState(() => storeRow(cloud, 'ignored', r));
-                          ScaffoldMessenger.of(context)
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              SnackBar(
-                                content: const Text('Убрано из рекомендаций'),
-                                action: SnackBarAction(
-                                  label: 'Отменить',
-                                  onPressed: () {
-                                    if (mounted)
-                                      setState(
-                                        () => storeRow(
-                                          cloud,
-                                          'ignored',
-                                          r,
-                                          remove: true,
-                                        ),
-                                      );
-                                  },
+                        Text(
+                          [genresLabel(r), r['year']]
+                              .whereType<String>()
+                              .where((v) => v.isNotEmpty)
+                              .join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: caption,
+                        ),
+                        TextButton.icon(
+                          icon: const Icon(
+                            Icons.visibility_off_outlined,
+                            size: 15,
+                          ),
+                          label: const Text('Не интересно'),
+                          onPressed: () {
+                            setState(() => storeRow(cloud, 'ignored', r));
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: const Text('Убрано из рекомендаций'),
+                                  action: SnackBarAction(
+                                    label: 'Отменить',
+                                    onPressed: () {
+                                      if (mounted)
+                                        setState(
+                                          () => storeRow(
+                                            cloud,
+                                            'ignored',
+                                            r,
+                                            remove: true,
+                                          ),
+                                        );
+                                    },
+                                  ),
                                 ),
-                              ),
-                            );
-                        },
-                      ),
-                    ],
+                              );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -982,7 +997,7 @@ class _Home extends State<Home> {
     }
   }
 
-  late Future<List<Json>> recent = recentTitles();
+  Future<List<Json>>? recent;
   int rankKey = 0;
   late final List<List<Json>>? cachedFeed =
       cache.read('libria').isEmpty && cache.read('vost').isEmpty
@@ -1004,6 +1019,7 @@ class _Home extends State<Home> {
   }
 
   void remember(Json item) {
+    cloud.number('new:${item["key"]}', 0, send: false);
     cloud.number('hidden:${item["key"]}', 0, send: false);
     setState(() {
       history.removeWhere((row) => row['key'] == item['key']);
@@ -1108,8 +1124,8 @@ class _Home extends State<Home> {
     }
   }
 
-  late var weekly = rankedPlays(false, week: true);
-  late var month = rankedPlays(false), allTime = rankedPlays(true);
+  Future<List<Json>>? weekly;
+  Future<List<Json>>? month, allTime;
   void detail(Json item, {String? heroTag}) {
     final details = TitleData(item);
     final p = widget.prefs;
@@ -1608,9 +1624,23 @@ class _Home extends State<Home> {
             children: [
               const SparkTitle('Быстрый доступ'),
               ValueListenableBuilder<bool>(
+                valueListenable: saveTraffic,
+                builder: (_, value, child) => SwitchListTile(
+                  title: const Text('Экономия трафика'),
+                  secondary: const Icon(Icons.data_saver_on),
+                  value: value,
+                  onChanged: (v) {
+                    saveTraffic.value = v;
+                    widget.prefs.setBool('lowData', v);
+                    setState(() {});
+                  },
+                ),
+              ),
+
+              ValueListenableBuilder<bool>(
                 valueListenable: frostMotion,
                 builder: (_, value, child) => SwitchListTile(
-                  title: const Text('Эффекты Aurora и снег'),
+                  title: const Text('Эффекты Frost и снег'),
                   secondary: const Icon(Icons.ac_unit, color: skyBlue),
                   value: value,
                   onChanged: (v) {
@@ -1856,7 +1886,7 @@ class _Home extends State<Home> {
             tooltip: 'Уведомления',
             onPressed: inbox,
             icon: Badge(
-              isLabelVisible: alerts.isNotEmpty || buildNumber > 18,
+              isLabelVisible: alerts.isNotEmpty || buildNumber > 19,
               child: const Icon(Icons.notifications_none_rounded),
             ),
           ),
@@ -1920,11 +1950,11 @@ class _Home extends State<Home> {
 
                   charts = loadCharts();
                   feed = loadFeed();
-                  recent = recentTitles();
+                  recent = null;
                   rankKey++;
-                  weekly = rankedPlays(false, week: true);
-                  month = rankedPlays(false);
-                  allTime = rankedPlays(true);
+                  weekly = null;
+                  month = null;
+                  allTime = null;
                 });
                 if (carousel.hasClients) carousel.jumpToPage(0);
                 await charts;
@@ -2031,17 +2061,29 @@ class _Home extends State<Home> {
                       like,
                       voices: true,
                     ),
-                  FutureBuilder<List<Json>>(
-                    future: recent,
-                    builder: (_, s) => s.hasData && s.requireData.isNotEmpty
-                        ? showcase('Новинки сезона', s.requireData, dates: true)
-                        : const SizedBox.shrink(),
+                  Builder(
+                    builder: (_) => FutureBuilder<List<Json>>(
+                      future: recent ??= recentTitles(),
+                      builder: (_, s) => s.hasData && s.requireData.isNotEmpty
+                          ? showcase(
+                              'Новинки сезона',
+                              s.requireData,
+                              dates: true,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                   ),
-                  FutureBuilder<List<Json>>(
-                    future: weekly,
-                    builder: (_, s) => s.hasData && s.requireData.isNotEmpty
-                        ? showcase('Топ-10 недели', s.requireData, ranked: true)
-                        : const SizedBox.shrink(),
+                  Builder(
+                    builder: (_) => FutureBuilder<List<Json>>(
+                      future: weekly ??= rankedPlays(false, week: true),
+                      builder: (_, s) => s.hasData && s.requireData.isNotEmpty
+                          ? showcase(
+                              'Топ-10 недели',
+                              s.requireData,
+                              ranked: true,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                   ),
                   if (sequels.isNotEmpty)
                     showcase(
@@ -2143,35 +2185,39 @@ class _Home extends State<Home> {
                   ),
 
                   for (final lifetime in [false, true])
-                    FutureBuilder<List<Json>>(
-                      future: lifetime ? allTime : month,
-                      builder: (_, snap) {
-                        final label = lifetime
-                            ? 'Смотрят за всё время'
-                            : 'Смотрят в этом месяце';
-                        if (snap.hasData && snap.requireData.isNotEmpty)
-                          return showcase(
-                            label,
-                            snap.requireData,
-                            voices: true,
+                    Builder(
+                      builder: (_) => FutureBuilder<List<Json>>(
+                        future: lifetime
+                            ? (allTime ??= rankedPlays(true))
+                            : (month ??= rankedPlays(false)),
+                        builder: (_, snap) {
+                          final label = lifetime
+                              ? 'Смотрят за всё время'
+                              : 'Смотрят в этом месяце';
+                          if (snap.hasData && snap.requireData.isNotEmpty)
+                            return showcase(
+                              label,
+                              snap.requireData,
+                              voices: true,
+                            );
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SparkTitle(label),
+                                const SizedBox(height: 6),
+                                Text(
+                                  snap.hasData
+                                      ? 'В AniLux пока нет данных о просмотрах'
+                                      : 'Загружаем статистику…',
+                                  style: caption,
+                                ),
+                              ],
+                            ),
                           );
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SparkTitle(label),
-                              const SizedBox(height: 6),
-                              Text(
-                                snap.hasData
-                                    ? 'В AniLux пока нет данных о просмотрах'
-                                    : 'Загружаем статистику…',
-                                style: caption,
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                        },
+                      ),
                     ),
                   ListTile(
                     leading: const Icon(Icons.forum),

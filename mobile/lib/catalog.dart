@@ -634,3 +634,11 @@ Future<Json> credits(Json item) async {
     return {};
   }
 }
+
+int? seasonNumber(Json r) {
+  final m = RegExp(
+    r'(?:сезон|season)\s*(\d+)|(\d+)(?:-й|nd|rd|th)?\s*(?:сезон|season)',
+    caseSensitive: false,
+  ).firstMatch('${r["title"]} ${r["alt"] ?? ""}');
+  return m == null ? null : int.tryParse(m[1] ?? m[2]!);
+}
