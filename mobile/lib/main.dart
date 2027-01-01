@@ -375,114 +375,178 @@ class _Home extends State<Home> {
       });
   }
 
-  void inbox() => showModalBottomSheet(
-    sheetAnimationStyle: sheetMotion(context),
-    context: context,
-    isScrollControlled: true,
-    builder: (ctx) => SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.all(18),
-        children: [
-          const Text('Уведомления', style: heading),
-          SwitchListTile(
-            title: const Text('Проверять выпуски при входе'),
-            value: (widget.prefs.getInt(cloud.key('notify')) ?? 1) == 1,
-            onChanged: (v) {
-              cloud.number('notify', v ? 1 : 0);
-              Navigator.pop(ctx);
-              checkAlerts();
-            },
-          ),
-          for (final r in alerts)
-            if (r['at'] != null)
-              ListTile(
-                title: Text(r['title']),
-                subtitle: Text('Эфир · ${stamp(air(r))}'),
-                onTap: () {
-                  cloud.number('seenAir:${r["key"]}', r['at']);
-                  setState(() => alerts.remove(r));
+  void inbox() {
+    bool unread = false;
+    final key = cloud.key('archiveInbox');
+    final archive = (widget.prefs.getStringList(key) ?? [])
+        .map((e) => jsonDecode(e) as Json)
+        .toList();
+    void mark(Json r) {
+      if (r['at'] != null) {
+        cloud.number('seenAir:${r["key"]}', r['at']);
+      } else {
+        widget.prefs.setInt(cloud.key('known.${r["key"]}'), r['newCount']);
+      }
+    }
+
+    showModalBottomSheet(
+      sheetAnimationStyle: sheetMotion(context),
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, update) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(18),
+            children: [
+              const Text('Уведомления', style: heading),
+              SwitchListTile(
+                title: const Text('Проверять выпуски при входе'),
+                value: (widget.prefs.getInt(cloud.key('notify')) ?? 1) == 1,
+                onChanged: (v) {
+                  cloud.number('notify', v ? 1 : 0);
                   Navigator.pop(ctx);
-                  detail(r);
-                },
-              )
-            else
-              ListTile(
-                leading: const Icon(Icons.play_circle_outline),
-                title: Text(r['title']),
-                subtitle: Text('Доступно серий  ${r["newCount"]}'),
-                onTap: () {
-                  widget.prefs.setInt(
-                    cloud.key('known.${r["key"]}'),
-                    r['newCount'],
-                  );
-                  setState(() => alerts.remove(r));
-                  Navigator.pop(ctx);
-                  detail(r);
+                  checkAlerts();
                 },
               ),
-          if (alerts.isEmpty)
-            Text(
-              checking ? 'Проверяем серии…' : 'Новых серий пока нет',
-              style: secondaryLabel,
-            ),
-          Text(
-            'Проверяем новые серии в списке и события расписания при входе.',
-            style: secondaryLabel,
-          ),
-          ListTile(
-            leading: const Icon(Icons.system_update),
-            title: Text(
-              buildNumber > 20
-                  ? 'В репозитории новая версия'
-                  : 'AniLux Frost · 3.5.0 · Сборки GitHub',
-            ),
-            onTap: openUpdates,
-          ),
-          ValueListenableBuilder(
-            valueListenable: cloud.status,
-            builder: (_, v, child) => ListTile(
-              title: Text(v),
-              leading: const Icon(Icons.cloud_sync),
-              onTap: () {
-                refreshCloud();
-                Navigator.pop(ctx);
-              },
-            ),
-          ),
-          if (cloud.id != null)
-            TextButton(
-              onPressed: () async {
-                final ok = await showDialog<bool>(
-                  context: ctx,
-                  builder: (d) => AlertDialog(
-                    title: const Text('Перенести данные гостя?'),
-                    content: const Text(
-                      'Общий список, история, оценки и позиции просмотра с этого телефона будут скопированы в текущий аккаунт. Существующие записи сохранятся.',
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final only in [false, true])
+                    ChoiceChip(
+                      label: Text(only ? 'Непрочитанные' : 'Все'),
+                      selected: only == unread,
+                      onSelected: (_) => update(() => unread = only),
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(d, false),
-                        child: const Text('Отмена'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(d, true),
-                        child: const Text('Импортировать'),
-                      ),
-                    ],
+                  TextButton(
+                    onPressed: () {
+                      for (final r in alerts) {
+                        mark(r);
+                      }
+                      widget.prefs.remove(key);
+                      setState(() => alerts.clear());
+                      update(() => archive.clear());
+                    },
+                    child: const Text('Очистить'),
                   ),
-                );
-                if (ok == true && ctx.mounted) {
-                  cloud.importGuest();
-                  Navigator.pop(ctx);
-                }
-              },
-              child: const Text('Импорт данных гостя'),
-            ),
-        ],
+                ],
+              ),
+              for (final airTime in [true, false])
+                if ([
+                  ...alerts,
+                  if (!unread) ...archive,
+                ].any((r) => (r['at'] != null) == airTime)) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      airTime ? 'Расписание' : 'Новые серии',
+                      style: heading,
+                    ),
+                  ),
+                  for (final r in [...alerts, if (!unread) ...archive])
+                    if ((r['at'] != null) == airTime)
+                      Card(
+                        color: accentInk.withValues(alpha: .09),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          side: BorderSide(
+                            color: accentInk.withValues(alpha: .24),
+                          ),
+                        ),
+                        child: ListTile(
+                          leading: Icon(
+                            alerts.contains(r)
+                                ? Icons.mark_email_unread_outlined
+                                : Icons.drafts_outlined,
+                            color: accentInk,
+                          ),
+                          title: Text(r['title']),
+                          subtitle: Text(
+                            airTime
+                                ? 'Эфир · ${stamp(air(r))}'
+                                : 'Доступно серий  ${r["newCount"]}',
+                          ),
+                          onTap: () {
+                            if (alerts.contains(r)) {
+                              mark(r);
+                              archive.insert(0, r);
+                              widget.prefs.setStringList(
+                                key,
+                                archive
+                                    .take(80)
+                                    .map((e) => jsonEncode(e))
+                                    .toList(),
+                              );
+                              setState(() => alerts.remove(r));
+                            }
+                            Navigator.pop(ctx);
+                            detail(r);
+                          },
+                        ),
+                      ),
+                ],
+              if (alerts.isEmpty && (unread || archive.isEmpty))
+                Text(checking ? 'Проверяем серии…' : 'Новых уведомлений нет'),
+              Text(
+                'Проверяем новые серии в списке и события расписания при входе.',
+                style: secondaryLabel,
+              ),
+              ListTile(
+                leading: const Icon(Icons.system_update),
+                title: Text(
+                  buildNumber > 20
+                      ? 'В репозитории новая версия'
+                      : 'AniLux Frost · 3.5.0 · Сборки GitHub',
+                ),
+                onTap: openUpdates,
+              ),
+              ValueListenableBuilder(
+                valueListenable: cloud.status,
+                builder: (_, v, child) => ListTile(
+                  title: Text(v),
+                  leading: const Icon(Icons.cloud_sync),
+                  onTap: () {
+                    refreshCloud();
+                    Navigator.pop(ctx);
+                  },
+                ),
+              ),
+              if (cloud.id != null)
+                TextButton(
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: ctx,
+                      builder: (d) => AlertDialog(
+                        title: const Text('Перенести данные гостя?'),
+                        content: const Text(
+                          'Общий список, история, оценки и позиции просмотра с этого телефона будут скопированы в текущий аккаунт. Существующие записи сохранятся.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(d, false),
+                            child: const Text('Отмена'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(d, true),
+                            child: const Text('Импортировать'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true && ctx.mounted) {
+                      cloud.importGuest();
+                      Navigator.pop(ctx);
+                    }
+                  },
+                  child: const Text('Импорт данных гостя'),
+                ),
+            ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
+
   late Future<List<Json>> schedule = calendar()..ignore();
 
   int cycle = 0;
@@ -1925,7 +1989,7 @@ class _Home extends State<Home> {
             tooltip: 'Уведомления',
             onPressed: inbox,
             icon: Badge(
-              isLabelVisible: alerts.isNotEmpty || buildNumber > 20,
+              isLabelVisible: alerts.isNotEmpty,
               child: const Icon(Icons.notifications_none_rounded),
             ),
           ),
