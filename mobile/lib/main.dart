@@ -1993,7 +1993,15 @@ class _Home extends State<Home> {
               child: const Icon(Icons.notifications_none_rounded),
             ),
           ),
-          const AccountButton(compact: true),
+          Builder(
+            builder: (c) => IconButton(
+              tooltip: 'Профиль',
+              onPressed: () => Scaffold.of(c).openEndDrawer(),
+              icon: member.value['avatar'] == null
+                  ? const Icon(Icons.person_outline)
+                  : face(member.value['avatar'], 32),
+            ),
+          ),
         ],
       ),
     ),
@@ -3275,6 +3283,75 @@ class _Home extends State<Home> {
             ),
       child: Scaffold(
         extendBody: true,
+        endDrawerEnableOpenDragGesture: false,
+        endDrawer: Drawer(
+          child: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Row(
+                  children: [
+                    face(member.value['avatar'], 58),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        member.value['nick'] ?? 'Гость',
+                        style: heading,
+                      ),
+                    ),
+                    const CloseButton(),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    'В списке · ${saved.length}    История · ${history.length}',
+                    style: secondaryLabel,
+                  ),
+                ),
+                const AccountButton(),
+                for (final entry in [
+                  'Профиль',
+                  'Список',
+                  'История',
+                  'Избранное',
+                  'Уведомления',
+                  'Настройки',
+                  'Друзья',
+                  'Квесты',
+                ])
+                  ListTile(
+                    leading: Icon(
+                      sections.values
+                          .map((g) => g[entry])
+                          .whereType<IconData>()
+                          .first,
+                    ),
+                    title: Text(entry),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.pop(context);
+                      if (entry == 'Профиль') {
+                        select(4);
+                      } else if (entry == 'Список') {
+                        select(2);
+                      } else if (entry == 'История' || entry == 'Избранное') {
+                        select(2);
+                        setState(() => libraryTab = entry == 'История' ? 2 : 1);
+                      } else if (entry == 'Друзья') {
+                        pushPage(
+                          context,
+                          const Talk(title: 'Друзья и подписки'),
+                        );
+                      } else {
+                        chooseMenu(entry);
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
         resizeToAvoidBottomInset: tab != 1,
         body: SafeArea(
           top: false,
