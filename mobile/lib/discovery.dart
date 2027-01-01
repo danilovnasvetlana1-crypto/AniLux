@@ -80,60 +80,15 @@ class BlueShelf extends StatelessWidget {
     builder: (_, c) {
       final w = (c.maxWidth - 30 - (columns - 1) * 10) / columns;
       final h = w * 1.5;
-      return Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [night, Color(0xff101d3a), Color(0xff163869), night],
-            stops: [0, .4, .74, 1],
-          ),
-        ),
-        child: Stack(
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(15, 4, 15, 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Positioned(
-              left: 3,
-              right: 3,
-              top: h + 12,
-              child: Container(
-                height: 11,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(4),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xff91d7ff),
-                      Color(0xff3288ff),
-                      Color(0xff173f9a),
-                      Color(0xff081944),
-                    ],
-                    stops: [0, .23, .56, 1],
-                  ),
-                  boxShadow: const [
-                    BoxShadow(color: Color(0x88307aff), blurRadius: 16),
-                    BoxShadow(
-                      color: Colors.black54,
-                      offset: Offset(0, 7),
-                      blurRadius: 5,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(15, 12, 15, 8),
-              child: Row(
-                children: [
-                  for (int i = 0; i < books.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    SizedBox(width: w, height: h + 78, child: books[i]),
-                  ],
-                ],
-              ),
-            ),
+            for (final (i, item) in books.indexed) ...[
+              if (i > 0) const SizedBox(width: 10),
+              SizedBox(width: w, height: h + 65, child: item),
+            ],
           ],
         ),
       );

@@ -1,10 +1,5 @@
-import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'catalog.dart';
-import 'design.dart';
 import 'library.dart';
-import 'shelves.dart';
-import 'talk.dart';
 
 String reason(Library l, Json r) {
   final genres = (r['genres'] as List? ?? [])
@@ -79,6 +74,8 @@ List<Json> personal(Library l, List<Json> pool, int cycle) {
     'history': 2,
     'saved': 2,
     'favorites': 6,
+    'hearts': 7,
+    'rated': 1,
     'shelves': 4,
 
     'ignored': -3,
@@ -112,7 +109,14 @@ List<Json> personal(Library l, List<Json> pool, int cycle) {
       for (final genre in tags(r)) {
         scores[genre] = (scores[genre] ?? 0) + value + boost;
       }
-      if (['seeds', 'history', 'favorites', 'ignored'].contains(entry.key) ||
+      if ([
+            'seeds',
+            'history',
+            'favorites',
+            'ignored',
+            'hearts',
+            'rated',
+          ].contains(entry.key) ||
           done ||
           r['state'] == 'Брошено') {
         excluded.add(r['key']);
@@ -146,158 +150,4 @@ List<Json> personal(Library l, List<Json> pool, int cycle) {
   final discover = unique.skip(16).toList();
   if (discover.isNotEmpty) result.insert(4, discover[cycle % discover.length]);
   return result;
-}
-
-class MoreInfo extends StatefulWidget {
-  final Json row;
-  final ValueChanged<Json> open;
-  const MoreInfo(this.row, this.open, {super.key});
-  @override
-  State<MoreInfo> createState() => _MoreInfo();
-}
-
-class _MoreInfo extends State<MoreInfo> {
-  Future<Json> load() async {
-    final id =
-        sid(widget.row) ?? sid(await findTitle(widget.row, Source.shiki) ?? {});
-    if (id == null || int.tryParse(id) == null) return {};
-    final data = await shikiGraph(
-      '{animes(ids:"$id",censored:true){characterRoles{rolesEn character{name russian poster{mainUrl}}} videos{kind url} genres{id}}}',
-    );
-    return data['animes'].first;
-  }
-
-  late final data = load().timeout(const Duration(seconds: 12));
-  @override
-  Widget build(BuildContext context) => FutureBuilder<Json>(
-    future: data,
-    builder: (_, s) {
-      if (!s.hasData || s.requireData.isEmpty) return const SizedBox.shrink();
-      final r = s.requireData;
-      final chars = (r['characterRoles'] as List)
-          .where((e) => e['rolesEn'].contains('Main') && e['character'] != null)
-          .take(6);
-      final uri = (r['videos'] as List)
-          .where((v) => v['kind'] == 'pv')
-          .map((v) => Uri.tryParse(v['url'] ?? ''))
-          .whereType<Uri>()
-          .where(
-            (u) =>
-                u.scheme == 'https' &&
-                [
-                  'youtube.com',
-                  'youtu.be',
-                  'www.youtube.com',
-                  'vk.com',
-                ].contains(u.host),
-          )
-          .firstOrNull;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (chars.isNotEmpty) ...[
-            const SizedBox(height: 15),
-            const SparkTitle('Персонажи'),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final v in chars)
-                    SizedBox(
-                      width: 100,
-                      child: Column(
-                        children: [
-                          if (v['character']['poster']?['mainUrl'] != null)
-                            SizedBox(
-                              width: 75,
-                              height: 110,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(18),
-                                child: cover({
-                                  'photo': v['character']['poster']['mainUrl'],
-                                }),
-                              ),
-                            ),
-                          Text(
-                            v['character']['russian'] ?? v['character']['name'],
-                            maxLines: 2,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-          if (uri != null)
-            TextButton.icon(
-              onPressed: () async {
-                try {
-                  if (await launchUrl(
-                    uri,
-                    mode: LaunchMode.externalApplication,
-                  ))
-                    return;
-                } catch (_) {}
-                if (context.mounted)
-                  feedbackMessage(context, 'Не удалось открыть ссылку');
-              },
-              icon: const Icon(Icons.open_in_new),
-              label: Text('Трейлер · ${uri.host}'),
-            ),
-          if ((r['genres'] as List).isNotEmpty)
-            ExpansionTile(
-              title: const Text('Похожие аниме'),
-              children: [
-                Similar(
-                  r['genres'][0]['id'].toString(),
-                  widget.row,
-                  widget.open,
-                ),
-              ],
-            ),
-        ],
-      );
-    },
-  );
-}
-
-class Similar extends StatefulWidget {
-  final String genre;
-  final Json item;
-  final ValueChanged<Json> open;
-  const Similar(this.genre, this.item, this.open, {super.key});
-  @override
-  State<Similar> createState() => _Similar();
-}
-
-class _Similar extends State<Similar> {
-  late final data = fetch(
-    Source.shiki,
-    '',
-    1,
-    genre: genreIds.entries
-        .where((e) => '${e.value}' == widget.genre)
-        .firstOrNull
-        ?.key,
-  );
-  @override
-  Widget build(BuildContext context) => FutureBuilder<List<Json>>(
-    future: data,
-    builder: (_, s) => s.hasError
-        ? const Text('Подборка недоступна')
-        : !s.hasData
-        ? const LinearProgressIndicator()
-        : Column(
-            children: [
-              for (final r
-                  in s.requireData
-                      .where((v) => !sameRelease(widget.item, v))
-                      .take(5))
-                animeTile(r, () => widget.open(r)),
-            ],
-          ),
-  );
 }

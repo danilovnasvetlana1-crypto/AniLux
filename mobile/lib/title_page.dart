@@ -1,3 +1,5 @@
+import 'bubble.dart' show Bubble;
+import 'library.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'account.dart';
@@ -23,18 +25,25 @@ class TitleData {
   }
 
   late final voices = loadVoices();
+  final errors = <String>{};
   Future<List<Release>> loadVoices() async {
-    final results = await Future.wait([
-      for (final source in [Source.libria, Source.vost])
-        findTitle(
-          item,
-          source,
-        ).then((r) => r == null ? null : resolveRelease(r)),
-    ]);
-    final available = results.whereType<Release>().toList();
-    if (available.length == 2 && available.last.item['key'] == item['key'])
-      return available.reversed.toList();
-    return available;
+    Future<Release?> load(Source source) async {
+      try {
+        final r = await findTitle(item, source, report: true);
+        if (r == null) return null;
+        final parts = await episodes(r).timeout(const Duration(seconds: 14));
+        if (parts.isEmpty) return null;
+        return (item: r, parts: parts);
+      } on Unavailable catch (e) {
+        errors.add(e.reason);
+      } catch (_) {
+        errors.add('${labels[source.index]} временно не отвечает');
+      }
+      return null;
+    }
+
+    final all = await Future.wait([load(Source.libria), load(Source.vost)]);
+    return all.whereType<Release>().toList();
   }
 
   Future<Json> stats() async {
@@ -44,7 +53,7 @@ class TitleData {
       if ((await info)['sid'] != null) 'shiki:${(await info)["sid"]}',
     };
     return await db
-        .rpc('ani_title_stats', params: {'ids': keys.toList()})
+        .rpc('ani_audience', params: {'ids': keys.toList()})
         .timeout(const Duration(seconds: 10));
   }
 }
@@ -70,13 +79,33 @@ String? russian(dynamic raw) {
       .replaceAll(RegExp(r'\[[^\]]*\]|<[^>]*>'), '')
       .replaceAll('&quot;', '"')
       .replaceAll('&nbsp;', ' ')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
       .trim();
+}
+
+int airedCount(Json item, Json info) {
+  if (info['status'] == 'anons' || item['statusLabel'] == 'Не вышел') return 0;
+  final count = info['status'] == 'released' || item['statusLabel'] == 'Вышел'
+      ? info['episodes'] ?? item['episodeCount']
+      : info['episodesAired'] ?? item['aired'];
+  return int.tryParse('$count') ?? 0;
 }
 
 class TitlePanel extends StatefulWidget {
   final TitleData data;
   final ValueChanged<Json> onPlay;
-  const TitlePanel(this.data, {required this.onPlay, super.key});
+  final Library? lib;
+  final bool episodesOnly;
+  const TitlePanel(
+    this.data, {
+    required this.onPlay,
+    this.lib,
+    this.episodesOnly = false,
+    super.key,
+  });
   @override
   State<TitlePanel> createState() => _TitlePanel();
 }
@@ -84,67 +113,19 @@ class TitlePanel extends StatefulWidget {
 class _TitlePanel extends State<TitlePanel> {
   int voice = 0, page = 0;
   late var data = widget.data;
-  late var stats = data.stats();
+  bool compact = false, reverse = false;
+  late bool hide =
+      widget.lib?.p.getBool(widget.lib!.key('hideFrames')) ?? false;
+  int? selected;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      FutureBuilder<Json>(
-        future: stats,
-        builder: (_, s) => Row(
-          children: [
-            Expanded(
-              child: Text(
-                '◉  ${s.data?["plays"] ?? "—"} просмотров   ·   ♥  ${s.data?["favorites"] ?? "—"} в избранном',
-                style: caption,
-              ),
-            ),
-            IconButton(
-              tooltip: 'Обновить статистику AniLux',
-              onPressed: () => setState(() => stats = data.stats()),
-              icon: const Icon(Icons.refresh, size: 18),
-            ),
-          ],
+      if (!widget.episodesOnly)
+        FutureBuilder<Json>(
+          future: data.info,
+          builder: (_, s) => Text(russian(s.data?['info']) ?? ''),
         ),
-      ),
-      FutureBuilder<Json>(
-        future: data.info,
-        builder: (_, s) {
-          final info = s.data ?? {};
-          final desc = russian(info['info']) ?? russian(data.item['info']);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SparkTitle('Описание'),
-              const SizedBox(height: 8),
-              Text(
-                desc ??
-                    (s.connectionState == ConnectionState.done
-                        ? 'Русское описание пока недоступно'
-                        : 'Загружаем описание…'),
-                style: const TextStyle(height: 1.5, color: Colors.white70),
-              ),
-              if ((info['studios'] ?? []).isNotEmpty ||
-                  (info['people'] ?? []).isNotEmpty) ...[
-                const SizedBox(height: 18),
-                const SparkTitle('Создатели'),
-                const SizedBox(height: 8),
-                if ((info['studios'] ?? []).isNotEmpty)
-                  Text('Студия · ${info["studios"].join(", ")}'),
-                for (final line in info['people'] ?? [])
-                  Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: Text(
-                      line,
-                      style: const TextStyle(color: Colors.white70),
-                    ),
-                  ),
-              ],
-            ],
-          );
-        },
-      ),
-      const SizedBox(height: 20),
       const SparkTitle('Озвучка и серии'),
       const SizedBox(height: 10),
       FutureBuilder<List<Release>>(
@@ -154,16 +135,74 @@ class _TitlePanel extends State<TitlePanel> {
             return const LinearProgressIndicator();
           final choices = snap.data ?? [];
           if (choices.isEmpty)
-            return TextButton.icon(
-              onPressed: () => setState(() {
-                data = TitleData(data.item);
-                stats = data.stats();
-                voice = page = 0;
-              }),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Серии недоступны · Проверить ещё раз'),
+            return FutureBuilder<Json>(
+              future: data.info,
+              builder: (_, s) {
+                final info = s.data ?? {};
+                final n = airedCount(data.item, info);
+                final planned =
+                    info['status'] == 'anons' ||
+                    data.item['statusLabel'] == 'Не вышел';
+                return Column(
+                  children: [
+                    Text(
+                      [
+                        if (planned) 'Премьера ещё не состоялась',
+                        ...data.errors,
+                        if (!planned && data.errors.isEmpty)
+                          'Озвучка пока не найдена',
+                      ].join('\n'),
+                      style: caption,
+                    ),
+                    TextButton.icon(
+                      onPressed: () => setState(() {
+                        data = TitleData(data.item);
+                        voice = page = 0;
+                        selected = null;
+                      }),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Проверить ещё раз'),
+                    ),
+                    if (n > 0) ...[
+                      Text('Вышло серий · $n'),
+                      if (n > 25)
+                        DropdownButton<int>(
+                          value: page,
+                          items: [
+                            for (int i = 0; i * 25 < n; i++)
+                              DropdownMenuItem(
+                                value: i,
+                                child: Text(
+                                  '${i * 25 + 1} – ${(i * 25 + 25).clamp(1, n)}',
+                                ),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() => page = v ?? 0),
+                        ),
+                      for (int i = page * 25; i < n && i < page * 25 + 25; i++)
+                        ListTile(
+                          leading: const Icon(Icons.movie_outlined),
+                          title: Text('Серия ${i + 1}'),
+                          subtitle: const Text(
+                            'Вышла · нет подтверждённого потока',
+                          ),
+                        ),
+                    ],
+                  ],
+                );
+              },
             );
+          final l = widget.lib;
+          final pref = l?.p.getString(l.key('voice'));
+          voice =
+              selected ?? choices.indexWhere((v) => v.item['source'] == pref);
+          if (voice < 0) voice = 0;
           final release = choices[voice], parts = release.parts;
+          final start = (l?.p.getInt(l.key('last:${release.item['key']}')) ?? 0)
+              .clamp(0, parts.length - 1);
+          final ordered = reverse
+              ? parts.indexed.toList().reversed
+              : parts.indexed;
           Future<void> play(int? i) async {
             widget.onPlay(release.item);
             await Navigator.push(
@@ -172,7 +211,7 @@ class _TitlePanel extends State<TitlePanel> {
                 builder: (_) => Player(release.item, parts, initialEpisode: i),
               ),
             );
-            if (mounted) setState(() => stats = data.stats());
+            if (mounted) setState(() {});
           }
 
           return Column(
@@ -187,7 +226,11 @@ class _TitlePanel extends State<TitlePanel> {
                       selected: voice == i,
                       selectedColor: const Color(0xff2259ad),
                       onSelected: (_) => setState(() {
-                        voice = i;
+                        selected = i;
+                        l?.p.setString(
+                          l.key('voice'),
+                          choices[i].item['source'],
+                        );
                         page = 0;
                       }),
                     ),
@@ -200,6 +243,45 @@ class _TitlePanel extends State<TitlePanel> {
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Смотреть с места остановки'),
                 ),
+              ),
+              Text(
+                'Русская озвучка · ${parts.length} сер. · Субтитры из файла',
+                style: caption,
+              ),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    tooltip: 'Сетка или список',
+                    onPressed: () => setState(() => compact = !compact),
+                    icon: Icon(compact ? Icons.view_list : Icons.grid_view),
+                  ),
+                  IconButton(
+                    tooltip: reverse ? 'С первой серии' : 'С последней серии',
+                    onPressed: () => setState(() {
+                      reverse = !reverse;
+                      page = 0;
+                    }),
+                    icon: Icon(
+                      reverse ? Icons.arrow_upward : Icons.arrow_downward,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: hide ? 'Показать кадры' : 'Скрыть спойлеры',
+                    onPressed: () => setState(() {
+                      hide = !hide;
+                      l?.p.setBool(l.key('hideFrames'), hide);
+                    }),
+                    icon: Icon(hide ? Icons.visibility_off : Icons.visibility),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(
+                      () => page =
+                          (reverse ? parts.length - 1 - start : start) ~/ 10,
+                    ),
+                    child: Text('К серии ${start + 1}'),
+                  ),
+                ],
               ),
               if (parts.length > 10)
                 DropdownButton<int>(
@@ -215,37 +297,103 @@ class _TitlePanel extends State<TitlePanel> {
                   ],
                   onChanged: (v) => setState(() => page = v ?? 0),
                 ),
-              for (final (i, p) in parts.indexed.skip(page * 10).take(10))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: box(
-                    Row(
-                      children: [
-                        ClipRRect(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (i, p) in ordered.skip(page * 10).take(10))
+                    Builder(
+                      builder: (_) {
+                        final key = '${release.item["key"]}:${p.name}';
+                        final meta = episodeInfo[p.streams];
+                        final pos = l?.p.getInt(l.key(key)) ?? 0;
+                        final runtime =
+                            l?.p.getInt(l.key('runtime:$key')) ??
+                            meta?['seconds'] ??
+                            0;
+                        final done = l?.p.getInt(l.key('watched:$key')) == 1;
+                        final date = DateTime.tryParse(
+                          meta?['published'] ?? '',
+                        )?.toLocal();
+                        final info = [
+                          if (runtime is num && runtime > 0)
+                            '${(runtime / 60).ceil()} мин',
+                          if (date != null)
+                            'В озвучке с ${date.day}.${date.month}.${date.year}',
+                          if (done)
+                            'Просмотрено'
+                          else if (pos > 0 && runtime > 0)
+                            '${(100 * pos / runtime).round()}%'
+                          else if (date != null &&
+                              DateTime.now().difference(date).inDays >= 0 &&
+                              DateTime.now().difference(date).inDays < 7)
+                            'Новая серия',
+                        ].join(' · ');
+                        final image = ClipRRect(
                           borderRadius: BorderRadius.circular(10),
                           child: SizedBox(
-                            width: 98,
-                            height: 56,
-                            child: still(frameFor(choices, voice, i), p.name),
+                            width: 96,
+                            height: 54,
+                            child: still(
+                              hide ? null : frameFor(choices, voice, i),
+                              p.name,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            p.name,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        const Icon(
-                          Icons.play_circle_fill_rounded,
-                          color: Color(0xff81beff),
-                        ),
-                      ],
+                        );
+                        return box(
+                          compact
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    image,
+                                    Text(p.name, style: caption),
+                                    if (done) const Icon(Icons.check, size: 14),
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    image,
+                                    const SizedBox(width: 9),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            p.name,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          if (!hide &&
+                                              (meta?['name'] ?? '') != '')
+                                            Text(
+                                              meta!['name'],
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          if (info.isNotEmpty)
+                                            Text(info, style: caption),
+                                          if (runtime > 0 && pos > 0)
+                                            LinearProgressIndicator(
+                                              value: (pos / runtime).clamp(
+                                                0.0,
+                                                1.0,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Icon(Icons.play_circle, color: ice),
+                                  ],
+                                ),
+                          pad: 7,
+                          tap: () => play(i),
+                        );
+                      },
                     ),
-                    pad: 8,
-                    tap: () => play(i),
-                  ),
-                ),
+                ],
+              ),
             ],
           );
         },
@@ -278,6 +426,7 @@ class Comments extends StatefulWidget {
 class _Comments extends State<Comments> {
   final input = TextEditingController();
   List rows = [];
+  bool newest = true, hideSpoilers = true;
   bool busy = false;
   String error = '';
   @override
@@ -343,12 +492,38 @@ class _Comments extends State<Comments> {
           TextButton(onPressed: load, child: Text(error))
         else if (rows.isEmpty && !busy)
           const Text('Пока нет комментариев', style: caption),
-        for (final r in rows.take(3))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(r['nick'] ?? 'Зритель'),
-            subtitle: Text(r['body']),
-          ),
+        Wrap(
+          children: [
+            TextButton.icon(
+              icon: const Icon(Icons.sort),
+              label: Text(newest ? 'Сначала новые' : 'Сначала старые'),
+              onPressed: () => setState(() => newest = !newest),
+            ),
+            FilterChip(
+              label: const Text('Скрыть спойлеры'),
+              selected: hideSpoilers,
+              onSelected: (v) => setState(() => hideSpoilers = v),
+            ),
+          ],
+        ),
+        for (final r
+            in (rows.toList()..sort(
+                  (a, b) =>
+                      ('${a['sent']}').compareTo('${b['sent']}') *
+                      (newest ? -1 : 1),
+                ))
+                .take(20))
+          if (hideSpoilers &&
+              RegExp(
+                r'спойлер|spoiler',
+                caseSensitive: false,
+              ).hasMatch(r['body'] ?? ''))
+            ExpansionTile(
+              title: const Text('Спойлер · показать'),
+              children: [Text(r['body'])],
+            )
+          else
+            Bubble(r, input, () => interact(context, r, message: true)),
         OutlinedButton(
           onPressed: () async {
             await Navigator.push(

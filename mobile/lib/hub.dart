@@ -1,3 +1,4 @@
+import 'work.dart';
 import 'library.dart';
 import 'artwork.dart';
 
@@ -384,6 +385,32 @@ class _Hub extends State<Hub> {
               trailing: const Icon(Icons.tune),
               onTap: customize,
             ),
+            if (lib.rows('characters').isNotEmpty)
+              ExpansionTile(
+                title: const Text('Любимые персонажи'),
+                children: [
+                  for (final row in lib.rows('characters'))
+                    ListTile(
+                      title: Text(
+                        row['role']['character']['russian'] ??
+                            row['role']['character']['name'],
+                      ),
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CharacterPage(
+                              row['role'],
+                              lib,
+                              (r) => widget.detail?.call(r),
+                            ),
+                          ),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                ],
+              ),
             if (selected.isNotEmpty) shelf(anime, selected),
 
             Wrap(

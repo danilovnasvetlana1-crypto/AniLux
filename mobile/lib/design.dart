@@ -59,7 +59,7 @@ final theme = ThemeData(
   inputDecorationTheme: InputDecorationTheme(
     filled: true,
     focusedBorder: OutlineInputBorder(
-      borderSide: const BorderSide(color: coral),
+      borderSide: const BorderSide(color: ice, width: 1.4),
       borderRadius: BorderRadius.circular(16),
     ),
     fillColor: panel,
@@ -202,7 +202,7 @@ class Poster extends StatelessWidget {
             ),
           ),
         ),
-        SizedBox(height: onShelf ? 21 : 8),
+        SizedBox(height: 8),
         SizedBox(
           height: 39,
           child: Text(
@@ -240,7 +240,7 @@ class Poster extends StatelessWidget {
   );
 }
 
-const gold = Color(0xffffc419);
+const gold = Color(0xffffd166);
 Widget box(
   Widget child, {
   VoidCallback? tap,

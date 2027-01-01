@@ -57,6 +57,10 @@ bool near(String candidate, String query) {
       j++;
     }
     if (j >= b.length - 1 ||
+        (i + 1 < a.length &&
+            a[i] == b[j + 1] &&
+            a[i + 1] == b[j] &&
+            a.startsWith(b.substring(j + 2), i + 2)) ||
         a.startsWith(b.substring(j + 1), i) ||
         a.startsWith(b.substring(j), i + 1) ||
         a.startsWith(b.substring(j + 1), i + 1))
@@ -81,7 +85,7 @@ class ResultsCache {
   final active = <String, Future<List<Json>>>{};
   List<Json> read(String id) {
     try {
-      final text = l.p.getString(l.key('cache.$id'));
+      final text = l.p.getString(l.key('cache35.$id'));
       if (text != null) return List<Json>.from(jsonDecode(text));
     } catch (_) {}
     return [];
@@ -96,7 +100,8 @@ class ResultsCache {
       final rows = await fetch();
       if (store && rows.isNotEmpty) {
         final text = jsonEncode(rows);
-        if (text.length < 220000) await l.p.setString(l.key('cache.$id'), text);
+        if (text.length < 220000)
+          await l.p.setString(l.key('cache35.$id'), text);
       }
       return rows;
     } catch (_) {
@@ -106,5 +111,66 @@ class ResultsCache {
     } finally {
       active.remove(id);
     }
+  });
+}
+
+String reverseLatin(String s) {
+  var text = s.toLowerCase();
+  const pairs = {
+    'shch': 'щ',
+    'sch': 'щ',
+    'zh': 'ж',
+    'ch': 'ч',
+    'sh': 'ш',
+    'ya': 'я',
+    'yu': 'ю',
+    'yo': 'ё',
+    'ts': 'ц',
+    'kh': 'х',
+  };
+  pairs.forEach((a, b) => text = text.replaceAll(a, b));
+  const latin = 'abvgdezijklmnoprstufhy';
+  const ru = 'абвгдезийклмнопрстуфхы';
+  return text
+      .split('')
+      .map((c) => latin.contains(c) ? ru[latin.indexOf(c)] : c)
+      .join();
+}
+
+int relevance(Json r, String q) {
+  final needle = folded(q);
+  if (needle.isEmpty) return 99;
+  final titles = [
+    titleOnly(r),
+    r['alt'],
+    ...?(r['aliases'] as List?),
+    ...r['title'].toString().split(' / ').skip(1),
+  ];
+  var best = 99;
+  for (final (i, v) in titles.indexed) {
+    if (v is! String) continue;
+    final name = folded(v);
+    final score = name == needle
+        ? (i < 2 ? i : 2)
+        : name.contains(needle)
+        ? 3
+        : near(v, q)
+        ? 4
+        : 99;
+    if (score < best) best = score;
+  }
+  return best;
+}
+
+void rankResults(List<Json> rows, String query) {
+  if (query.trim().isEmpty) return;
+  final scores = {for (final r in rows) r: relevance(r, query)};
+  rows.removeWhere((r) => scores[r] == 99);
+  rows.sort((a, b) {
+    final c = scores[a]!.compareTo(scores[b]!);
+    if (c != 0) return c;
+    final x = int.tryParse('${a["year"]}') ?? 9999,
+        y = int.tryParse('${b["year"]}') ?? 9999;
+    return x.compareTo(y);
   });
 }

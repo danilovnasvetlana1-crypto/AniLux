@@ -1,7 +1,7 @@
 name: anilux
 description: AniLux для Android
 publish_to: none
-version: 3.4.2+19
+version: 3.5.0+20
 environment:
   sdk: ">=3.8.0 <4.0.0"
 dependencies:
@@ -39,7 +39,16 @@ flutter:
         - asset: assets/JetBrainsMono-Medium.ttf
     - family: Manrope
       fonts:
-        - asset: assets/manrope.ttf
+        - asset: assets/manrope400.ttf
+          weight: 400
+        - asset: assets/manrope500.ttf
+          weight: 500
+        - asset: assets/manrope600.ttf
+          weight: 600
+        - asset: assets/manrope700.ttf
+          weight: 700
+        - asset: assets/manrope800.ttf
+          weight: 800
     - family: Unbounded
       fonts:
         - asset: assets/unbounded.ttf

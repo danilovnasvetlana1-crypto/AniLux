@@ -1,3 +1,4 @@
+import 'mascot.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'catalog.dart';
@@ -6,6 +7,9 @@ List<String> artworkUrls(Json item) {
   final id = item['key']?.toString().split(':').last;
   return <String>{
     for (final url in [
+      if (item['photo'] is String &&
+          item['photo'].startsWith('/uploads/poster/animes/'))
+        'https://img.shikiimg.com${item['photo']}',
       item['photo'],
       item['backup'],
       item['small'],
@@ -49,6 +53,30 @@ class Artwork extends StatefulWidget {
 
 class _Artwork extends State<Artwork> {
   int retry = 0;
+  Future<List<String>>? recovery;
+  Future<List<String>> recover(List<String> old) async {
+    final r = widget.item;
+    final id = sid(r);
+    if (id != null && int.tryParse(id) != null) {
+      final copy = <String, dynamic>{'key': 'shiki:$id'};
+      await enhance([copy]);
+      final found = artworkUrls(copy).where((v) => !old.contains(v)).toList();
+      if (found.isNotEmpty) return found;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 750));
+    return old.take(1).toList();
+  }
+
+  @override
+  void didUpdateWidget(Artwork old) {
+    super.didUpdateWidget(old);
+    if (old.item['key'] != widget.item['key'] ||
+        old.item['photo'] != widget.item['photo']) {
+      retry = 0;
+      recovery = null;
+    }
+  }
+
   static final panoramas = <String, Future<Json?>>{};
   Future<Json?> panorama(String key) {
     if (panoramas.length > 24) panoramas.remove(panoramas.keys.first);
@@ -89,14 +117,25 @@ class _Artwork extends State<Artwork> {
     return show(urls, 0);
   }
 
-  Widget show(List<String> urls, int i) {
+  Widget show(List<String> urls, int i, {bool recovered = false}) {
+    if (i >= urls.length &&
+        !recovered &&
+        retry == 0 &&
+        sid(widget.item) != null) {
+      return FutureBuilder<List<String>>(
+        future: recovery ??= recover(urls),
+        builder: (_, snap) => snap.connectionState == ConnectionState.done
+            ? show(snap.data ?? [], 0, recovered: true)
+            : const ColoredBox(color: Color(0xff152446)),
+      );
+    }
     if (i >= urls.length)
       return ColoredBox(
         color: const Color(0xff172443),
         child: Center(
           child: IconButton(
             tooltip: 'Загрузить постер повторно',
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white70),
+            icon: const FittedBox(child: LuxPet(size: 40)),
             onPressed: () => setState(() => retry++),
           ),
         ),
@@ -115,7 +154,9 @@ class _Artwork extends State<Artwork> {
                 480,
               ),
         null,
-        retry == 0 ? CachedNetworkImageProvider(url) : NetworkImage(url),
+        retry == 0 && !recovered
+            ? CachedNetworkImageProvider(url)
+            : NetworkImage(url),
       ),
       fit: BoxFit.cover,
       alignment: widget.banner ? const Alignment(0, -.65) : Alignment.center,
@@ -135,7 +176,7 @@ class _Artwork extends State<Artwork> {
               builder: (_, v, body) => Opacity(opacity: v, child: body),
               child: child,
             ),
-      errorBuilder: (_, e, s) => show(urls, i + 1),
+      errorBuilder: (_, e, s) => show(urls, i + 1, recovered: recovered),
     );
   }
 }

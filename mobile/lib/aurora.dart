@@ -8,7 +8,7 @@ abstract final class Aurora {
       blue = Color(0xff65ccff),
       royal = Color(0xff315bff),
       ink = Color(0xfff5f8ff),
-      secondary = Color(0xffa5b4cc);
+      secondary = Color(0xffb9c8de);
   static const inset = 18.0;
   static const title = TextStyle(
     fontFamily: 'Manrope',
@@ -196,7 +196,7 @@ class FrostRating extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Flake(16),
+              const Icon(Icons.star_rounded, size: 17, color: gold),
               const SizedBox(width: 3),
               Text(
                 '$score',

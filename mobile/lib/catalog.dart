@@ -11,7 +11,7 @@ const vost = 'https://api.animevost.org/v1';
 const graph = r'''query Catalog($page:Int!, $search:String){
  Page(page:$page, perPage:20){
  media(type:ANIME,isAdult:false,search:$search,sort:POPULARITY_DESC){
- id title{romaji english native} coverImage{extraLarge large} seasonYear status format genres episodes averageScore description(asHtml:false)
+ id idMal title{romaji english native} coverImage{extraLarge large} seasonYear status format genres episodes averageScore description(asHtml:false)
  }}}''';
 
 Future<List<Json>> fetch(
@@ -83,6 +83,7 @@ Future<List<Json>> fetch(
     final result = parse(s, jsonDecode(await utf8.decoder.bind(res).join()));
     if (s == Source.shiki && result.isNotEmpty) {
       await enhance(result);
+      result.removeWhere((v) => v['excluded'] == true);
     }
     return result;
   } finally {
@@ -101,7 +102,8 @@ List<Json> parse(Source s, dynamic raw) {
       : raw['data'];
   return [
     for (final Json r in rows)
-      if (r['age_rating']?['is_adult'] != true &&
+      if (animeRecord(r) &&
+          r['age_rating']?['is_adult'] != true &&
           !['rx', 'r_plus'].contains(r['rating']) &&
           !RegExp(
             'хентай|hentai|эротика|18\\+',
@@ -186,7 +188,12 @@ Json normalize(Source s, Json r) {
         panorama is String &&
         panorama.startsWith('/storage/'))
       'wide': Uri.parse(libria).resolve(panorama).toString(),
-    'photo': photo.replaceFirst('http://', 'https://'),
+    'photo': photo
+        .replaceFirst('http://', 'https://')
+        .replaceFirst(
+          'https://shikimori.io/uploads/poster/',
+          'https://img.shikiimg.com/uploads/poster/',
+        ),
     if (s == Source.list) 'backup': r['coverImage']?['large'],
     if (s == Source.vost) 'backup': r['urlImagePreview'],
     if (s == Source.libria && r['poster']?['optimized']?['src'] != null)
@@ -236,20 +243,28 @@ bool playable(Json item) => RegExp(r'^(libria|vost):').hasMatch(item['key']);
 Map<String, (int, int)> episodeCuts(Map row) {
   final result = <String, (int, int)>{};
   for (final e in const {'opening': 'опенинг', 'ending': 'эндинг'}.entries) {
-    final mark = row[e.key];
+    final mark = row[e.key] ?? row['markers']?[e.key];
     if (mark is! Map) continue;
-    final a = mark['start'], b = mark['stop'];
-    if (a is int && b is int && a >= 0 && b > a) result[e.value] = (a, b);
+    final a = mark['start'], b = mark['stop'] ?? mark['end'];
+    if (a is num && b is num && a >= 0 && b > a)
+      result[e.value] = (a.floor(), b.ceil());
   }
   return result;
 }
 
+final episodeInfo = Expando<Json>();
 typedef Episode = ({
   Map<String, (int, int)> cuts,
   String name,
   String? still,
   Map<String, Uri> streams,
 });
+
+class Unavailable implements Exception {
+  final String reason;
+  const Unavailable(this.reason);
+}
+
 Future<List<Episode>> episodes(Json item) async {
   final id = int.parse(item['key'].split(':').last);
   final isVost = item['key'].startsWith('vost:');
@@ -267,7 +282,14 @@ Future<List<Episode>> episodes(Json item) async {
     }
     final res = await req.close();
     if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
-    return playlist(jsonDecode(await utf8.decoder.bind(res).join()), isVost);
+    final payload = jsonDecode(await utf8.decoder.bind(res).join());
+    if (payload is Map) {
+      if (payload['is_blocked_by_geo'] == true)
+        throw const Unavailable('Просмотр недоступен в регионе');
+      if (payload['is_blocked_by_copyrights'] == true)
+        throw const Unavailable('Показ ограничен правообладателем');
+    }
+    return playlist(payload, isVost);
   } finally {
     client.close(force: true);
   }
@@ -278,7 +300,9 @@ List<Episode> playlist(dynamic raw, bool isVost) {
       (raw['is_blocked_by_geo'] == true ||
           raw['is_blocked_by_copyrights'] == true))
     return [];
-  final List rows = isVost ? raw : raw['episodes'];
+  final List rows = isVost
+      ? (raw is List ? raw : raw['data'])
+      : raw['episodes'] ?? [];
   if (!isVost) rows.sort((a, b) => a['ordinal'].compareTo(b['ordinal']));
   final result = <Episode>[];
   for (final r in rows) {
@@ -294,6 +318,13 @@ List<Episode> playlist(dynamic raw, bool isVost) {
           ? (key == 'hd' ? 'HD' : 'SD')
           : key.substring(4) + 'p';
       streams[quality] = url.replace(scheme: 'https');
+    }
+    if (streams.isNotEmpty) {
+      episodeInfo[streams] = {
+        'name': isVost ? null : r['name'],
+        'seconds': r['duration'],
+        'published': r['published_at'],
+      };
     }
     if (streams.isNotEmpty)
       result.add((
@@ -352,6 +383,7 @@ List<List<Json>> parseDiscovery(Json data) {
   for (final name in ['popular', 'watching', 'best', 'soon']) {
     final rows = <Json>[];
     for (final r in data[name] ?? []) {
+      if (!animeRecord(r)) continue;
       final item = normalize(Source.shiki, {
         ...r,
         'image': {'original': r['poster']?['originalUrl']},
@@ -426,6 +458,10 @@ Future<void> enhance(List<Json> rows) async {
     for (final r in data['animes']) {
       final row = rows.where((v) => v['key'] == 'shiki:${r["id"]}').firstOrNull;
       if (row == null) continue;
+      if (!animeRecord(r)) {
+        row['excluded'] = true;
+        continue;
+      }
       row['aliases'] = [r['japanese'], ...?r['synonyms']];
       row['duration'] = r['duration'];
       row['rating'] = r['rating'];
@@ -459,24 +495,45 @@ List<Json> mixReleases(List<List<Json>> sources) {
     for (final list in sources) {
       if (i >= list.length) continue;
       final item = list[i];
-      if (seen.add(item['key'])) result.add(item);
+      if (seen.add(item['key']) && !result.any((v) => sameRelease(item, v)))
+        result.add(item);
     }
   }
   return result;
 }
 
 bool sameRelease(Json a, Json b) {
+  final x = sid(a), y = sid(b);
+  if (x != null && y != null && x != y) return false;
+  final ay = int.tryParse('${a["year"]}'), by = int.tryParse('${b["year"]}');
+  if (ay != null && by != null && ay != by) return false;
+  final sa = seasonNumber(a), sb = seasonNumber(b);
+  if (sa != null && sb != null && sa != sb) return false;
+  bool film(Json v) => const [
+    'MOVIE',
+    'ФИЛЬМ',
+    'ПОЛНОМЕТРАЖНЫЙ ФИЛЬМ',
+    'ПОЛНОМЕТРАЖНЫЙ',
+  ].contains(v['format']);
+  if ((a['format'] ?? '') != '' &&
+      (b['format'] ?? '') != '' &&
+      film(a) != film(b))
+    return false;
+  if (x != null && x == y) return true;
+  if ((sa ?? 1) != (sb ?? 1)) return false;
+
   String clean(String s) => s
       .replaceFirst(RegExp(r'\s*\[[^\]]*\]$'), '')
       .toLowerCase()
       .replaceAll('ё', 'е')
       .replaceAll(RegExp(r'[^a-zа-я0-9]'), '');
-  Set<String> names(Json r) => [r['title'], r['alt']]
-      .whereType<String>()
-      .expand((v) => v.split(' / '))
-      .map(clean)
-      .where((v) => v.isNotEmpty)
-      .toSet();
+  Set<String> names(Json r) =>
+      [r['title'], r['alt'], ...?(r['aliases'] as List?)]
+          .whereType<String>()
+          .expand((v) => v.split(' / '))
+          .map(clean)
+          .where((v) => v.isNotEmpty)
+          .toSet();
   return RegExp(r'^\d{4}$').hasMatch('${a['year']}') &&
       a['year'] == b['year'] &&
       names(a).intersection(names(b)).isNotEmpty;
@@ -486,11 +543,8 @@ typedef Release = ({Json item, List<Episode> parts});
 Future<Release?> resolveRelease(Json item) async {
   Future<Release?> attempt(Source s) async {
     try {
-      final choices = playable(item)
-          ? [item]
-          : (await fetch(s, item['title'], 1).timeout(
-              const Duration(seconds: 7),
-            )).where((r) => sameRelease(item, r)).toList();
+      final matched = playable(item) ? item : await findTitle(item, s);
+      final choices = [if (matched != null) matched];
       if (choices.length != 1) return null;
       final parts = await episodes(
         choices.single,
@@ -579,23 +633,24 @@ String genresLabel(Json item) => ((item['genres'] as List?) ?? [])
 String? sid(Json item) => item['key'].toString().startsWith('shiki:')
     ? item['key'].split(':').last
     : item['sid']?.toString();
-Future<Json?> findTitle(Json item, Source source) async {
+Future<Json?> findTitle(Json item, Source source, {bool report = false}) async {
   if (item['key'].toString().startsWith('${source.name}:')) return item;
   try {
-    final rows = await fetch(
-      source,
+    for (final term in {
       titleOnly(item),
-      1,
-    ).timeout(const Duration(seconds: 9));
-    final found = rows
-        .where(
-          (r) => sid(item) != null && sid(r) != null
-              ? sid(item) == sid(r)
-              : sameRelease(item, r),
-        )
-        .toList();
-    if (found.length == 1) return found.first;
-  } catch (_) {}
+      if (item['alt'] is String) item['alt'] as String,
+    }.where((v) => v.isNotEmpty)) {
+      final rows = await fetch(
+        source,
+        term,
+        1,
+      ).timeout(const Duration(seconds: 9));
+      final found = rows.where((r) => sameRelease(item, r)).toList();
+      if (found.length == 1) return found.first;
+    }
+  } catch (_) {
+    if (report) rethrow;
+  }
   return null;
 }
 
@@ -604,7 +659,7 @@ Future<Json> credits(Json item) async {
     final id = sid(item) ?? sid(await findTitle(item, Source.shiki) ?? {});
     if (id == null || int.tryParse(id) == null) return {};
     final data = await shikiGraph(
-      '{animes(ids:"$id",censored:true){id description studios{name} personRoles{rolesRu person{russian name}}}}',
+      '{animes(ids:"$id",censored:true){id name description rating episodes episodesAired duration status studios{id name} genres{russian} scoresStats{score count} statusesStats{status count} personRoles{rolesRu person{russian name poster{mainUrl}}} related{relationRu anime{id name russian kind status rating episodes score airedOn{year} poster{mainUrl}}} videos{kind url}}}',
     ).timeout(const Duration(seconds: 8));
     final Json row = data['animes'].first;
     final people = <String>[];
@@ -625,7 +680,9 @@ Future<Json> credits(Json item) async {
       if (names.isNotEmpty) people.add('$role · ${names.take(3).join(", ")}');
     }
     return {
+      ...row,
       'sid': id,
+      'companies': row['studios'],
       'info': row['description'],
       'people': people,
       'studios': [for (final v in row['studios'] ?? []) v['name']],
@@ -641,4 +698,112 @@ int? seasonNumber(Json r) {
     caseSensitive: false,
   ).firstMatch('${r["title"]} ${r["alt"] ?? ""}');
   return m == null ? null : int.tryParse(m[1] ?? m[2]!);
+}
+
+bool animeRecord(Json r) {
+  final kind =
+      (r['kind'] ??
+              r['format'] ??
+              (r['type'] is Map ? r['type']['value'] : r['type']) ??
+              '')
+          .toString()
+          .toLowerCase();
+  if (r['isAdult'] == true ||
+      ['rx', 'r_plus'].contains(r['rating']) ||
+      r['isAnime'] == false)
+    return false;
+  if (kind.isNotEmpty &&
+      !const {
+        'tv',
+        'tv_short',
+        'tv_special',
+        'special',
+        'movie',
+        'ova',
+        'ona',
+        'oav',
+        'тв',
+        'тв-спешл',
+        'спешл',
+        'фильм',
+        'полнометражный фильм',
+        'полнометражный',
+        'сериал',
+        'web',
+        'спецвыпуск',
+        'специальный выпуск',
+      }.contains(kind))
+    return false;
+  final tags = [
+    r['genre'],
+    r['genres'],
+    r['tags'],
+    r['category'],
+    r['mediaType'],
+    r['title'],
+    r['russian'],
+    r['name'],
+  ].join(' ');
+  return !RegExp(
+    r'live[ -]?action|documentary|документальн|дорама|игровой фильм|реалити-шоу|телепередача|motion comic',
+    caseSensitive: false,
+  ).hasMatch(tags);
+}
+
+Future<List<Json>> verifiedFeed(List<Json> rows) async {
+  final ids = rows
+      .map(sid)
+      .whereType<String>()
+      .where((x) => int.tryParse(x) != null)
+      .toSet();
+  final verified = <Json>[];
+  if (ids.isNotEmpty) {
+    try {
+      final data = await shikiGraph(
+        '{animes(ids:"${ids.join(",")}",limit:50,censored:true){id name russian kind rating status episodes score airedOn{year} genres{russian}}}',
+      ).timeout(const Duration(seconds: 7));
+      for (final a in parseDiscovery({'popular': data['animes']}).first) {
+        final r = rows
+            .where((v) => sid(v) == sid(a) && sameRelease(v, a))
+            .firstOrNull;
+        if (r != null)
+          verified.add({...r, 'genres': a['genres'], 'verified': true});
+      }
+    } catch (_) {}
+  }
+  // Unlinked providers must match a unique anime by title, year and format.
+  final pending = rows
+      .where((r) => sid(r) == null && animeRecord(r) && titleOnly(r).isNotEmpty)
+      .toList();
+  for (int start = 0; start < pending.length; start += 6) {
+    final batch = pending.skip(start).take(6).toList();
+    final fields = [
+      for (final (i, v) in batch.indexed)
+        'q$i:animes(search:${jsonEncode(titleOnly(v))},limit:5,censored:true){id name russian kind rating status episodes score airedOn{year} genres{russian}}',
+    ];
+    try {
+      final data = await shikiGraph(
+        '{${fields.join(" ")}}',
+      ).timeout(const Duration(seconds: 6));
+      for (final (i, v) in batch.indexed) {
+        final found = parseDiscovery({
+          'popular': data['q$i'],
+        }).first.where((a) => sameRelease(a, v)).toList();
+        if (found.length == 1)
+          verified.add({
+            ...v,
+            'sid': sid(found.single),
+            'genres': found.single['genres'],
+            'verified': true,
+          });
+      }
+    } catch (_) {
+      break;
+    }
+  }
+  final byKey = {for (final v in verified) v['key']: v};
+  return [
+    for (final v in rows)
+      if (byKey.containsKey(v['key'])) byKey[v['key']]!,
+  ];
 }

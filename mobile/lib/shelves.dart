@@ -186,15 +186,17 @@ class _ShelfPage extends State<ShelfPage> {
                                   for (int n = 1; n <= 10; n++)
                                     PopupMenuItem(
                                       value: n,
-                                      child: Text('$n / 10'),
+                                      child: FrostRating('$n / 10'),
                                     ),
                                 ],
                                 child: Padding(
                                   padding: const EdgeInsets.all(14),
-                                  child: Text(
-                                    '${l.p.getInt(l.key(k)) ?? "Оценить"}',
-                                    style: const TextStyle(color: ice),
-                                  ),
+                                  child: l.p.getInt(l.key(k)) != null
+                                      ? FrostRating(l.p.getInt(l.key(k)))
+                                      : const Text(
+                                          'Оценить',
+                                          style: TextStyle(color: ice),
+                                        ),
                                 ),
                               ),
                             ],

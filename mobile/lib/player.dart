@@ -379,6 +379,8 @@ class _Player extends State<Player> {
         cloud.number('done:$key', 0, send: false);
         completed = false;
       }
+      cloud.number('runtime:$progressKey', v.duration.inSeconds, send: false);
+      if (v.isCompleted) cloud.number('watched:$progressKey', 1, send: false);
       cloud.number(progressKey, v.isCompleted ? 0 : seconds);
     }
   }

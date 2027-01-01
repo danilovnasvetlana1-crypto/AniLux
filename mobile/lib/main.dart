@@ -5,7 +5,7 @@ import 'shelves.dart';
 import 'schedule.dart';
 import 'resume.dart';
 import 'explore.dart';
-import 'title_page.dart';
+import 'work.dart';
 import 'artwork.dart';
 import 'leaderboard.dart';
 import 'winter.dart';
@@ -17,7 +17,6 @@ import 'hub.dart';
 import 'member.dart';
 import 'account.dart';
 import 'dart:math';
-import 'package:flutter/services.dart';
 import 'community.dart';
 import 'design.dart';
 import 'dart:convert';
@@ -141,6 +140,10 @@ class _Home extends State<Home> {
     super.initState();
     lifecycle;
     rotate();
+    for (final k in ['popular', 'libria', 'vost']) {
+      final old = cloud.key('cache.$k');
+      if (widget.prefs.containsKey(old)) widget.prefs.remove(old);
+    }
     final savedFilters = widget.prefs.getString(cloud.key('catalogPrefs'));
     if (savedFilters != null) {
       final f = jsonDecode(savedFilters);
@@ -328,9 +331,9 @@ class _Home extends State<Home> {
           ListTile(
             leading: const Icon(Icons.system_update),
             title: Text(
-              buildNumber > 19
+              buildNumber > 20
                   ? 'В репозитории новая версия'
-                  : 'AniLux Frost · 3.4.2 · Сборки GitHub',
+                  : 'AniLux Frost · 3.5.0 · Сборки GitHub',
             ),
             onTap: openUpdates,
           ),
@@ -885,7 +888,7 @@ class _Home extends State<Home> {
             ? year
             : '${const {"Зима": "winter", "Весна": "spring", "Лето": "summer", "Осень": "fall"}[season]}_${year ?? DateTime.now().year}',
         minScore: minimum,
-        order: sort,
+        order: q.isEmpty ? sort : "popularity",
         status: released
             ? "released"
             : soon
@@ -898,6 +901,29 @@ class _Home extends State<Home> {
       ).timeout(const Duration(seconds: 20)),
       store: false,
     );
+    if (q.isNotEmpty) {
+      rankResults(rows, q);
+      if (rows.isEmpty &&
+          n == 1 &&
+          current == Source.shiki &&
+          RegExp(r'^[a-zA-Z ]+$').hasMatch(q)) {
+        final ru = reverseLatin(q);
+        try {
+          final alt = await fetch(
+            current,
+            ru,
+            1,
+            genre: genre,
+            season: year,
+            minScore: minimum,
+            movies: films,
+            rated: high,
+          ).timeout(const Duration(seconds: 8));
+          rankResults(alt, q);
+          rows.addAll(alt);
+        } catch (_) {}
+      }
+    }
     if (rows.isEmpty && q.isNotEmpty && n == 1 && current == Source.shiki) {
       final pool = [
         ...history,
@@ -924,7 +950,9 @@ class _Home extends State<Home> {
     return rows;
   }
 
+  int revision = 0;
   void reload(int n) => setState(() {
+    revision++;
     extra = [];
     busyMore = false;
     ended = false;
@@ -1010,7 +1038,11 @@ class _Home extends State<Home> {
         cache
             .load(
               s.name,
-              () => fetch(s, '', 1).timeout(const Duration(seconds: 20)),
+              () => fetch(
+                s,
+                '',
+                1,
+              ).then(verifiedFeed).timeout(const Duration(seconds: 20)),
             )
             .catchError((_) => <Json>[]),
     ]);
@@ -1118,7 +1150,7 @@ class _Home extends State<Home> {
         );
         rows.addAll(page.whereType<Json>());
       }
-      return rows;
+      return verifiedFeed(rows);
     } catch (_) {
       return [];
     }
@@ -1127,304 +1159,29 @@ class _Home extends State<Home> {
   Future<List<Json>>? weekly;
   Future<List<Json>>? month, allTime;
   void detail(Json item, {String? heroTag}) {
-    final details = TitleData(item);
-    final p = widget.prefs;
-    final key = item['key'];
-    void rate(BuildContext ctx, StateSetter refresh) => showDialog(
-      context: ctx,
-      builder: (c) => SimpleDialog(
-        title: const Text('Оценить'),
-        children: [
-          Wrap(
-            alignment: WrapAlignment.center,
-            children: [
-              for (int i = 1; i <= 10; i++)
-                TextButton(
-                  onPressed: () {
-                    cloud.number('score$key', i);
-                    if (cloud.id != null) rateOnline(ctx, key, i);
-                    Navigator.pop(c);
-                    refresh(() {});
-                  },
-                  child: Text('$i'),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, refresh) {
-            void toggle() {
-              setState(() {
-                if (has(item)) {
-                  saved.removeWhere((row) => row['key'] == key);
-                } else {
-                  saved.insert(0, item);
-                  quest('list');
-                }
-              });
-              libraryUpdates.value++;
-              cloud.list('saved', saved);
-              refresh(() {});
+        builder: (_) => AnimeView(
+          item,
+          cloud,
+          detail,
+          (release) {
+            if (mounted) {
+              remember(release);
+              quest('play');
             }
-
-            Widget action(IconData icon, String label, VoidCallback fn) =>
-                Expanded(
-                  child: box(
-                    Column(
-                      children: [
-                        Icon(icon, size: 19),
-                        const SizedBox(height: 5),
-                        Text(
-                          label,
-                          style: const TextStyle(fontSize: 11),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                    tap: fn,
-                    pad: 10,
-                  ),
-                );
-            return Scaffold(
-              body: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  Stack(
-                    children: [
-                      SizedBox(
-                        height: MediaQuery.sizeOf(ctx).height * .56,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (heroTag == null)
-                              cover(item)
-                            else
-                              Hero(tag: heroTag, child: cover(item)),
-                            const DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.black54,
-                                    Colors.transparent,
-                                    Colors.black45,
-                                    bg,
-                                  ],
-                                  stops: [0, .28, .6, 1],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SafeArea(
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: IconButton.filled(
-                            style: IconButton.styleFrom(
-                              backgroundColor: Colors.black54,
-                              foregroundColor: Colors.white,
-                            ),
-                            onPressed: () => Navigator.pop(ctx),
-                            icon: const Icon(Icons.chevron_left),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: 8,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            box(
-                              Text(
-                                '${item["ongoing"] == true ? "🟢 ОНГОИНГ   ·   " : ""}${item["format"]}'
-                                    .toUpperCase(),
-                                style: caption.copyWith(
-                                  color: Colors.white,
-                                  letterSpacing: 1.4,
-                                ),
-                              ),
-                              color: Colors.black54,
-                              pad: 6,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              item['title'],
-                              style: heading.copyWith(
-                                fontSize: 28,
-                                height: 1.1,
-                              ),
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (item['alt'] != null)
-                              Text(
-                                item['alt'],
-                                style: caption,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Wrap(
-                          spacing: 10,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            if (p.containsKey(cloud.key('score$key')))
-                              box(
-                                FrostRating(p.getInt(cloud.key('score$key'))),
-                                color: const Color(0xff201830),
-                                pad: 7,
-                              ),
-                            if ((item['score'] ?? 0) > 0)
-                              FrostRating(item['score']),
-                            Text(
-                              item['meta']
-                                  .toString()
-                                  .split(String.fromCharCode(9733))
-                                  .first,
-                              style: caption,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 5,
-                          children: [
-                            for (final g in (item['genres'] ?? []).take(4))
-                              box(
-                                Text(
-                                  '$g',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: muted,
-                                  ),
-                                ),
-                                pad: 7,
-                                radius: 8,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            love(item);
-                            refresh(() {});
-                          },
-                          icon: Icon(
-                            loved(item)
-                                ? Icons.favorite
-                                : Icons.favorite_outline,
-                            color: coral,
-                          ),
-                          label: Text(
-                            loved(item) ? 'В избранном' : 'В избранное',
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: () => pickList(ctx, cloud, item),
-                          icon: const Icon(Icons.bookmarks_outlined),
-                          label: const Text('Категория в библиотеке'),
-                        ),
-                        TitlePanel(
-                          details,
-                          onPlay: (release) {
-                            if (mounted) {
-                              remember(release);
-                              quest('play');
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            action(
-                              has(item)
-                                  ? Icons.bookmark
-                                  : Icons.bookmark_add_outlined,
-                              has(item) ? 'В списке' : 'В список',
-                              toggle,
-                            ),
-                            const SizedBox(width: 7),
-                            action(
-                              Icons.ac_unit,
-                              'Оценить',
-                              () => rate(ctx, refresh),
-                            ),
-                            const SizedBox(width: 7),
-                            action(
-                              Icons.download_outlined,
-                              'Скачать',
-                              () => unavailable(ctx, 'Скачать'),
-                            ),
-                            const SizedBox(width: 7),
-                            action(Icons.ios_share, 'Поделиться', () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: item['title']),
-                              );
-                              if (ctx.mounted)
-                                ScaffoldMessenger.of(ctx).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Название скопировано'),
-                                  ),
-                                );
-                            }),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: box(
-                                const Center(child: Text('⊞  В подборку')),
-                                tap: toggle,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: box(
-                                const Center(
-                                  child: Text(
-                                    '♧  Смотреть вместе',
-                                    style: TextStyle(fontSize: 12),
-                                  ),
-                                ),
-                                tap: () => pushPage(ctx, RoomPage(item)),
-                              ),
-                            ),
-                          ],
-                        ),
-                        MoreInfo(item, detail),
-                        Comments(item),
-                        const SizedBox(height: 40),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
           },
+          () => bookmark(item),
+          () => love(item),
+          () => has(item),
+          () => loved(item),
+          heroTag,
         ),
       ),
-    );
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   Widget poster(Json row) =>
@@ -1432,10 +1189,12 @@ class _Home extends State<Home> {
 
   Widget grid(List<Json> rows, {bool paging = false}) => LayoutBuilder(
     builder: (_, c) {
-      final columns = max(3, (c.maxWidth / 145).floor());
+      final columns = max(2, (c.maxWidth / 120).floor());
 
       return CustomScrollView(
-        key: PageStorageKey('$tab/$source/$query/$libraryTab/$listView'),
+        key: PageStorageKey(
+          '$tab/${tab == 1 ? revision : 0}/$source/$query/$libraryTab/$listView/$sort/$genre/$year',
+        ),
         slivers: [
           if (tab == 1 && listView)
             SliverList.builder(
@@ -1577,7 +1336,7 @@ class _Home extends State<Home> {
       final data = await discover().timeout(const Duration(seconds: 12));
       if (data.first.isNotEmpty) {
         widget.prefs.setString(
-          cloud.key('cache.popular'),
+          cloud.key('cache35.popular'),
           jsonEncode(data.first),
         );
         if (mounted) warmArtwork(context, data.first);
@@ -1886,7 +1645,7 @@ class _Home extends State<Home> {
             tooltip: 'Уведомления',
             onPressed: inbox,
             icon: Badge(
-              isLabelVisible: alerts.isNotEmpty || buildNumber > 19,
+              isLabelVisible: alerts.isNotEmpty || buildNumber > 20,
               child: const Icon(Icons.notifications_none_rounded),
             ),
           ),
@@ -2392,7 +2151,9 @@ class _Home extends State<Home> {
                         ].contains(r['format']))),
           )
           .toList();
-      if (source != Source.shiki) {
+      if (query.isNotEmpty) {
+        rankResults(rows, query);
+      } else if (source != Source.shiki) {
         if (sort == 'ranked')
           rows.sort((a, b) => b['score'].compareTo(a['score']));
         if (sort == 'aired_on')
@@ -2403,7 +2164,11 @@ class _Home extends State<Home> {
       final pages =
           query.isEmpty || source == Source.list || source == Source.shiki;
       final popular =
-          source == Source.shiki && !ongoing && !soon && sort == 'popularity';
+          query.isEmpty &&
+          source == Source.shiki &&
+          !ongoing &&
+          !soon &&
+          sort == 'popularity';
       return Column(
         children: [
           Padding(
@@ -2516,7 +2281,7 @@ class _Home extends State<Home> {
                 ),
                 Glow('Новинки', Icons.bolt, fresh, () => mode(2)),
                 Glow('Скоро', Icons.calendar_month, soon, () => mode(3)),
-                Glow('Оценка 9+', Icons.ac_unit, high, () {
+                Glow('Оценка 9+', Icons.star_rounded, high, () {
                   high = !high;
                   reload(1);
                 }),
@@ -2557,7 +2322,7 @@ class _Home extends State<Home> {
                   onPressed: sortBy,
                   icon: const Icon(Icons.swap_vert, size: 17),
                   label: Text(
-                    sorts[sort]!,
+                    query.isNotEmpty ? 'По совпадению' : sorts[sort]!,
                     style: const TextStyle(color: skyBlue),
                   ),
                 ),

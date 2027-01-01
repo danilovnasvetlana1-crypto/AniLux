@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'catalog.dart';
@@ -17,19 +19,72 @@ List<Json> parseCalendar(List raw) {
   for (final v in raw) {
     final d = DateTime.tryParse(v['next_episode_at'] ?? '');
     final a = v['anime'];
-    if (d == null || a is! Json || ['rx', 'r_plus'].contains(a['rating']))
+    if (d == null ||
+        a is! Json ||
+        !animeRecord(a) ||
+        ['rx', 'r_plus'].contains(a['rating']))
       continue;
     rows.add({
       ...normalize(Source.shiki, a),
       'at': d.millisecondsSinceEpoch,
       'next': v['next_episode'],
+      if (v['postponed'] == true) 'postponed': true,
+      if (v['duration'] is int) 'seconds': v['duration'],
     });
   }
   return rows..sort((a, b) => air(a).compareTo(air(b)));
 }
 
-Future<List<Json>> calendar() async =>
-    parseCalendar(await getPublic(Uri.parse('$shiki/api/calendar')));
+List<Json> mergeCalendar(List<Json> old, List<Json> fresh, DateTime now) {
+  final merged = <String, Json>{};
+  for (final r in [...old.where((r) => day(air(r)) == day(now)), ...fresh]) {
+    final key = '${r["key"]}/${r["next"] ?? r["at"]}';
+    final prev = merged[key];
+    merged[key] = {
+      ...r,
+      if (prev != null && prev['at'] != r['at'] && air(r).isAfter(air(prev)))
+        'postponed': true,
+    };
+  }
+  return merged.values.toList()..sort((a, b) => air(a).compareTo(air(b)));
+}
+
+Future<List<Json>>? pendingCalendar;
+Future<List<Json>> calendar() =>
+    pendingCalendar ??= _calendar().whenComplete(() => pendingCalendar = null);
+Future<List<Json>> _calendar() async {
+  final p = await SharedPreferences.getInstance();
+  const key = 'air.v35';
+  final now = DateTime.now();
+  final old = List<Json>.from(jsonDecode(p.getString(key) ?? '[]'));
+  try {
+    final rows = parseCalendar(
+      await getPublic(Uri.parse('$shiki/api/calendar')),
+    );
+    final all = mergeCalendar(old, rows, now);
+    final today = all.where((r) => day(air(r)) == day(now)).toList();
+    if (today.isNotEmpty) await enhance(today.take(50).toList());
+    await p.setString(key, jsonEncode(all));
+    return all;
+  } catch (_) {
+    if (old.isEmpty) rethrow;
+    return old.where((r) => !day(air(r)).isBefore(day(now))).toList();
+  }
+}
+
+String releaseStatus(Json r, DateTime now) {
+  final d = air(r);
+  if (r['postponed'] == true && d.isAfter(now)) return 'Перенесено';
+  final m = (d.difference(now).inSeconds / 60).ceil();
+  if (m > 0)
+    return m < 60 ? 'Через $m мин' : 'Через ${m ~/ 60} ч ${m % 60} мин';
+  if (r['seconds'] is int &&
+      r['seconds'] > 0 &&
+      now.isAfter(d.add(Duration(seconds: r['seconds']))))
+    return 'Эфир завершён · озвучка не подтверждена';
+  return 'Время эфира наступило';
+}
+
 const filters = [
   'Все аниме',
   'Мой список',
@@ -232,14 +287,15 @@ class _Schedule extends State<Schedule> {
       var rows = all
           .where((r) => day(air(r)) == selected && matches(r))
           .toList();
+      final total = rows.length;
       final fallback = widget.compact && rows.isEmpty;
       if (fallback)
-        rows = all.where((r) => air(r).isAfter(now)).take(3).toList();
+        rows = all.where((r) => air(r).isAfter(now)).take(6).toList();
       if (widget.compact && !fallback)
         rows = [
           ...rows.where((r) => air(r).isAfter(now)),
           ...rows.where((r) => !air(r).isAfter(now)).toList().reversed,
-        ].take(3).toList()..sort((a, b) => air(a).compareTo(air(b)));
+        ].take(6).toList()..sort((a, b) => air(a).compareTo(air(b)));
       final widgets = <Widget>[
         if (widget.compact)
           InkWell(
@@ -248,7 +304,9 @@ class _Schedule extends State<Schedule> {
               children: [
                 Expanded(
                   child: SparkTitle(
-                    fallback ? 'Ближайшие серии' : 'Новые серии сегодня',
+                    fallback
+                        ? 'Ближайшие серии'
+                        : 'Новые серии сегодня · $total',
                   ),
                 ),
                 const Icon(Icons.chevron_right),
@@ -278,9 +336,13 @@ class _Schedule extends State<Schedule> {
           widgets.add(Text(group, style: heading));
         last = group;
         final min = d.difference(now).inSeconds;
-        final wait = (min / 60).ceil();
+
         widgets.add(
           Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(17),
+              side: const BorderSide(color: Colors.white10),
+            ),
             color: panel,
             margin: const EdgeInsets.symmetric(vertical: 6),
             clipBehavior: Clip.antiAlias,
@@ -313,16 +375,20 @@ class _Schedule extends State<Schedule> {
                               if (seasonNumber(r) != null)
                                 'Сезон ${seasonNumber(r)}',
                               if (r['next'] != null) 'Серия ${r["next"]}',
-                              stamp(d),
+                              day(d) == day(now)
+                                  ? 'Сегодня в ${two(d.hour)}:${two(d.minute)}'
+                                  : stamp(d),
                             ].join(' · '),
                             style: caption,
                           ),
                           Text(
-                            min > 0
-                                ? 'До эфира ${wait ~/ 60} ч ${wait % 60} мин'
-                                : 'Время эфира прошло · перевод не подтверждён',
+                            releaseStatus(r, now),
                             style: caption.copyWith(
-                              color: min > 0 ? ice : muted,
+                              color: r["postponed"] == true && min > 0
+                                  ? Colors.orangeAccent
+                                  : min > 0
+                                  ? ice
+                                  : muted,
                             ),
                           ),
                         ],
