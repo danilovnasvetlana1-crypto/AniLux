@@ -1,3 +1,4 @@
+import 'snow_draw.dart';
 import 'ice_ui.dart';
 import 'showcase.dart';
 import 'search.dart';
@@ -107,8 +108,13 @@ class Home extends StatefulWidget {
 class _Home extends State<Home> {
   late final cloud = libraryFor(widget.prefs, member.value['id']);
   late final lifecycle = AppLifecycleListener(
-    onPause: () => rotation?.cancel(),
+    onPause: () {
+      rotation?.cancel();
+      midnight?.cancel();
+    },
+
     onResume: () {
+      checkDay();
       rotate();
       refreshCloud();
     },
@@ -141,6 +147,7 @@ class _Home extends State<Home> {
   void initState() {
     super.initState();
     lifecycle;
+    checkDay();
     rotate();
     for (final k in ['popular', 'libria', 'vost']) {
       final old = cloud.key('cache.$k');
@@ -180,7 +187,80 @@ class _Home extends State<Home> {
   }
 
   final scroll = ScrollController();
-  Timer? rotation;
+  Timer? rotation, midnight;
+  String bannerDay = today();
+  void checkDay() {
+    midnight?.cancel();
+    final now = DateTime.now();
+    midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      checkDay,
+    );
+    if (bannerDay == today()) return;
+    bannerDay = today();
+    if (carousel.hasClients) carousel.jumpToPage(0);
+    setState(() {
+      feed = loadFeed();
+    });
+    rotate();
+  }
+
+  List<Json> daily(List<List<Json>> sources, List<Json> popular, bool ready) {
+    final key = cloud.key('banner39');
+    final previous = widget.prefs.getStringList(key) ?? <String>[];
+    final pool = mixReleases(
+      sources,
+    ).where((v) => playable(v) && (v['photo'] ?? '').isNotEmpty).toList();
+    if (pool.isEmpty) return [];
+    final byKey = {for (final r in pool) r['key']: r};
+    final picks = previous.firstOrNull == bannerDay
+        ? [
+            for (final id in previous.skip(1))
+              if (byKey[id] != null) byKey[id]!,
+          ]
+        : <Json>[];
+    if (picks.length >= 8) return picks;
+    final random = Random(int.parse(bannerDay.replaceAll('-', '')));
+    final suggested = featured(sources, popular)..shuffle(random);
+    pool.shuffle(random);
+    for (final row in [...suggested.take(3), ...pool]) {
+      if (picks.length >= 8) break;
+      if (!picks.any((v) => identityOf(v) == identityOf(row))) picks.add(row);
+    }
+    if (ready &&
+        (previous.firstOrNull != bannerDay ||
+            previous.length != picks.length + 1)) {
+      widget.prefs.setStringList(key, [
+        bannerDay,
+        for (final v in picks) v['key'] as String,
+      ]);
+    }
+    return picks;
+  }
+
+  Future<void> randomTitle(List<Json> rows) async {
+    final key = cloud.key('lastDraw39');
+    final first = drawNext(rows, widget.prefs.getString(key), Random());
+    if (first == null) {
+      feedbackMessage(context, 'Других аниме нет. Измените фильтры.');
+      return;
+    }
+    void record(Json v) {
+      widget.prefs.setString(key, identityOf(v));
+    }
+
+    record(first);
+    final choice = await showGeneralDialog<Json>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Закрыть',
+      barrierColor: const Color(0xde020812),
+      transitionDuration: Duration.zero,
+      pageBuilder: (_, animation, secondary) => SnowDraw(rows, first, record),
+    );
+    if (choice != null && mounted) detail(choice);
+  }
+
   int banners = 0;
   void rotate() {
     rotation?.cancel();
@@ -976,6 +1056,7 @@ class _Home extends State<Home> {
     lifecycle.dispose();
     cloud.changes.removeListener(restored);
     rotation?.cancel();
+    midnight?.cancel();
     scroll.dispose();
     carousel.dispose();
     debounce?.cancel();
@@ -1569,7 +1650,7 @@ class _Home extends State<Home> {
           if (!mounted) return;
           final pool = groups.first;
           if (pool.isNotEmpty) {
-            detail(pool[Random().nextInt(pool.length)]);
+            randomTitle(pool);
           } else {
             select(1);
           }
@@ -1786,7 +1867,11 @@ class _Home extends State<Home> {
                     initialData: cachedFeed,
                     builder: (_, releases) {
                       if (!releases.hasData) return const AuroraLoading(520);
-                      final top = featured(releases.requireData, popular);
+                      final top = daily(
+                        releases.requireData,
+                        popular,
+                        releases.connectionState == ConnectionState.done,
+                      );
                       banners = top.length;
                       if (top.isEmpty)
                         return Notice(
@@ -2413,9 +2498,7 @@ class _Home extends State<Home> {
                 IcePress(
                   IconButton(
                     tooltip: 'Случайное из найденного',
-                    onPressed: rows.isEmpty
-                        ? null
-                        : () => detail(rows[Random().nextInt(rows.length)]),
+                    onPressed: rows.isEmpty ? null : () => randomTitle(rows),
                     icon: const Icon(Icons.shuffle_rounded),
                   ),
                   active: false,

@@ -353,8 +353,8 @@ class Feature extends StatelessWidget {
                     if ((item['score'] ?? 0) > 0) FrostRating(item['score']),
                     if ((item['year'] ?? '') != '')
                       Text(item['year'], style: caption),
-                    if (item['episodeCount'] != null)
-                      Text('${item["episodeCount"]} сер.', style: caption),
+                    if (episodeLabel(item) case final String label)
+                      Text(label, style: caption),
                     if (item['statusLabel'] != null)
                       Text(
                         item['statusLabel'],

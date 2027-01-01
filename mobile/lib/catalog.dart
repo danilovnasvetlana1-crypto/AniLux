@@ -150,6 +150,8 @@ Json normalize(Source s, Json r) {
   final wide = covers is List && covers.isNotEmpty ? covers.first : covers;
   final panorama = wide is Map ? wide['src'] ?? wide['preview'] : null;
   int? total = int.tryParse('$count');
+  int? broadcast = int.tryParse('${r["episodesAired"] ?? r["episodes_aired"]}');
+
   String? statusLabel;
   if (s == Source.vost) {
     final match = RegExp(
@@ -163,7 +165,7 @@ Json normalize(Source s, Json r) {
           : total == null || aired < total
           ? 'Онгоинг'
           : 'Вышел';
-      total ??= aired;
+      broadcast = aired;
     }
   } else if (['anons', 'NOT_YET_RELEASED'].contains(r['status'])) {
     statusLabel = 'Не вышел';
@@ -176,6 +178,7 @@ Json normalize(Source s, Json r) {
   }
   return {
     if (total != null && total > 0) 'episodeCount': total,
+    if (broadcast != null && broadcast > 0) 'aired': broadcast,
     if (statusLabel != null) 'statusLabel': statusLabel,
     if (s == Source.libria &&
         r['shikimori'] is Map &&
@@ -402,7 +405,7 @@ const genreIds = {
   'Сэйнэн': 42,
 };
 const discoveryQuery =
-    r'''{popular:animes(limit:12,order:popularity,censored:true){...Card} watching:animes(limit:20,order:popularity,status:"ongoing",censored:true){...Card statusesStats{status count}} best:animes(limit:12,order:ranked,censored:true){...Card} soon:animes(limit:12,order:popularity,status:"anons",censored:true){...Card}} fragment Card on Anime{ id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl} genres{russian} description}''';
+    r'''{popular:animes(limit:12,order:popularity,censored:true){...Card} watching:animes(limit:20,order:popularity,status:"ongoing",censored:true){...Card statusesStats{status count}} best:animes(limit:12,order:ranked,censored:true){...Card} soon:animes(limit:12,order:popularity,status:"anons",censored:true){...Card}} fragment Card on Anime{ id name russian kind status score episodes episodesAired airedOn{year month day} poster{originalUrl mainUrl} genres{russian} description}''';
 List<List<Json>> parseDiscovery(Json data) {
   final groups = <List<Json>>[];
   for (final name in ['popular', 'watching', 'best', 'soon']) {
@@ -508,7 +511,7 @@ String seasonOf(DateTime date) =>
     '${['winter', 'spring', 'summer', 'fall'][(date.month - 1) ~/ 3]}_${date.year}';
 Future<List<Json>> premieres() async {
   final data = await shikiGraph(
-    '{popular:animes(limit:16,season:"${seasonOf(DateTime.now())}",order:aired_on,status:"ongoing,released",censored:true){id name russian kind status score episodes airedOn{year month day} poster{originalUrl mainUrl}  genres{russian} description}}',
+    '{popular:animes(limit:16,season:"${seasonOf(DateTime.now())}",order:aired_on,status:"ongoing,released",censored:true){id name russian kind status score episodes episodesAired airedOn{year month day} poster{originalUrl mainUrl}  genres{russian} description}}',
   );
   return parseDiscovery(data).first;
 }
@@ -791,14 +794,13 @@ Future<List<Json>> verifiedFeed(List<Json> rows) async {
   if (ids.isNotEmpty) {
     try {
       final data = await shikiGraph(
-        '{animes(ids:"${ids.join(",")}",limit:50,censored:true){id name russian kind rating status episodes score airedOn{year} genres{russian}}}',
+        '{animes(ids:"${ids.join(",")}",limit:50,censored:true){id name russian kind rating status episodes episodesAired score airedOn{year} genres{russian}}}',
       ).timeout(const Duration(seconds: 7));
       for (final a in parseDiscovery({'popular': data['animes']}).first) {
         final r = rows
             .where((v) => sid(v) == sid(a) && sameRelease(v, a))
             .firstOrNull;
-        if (r != null)
-          verified.add({...r, 'genres': a['genres'], 'verified': true});
+        if (r != null) verified.add(verifiedRelease(r, a));
       }
     } catch (_) {}
   }
@@ -810,7 +812,7 @@ Future<List<Json>> verifiedFeed(List<Json> rows) async {
     final batch = pending.skip(start).take(6).toList();
     final fields = [
       for (final (i, v) in batch.indexed)
-        'q$i:animes(search:${jsonEncode(titleOnly(v))},limit:5,censored:true){id name russian kind rating status episodes score airedOn{year} genres{russian}}',
+        'q$i:animes(search:${jsonEncode(titleOnly(v))},limit:5,censored:true){id name russian kind rating status episodes episodesAired score airedOn{year} genres{russian}}',
     ];
     try {
       final data = await shikiGraph(
@@ -820,13 +822,7 @@ Future<List<Json>> verifiedFeed(List<Json> rows) async {
         final found = parseDiscovery({
           'popular': data['q$i'],
         }).first.where((a) => sameRelease(a, v)).toList();
-        if (found.length == 1)
-          verified.add({
-            ...v,
-            'sid': sid(found.single),
-            'genres': found.single['genres'],
-            'verified': true,
-          });
+        if (found.length == 1) verified.add(verifiedRelease(v, found.single));
       }
     } catch (_) {
       break;
@@ -900,4 +896,31 @@ int? openingTarget((int, int)? mark, int position, int duration) {
     return position >= mark.$1 && position < mark.$2 ? mark.$2 : null;
   }
   return duration - position > 90 ? position + 90 : null;
+}
+
+Json verifiedRelease(Json stream, Json anime) => {
+  ...stream,
+  'sid': sid(anime),
+  'genres': anime['genres'],
+  'verified': true,
+  for (final key in [
+    'episodeCount',
+    'aired',
+    'statusLabel',
+    'ongoing',
+    'rating',
+  ])
+    if (anime[key] != null) key: anime[key],
+};
+
+String? episodeLabel(Json row) {
+  final aired = int.tryParse('${row["aired"]}') ?? 0;
+  final total = int.tryParse('${row["episodeCount"]}') ?? 0;
+  if (aired > 0 &&
+      (row['statusLabel'] == 'Онгоинг' ||
+          row['ongoing'] == true ||
+          total == 0)) {
+    return total >= aired ? 'Вышло $aired из $total' : 'Вышло $aired сер.';
+  }
+  return total > 0 ? '$total сер.' : null;
 }

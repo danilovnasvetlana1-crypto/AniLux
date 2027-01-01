@@ -139,7 +139,9 @@ class _ResumeRail extends State<ResumeRail> {
                                 [
                                   if (seasonNumber(r) != null)
                                     'Сезон ${seasonNumber(r)}',
-                                  if (count > 0) 'Серия ${index + 1}',
+                                  if (count > 0 ||
+                                      l.p.containsKey(l.key('last:$k')))
+                                    'Серия ${index + 1}',
                                   if (duration > pos)
                                     'Осталось ${((duration - pos) / 60).ceil()} мин',
                                 ].join(' · '),
@@ -147,11 +149,16 @@ class _ResumeRail extends State<ResumeRail> {
                                 overflow: TextOverflow.ellipsis,
                                 style: caption,
                               ),
-                              if (duration > 0)
+                              if (duration > 0) ...[
+                                const SizedBox(height: 7),
                                 LinearProgressIndicator(
+                                  minHeight: 5,
+                                  borderRadius: BorderRadius.circular(6),
+                                  backgroundColor: Colors.white24,
                                   value: (pos / duration).clamp(0, 1),
                                   color: ice,
                                 ),
+                              ],
                             ],
                           ),
                         ),
