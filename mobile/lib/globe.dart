@@ -90,142 +90,160 @@ class _Globe extends State<Globe> {
       setState(() => position = (position + delta) % items.length);
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final d = min(460.0, min(size.width - 12, size.height * .76));
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 350);
-    final links = items;
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 5,
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final size = bounds.biggest;
+        final d = min(
+          460.0,
+          min(size.width - 12, max(208.0, size.height - 56)),
+        );
+        final duration = MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 350);
+        final links = items;
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                for (int i = 0; i < sections.length; i++)
-                  ChoiceChip(
-                    showCheckmark: false,
-                    label: Text(sections.keys.elementAt(i)),
-                    selected: i == index,
-                    onSelected: (_) => setState(() {
-                      index = i;
-                      position = 0;
-                    }),
-                  ),
-              ],
-            ),
-            GestureDetector(
-              onHorizontalDragEnd: (v) =>
-                  move((v.primaryVelocity ?? 0) < 0 ? 1 : -1),
-              child: Container(
-                width: d,
-                height: d,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: ice, width: 1.4),
-                  gradient: const RadialGradient(
-                    center: Alignment(0, -.25),
-                    radius: .65,
-                    colors: [
-                      Color(0xee245182),
-                      Color(0xf2071834),
-                      Color(0xdd429ad2),
+                SizedBox(
+                  height: 50,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (int i = 0; i < sections.length; i++)
+                        ChoiceChip(
+                          showCheckmark: false,
+                          label: Text(sections.keys.elementAt(i)),
+                          selected: i == index,
+                          onSelected: (_) => setState(() {
+                            index = i;
+                            position = 0;
+                          }),
+                        ),
                     ],
                   ),
-                  boxShadow: const [
-                    BoxShadow(color: Color(0x554dbaff), blurRadius: 22),
-                  ],
                 ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Positioned(
-                      top: d * .44,
-                      child: LuxPet(size: d * .23),
-                    ),
-                    Positioned.fill(
-                      child: AnimatedSwitcher(
-                        duration: duration,
-                        child: Stack(
-                          key: ValueKey((index, position)),
-                          fit: StackFit.expand,
-                          children: [
-                            for (int i = 0; i < 3; i++)
-                              Positioned(
-                                left: d * (.055 + .295 * i),
-                                top: d * (i == 1 ? .045 : .26),
-                                width: d * .295,
-                                child: link(
-                                  links[(i + position) % links.length],
-                                  d,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: d * .19,
-                      child: SizedBox(
-                        width: d * .85,
-                        child: Row(
-                          children: [
-                            IconButton(
-                              tooltip: 'Назад',
-                              onPressed: () => move(-1),
-                              icon: const Icon(Icons.chevron_left, color: ice),
-                            ),
-                            Expanded(
-                              child: FilledButton(
-                                onPressed: () =>
-                                    Navigator.pop(context, 'Вместе'),
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                  ),
-                                ),
-                                child: const FittedBox(
-                                  child: Text('Смотреть вместе', maxLines: 1),
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Далее',
-                              onPressed: () => move(1),
-                              icon: const Icon(Icons.chevron_right, color: ice),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: d * .07,
-                      child: Row(
-                        children: [
-                          for (int i = 0; i < links.length; i++)
-                            Container(
-                              margin: const EdgeInsets.all(3),
-                              width: i == position ? 14 : 4,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: i == position ? ice : Colors.white38,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                            ),
+                GestureDetector(
+                  onHorizontalDragEnd: (v) =>
+                      move((v.primaryVelocity ?? 0) < 0 ? 1 : -1),
+                  child: Container(
+                    width: d,
+                    height: d,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: ice, width: 1.4),
+                      gradient: const RadialGradient(
+                        center: Alignment(0, -.25),
+                        radius: .65,
+                        colors: [
+                          Color(0xee245182),
+                          Color(0xf2071834),
+                          Color(0xdd429ad2),
                         ],
                       ),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x554dbaff), blurRadius: 22),
+                      ],
                     ),
-                  ],
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Positioned(
+                          top: d * .44,
+                          child: LuxPet(size: d * .23),
+                        ),
+                        Positioned.fill(
+                          child: AnimatedSwitcher(
+                            duration: duration,
+                            child: Stack(
+                              key: ValueKey((index, position)),
+                              fit: StackFit.expand,
+                              children: [
+                                for (int i = 0; i < 3; i++)
+                                  Positioned(
+                                    left: d * (.055 + .295 * i),
+                                    top: d * (i == 1 ? .045 : .26),
+                                    width: d * .295,
+                                    child: link(
+                                      links[(i + position) % links.length],
+                                      d,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: d * .19,
+                          child: SizedBox(
+                            width: d * .85,
+                            child: Row(
+                              children: [
+                                IconButton(
+                                  tooltip: 'Назад',
+                                  onPressed: () => move(-1),
+                                  icon: const Icon(
+                                    Icons.chevron_left,
+                                    color: ice,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, 'Вместе'),
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
+                                    ),
+                                    child: const FittedBox(
+                                      child: Text(
+                                        'Смотреть вместе',
+                                        maxLines: 1,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Далее',
+                                  onPressed: () => move(1),
+                                  icon: const Icon(
+                                    Icons.chevron_right,
+                                    color: ice,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: d * .07,
+                          child: Row(
+                            children: [
+                              for (int i = 0; i < links.length; i++)
+                                Container(
+                                  margin: const EdgeInsets.all(3),
+                                  width: i == position ? 14 : 4,
+                                  height: 4,
+                                  decoration: BoxDecoration(
+                                    color: i == position ? ice : Colors.white38,
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 

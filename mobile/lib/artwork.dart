@@ -75,7 +75,7 @@ class _Artwork extends State<Artwork> {
       final found = artworkUrls(copy).where((v) => !old.contains(v)).toList();
       if (found.isNotEmpty) return found;
     }
-    await Future<void>.delayed(const Duration(milliseconds: 750));
+
     return old.take(1).toList();
   }
 
@@ -91,19 +91,20 @@ class _Artwork extends State<Artwork> {
   }
 
   static final panoramas = <String, Future<Json?>>{};
+  static final expiry = <String, DateTime>{};
   Future<Json?> panorama(String key) {
+    final now = DateTime.now();
+    panoramas.removeWhere((k, _) => expiry[k]?.isBefore(now) ?? true);
+    expiry.removeWhere((k, _) => !panoramas.containsKey(k));
     if (panoramas.length >= 24 && !panoramas.containsKey(key))
       panoramas.remove(panoramas.keys.first);
     return panoramas.putIfAbsent(key, () async {
+      expiry[key] = now.add(const Duration(minutes: 15));
       final row = await byReleaseKey(
         key,
       ).timeout(const Duration(seconds: 9), onTimeout: () => null);
       if (row == null) {
         panoramas.remove(key);
-      } else {
-        Timer(const Duration(minutes: 15), () {
-          if (panoramas[key] != null) panoramas.remove(key);
-        });
       }
       return row;
     });
