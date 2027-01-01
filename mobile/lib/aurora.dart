@@ -120,9 +120,13 @@ class LuxOrbit extends StatelessWidget {
                                 ),
                               ),
                             )
-                          : const CircleAvatar(
+                          : CircleAvatar(
                               radius: 2.6,
-                              backgroundColor: Colors.white30,
+                              backgroundColor:
+                                  Theme.of(context).brightness ==
+                                      Brightness.light
+                                  ? dayAccent
+                                  : Colors.white30,
                             ),
                     ),
                   ),
@@ -180,6 +184,9 @@ class Flake extends StatelessWidget {
     ),
     child: SvgPicture.asset(
       'assets/frost${branch ? 2 : 1}.svg',
+      colorFilter: Theme.of(context).brightness == Brightness.light
+          ? const ColorFilter.mode(Color(0xff167bd0), BlendMode.srcIn)
+          : null,
       width: size,
       height: size,
     ),

@@ -193,7 +193,13 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
       if (!MediaQuery.disableAnimationsOf(context))
         RepaintBoundary(
           child: IgnorePointer(
-            child: CustomPaint(painter: SkyPainter(clock, offset)),
+            child: CustomPaint(
+              painter: SkyPainter(
+                clock,
+                offset,
+                light: Theme.of(context).brightness == Brightness.light,
+              ),
+            ),
           ),
         ),
       NotificationListener<ScrollNotification>(
@@ -211,10 +217,12 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
 class SkyPainter extends CustomPainter {
   final Animation<double> clock;
   final ValueNotifier<double> offset;
-  SkyPainter(this.clock, this.offset)
+  final bool light;
+  SkyPainter(this.clock, this.offset, {this.light = false})
     : super(repaint: Listenable.merge([clock, offset, frostMotion]));
   @override
-  bool shouldRepaint(SkyPainter old) => clock != old.clock;
+  bool shouldRepaint(SkyPainter old) =>
+      clock != old.clock || light != old.light;
   @override
   void paint(Canvas c, Size size) {
     if (!frostMotion.value || reducedEffects.value || activePlayers > 0) return;
@@ -231,7 +239,9 @@ class SkyPainter extends CustomPainter {
               (size.height + 18) -
           9;
       p
-        ..color = Color.fromARGB(27 + i * 11 % 32, 128, 207, 255)
+        ..color = (light
+            ? Color.fromARGB(44 + i * 11 % 45, 14, 108, 205)
+            : Color.fromARGB(27 + i * 11 % 32, 128, 207, 255))
         ..strokeWidth = r > 5 ? 1.2 : .85;
       c.save();
       c.translate(x, y);

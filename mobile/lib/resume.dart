@@ -84,6 +84,10 @@ class _ResumeRail extends State<ResumeRail> {
                           right: 0,
                           top: 0,
                           child: PopupMenuButton<String>(
+                            icon: const Icon(
+                              Icons.more_vert,
+                              color: Colors.white,
+                            ),
                             onSelected: (v) {
                               if (v == 'Открыть') widget.open(r);
                               if (v == 'Скрыть')
@@ -118,7 +122,11 @@ class _ResumeRail extends State<ResumeRail> {
                             ),
                           ),
                         const Center(
-                          child: Icon(Icons.play_circle_fill, size: 36),
+                          child: Icon(
+                            Icons.play_circle_fill,
+                            size: 36,
+                            color: Colors.white,
+                          ),
                         ),
                         Positioned(
                           left: 12,
@@ -133,6 +141,7 @@ class _ResumeRail extends State<ResumeRail> {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
+                                  color: Colors.white,
                                 ),
                               ),
                               Text(
@@ -147,7 +156,7 @@ class _ResumeRail extends State<ResumeRail> {
                                 ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: caption,
+                                style: caption.copyWith(color: Colors.white),
                               ),
                               if (duration > 0) ...[
                                 const SizedBox(height: 7),

@@ -31,8 +31,8 @@ void main() {
       expect(find.text('Настройки'), findsOneWidget);
       await t.drag(find.byType(Globe), const Offset(-120, 0));
       await t.pump(const Duration(milliseconds: 350));
-      expect(find.text('Профиль'), findsOneWidget);
-      await t.tap(find.text('Профиль'));
+      expect(find.text('Смотреть вместе'), findsOneWidget);
+      await t.tap(find.text('Смотреть вместе'));
       await t.pumpAndSettle();
       expect(find.byType(Globe), findsNothing);
       await t.pumpWidget(MaterialApp(theme: dayTheme, home: const MenuList()));

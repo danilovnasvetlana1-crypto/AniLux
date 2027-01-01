@@ -79,7 +79,12 @@ class _Quests extends State<Quests> {
     final now = DateTime.now();
     final length = DateTime(now.year, now.month + 1, 0).day;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        16 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         box(
           Row(

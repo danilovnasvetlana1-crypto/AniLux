@@ -224,7 +224,7 @@ extension _Deck on _Player {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        Text(episode.name, style: caption),
+                        Text(episode.name, style: secondaryLabel),
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
@@ -251,14 +251,16 @@ extension _Deck on _Player {
                           controller: episodeSearch,
                           onChanged: (s) => update(() => query = s),
                           decoration: InputDecoration(
-                            suffixIcon: query.isEmpty ? null : IconButton(
-                              tooltip: 'Очистить поиск',
-                              icon: const Icon(Icons.close),
-                              onPressed: () {
-                                episodeSearch.clear();
-                                update(() => query = '');
-                              },
-                            ),
+                            suffixIcon: query.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Очистить поиск',
+                                    icon: const Icon(Icons.close),
+                                    onPressed: () {
+                                      episodeSearch.clear();
+                                      update(() => query = '');
+                                    },
+                                  ),
                             prefixIcon: const Icon(Icons.search),
                             hintText: 'Номер или название серии',
                           ),

@@ -317,7 +317,12 @@ class HubState extends State<Hub> {
       ),
       child: ListView(
         key: const PageStorageKey('profile'),
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 36),
+        padding: EdgeInsets.fromLTRB(
+          14,
+          6,
+          14,
+          36 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Row(
             children: [
@@ -998,61 +1003,147 @@ class RoomPage extends StatefulWidget {
 
 class _RoomPage extends State<RoomPage> {
   final code = TextEditingController();
+  final query = TextEditingController();
+  Json? selected;
+  late List<Json> results = [if (widget.item != null) widget.item!];
+  Release? release;
+  int episode = 0;
   bool busy = false;
   String error = '';
-  String? room;
+  late Future<List<Json>> rooms = loadRooms();
+
+  @override
+  void initState() {
+    super.initState();
+    member.addListener(accountChanged);
+  }
+
+  void accountChanged() {
+    if (mounted) setState(() => rooms = loadRooms());
+  }
+
+  Future<List<Json>> loadRooms() async {
+    if (db.auth.currentUser == null) return [];
+    return await db
+        .from('ani_rooms')
+        .select('code,anime,ep,created')
+        .gt(
+          'created',
+          DateTime.now()
+              .toUtc()
+              .subtract(const Duration(hours: 6))
+              .toIso8601String(),
+        )
+        .order('created', ascending: false);
+  }
+
   @override
   void dispose() {
+    member.removeListener(accountChanged);
     code.dispose();
+    query.dispose();
     super.dispose();
   }
 
-  Future<void> run(bool host) async {
+  Future<void> action(Future<void> Function() work, String fallback) async {
     setState(() {
       busy = true;
       error = '';
     });
     try {
-      if (host && room == null) {
-        final row = await db
-            .from('ani_rooms')
-            .insert({'anime': widget.item!['key']})
-            .select()
-            .single();
-        room = row['code'];
-        return;
-      }
-      final token = host ? room! : code.text.trim();
-      final data = await db.rpc('ani_room', params: {'token': token});
-      final Json item = host
-          ? widget.item!
-          : {
-              'key': data['anime'],
-              'title': 'Совместный просмотр',
-              'source': data['anime'].startsWith('vost:')
-                  ? 'AnimeVost'
-                  : 'AniLibria',
-            };
-      if (!playable(item)) throw Exception();
-      final list = await episodes(item).timeout(const Duration(seconds: 20));
-      if (list.isEmpty) throw Exception();
-      if (!mounted) return;
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => Player(item, list, room: token, host: host),
-        ),
-      );
-      if (host) {
-        room = null;
-        await db.from('ani_rooms').delete().eq('code', token);
-      }
+      await work();
     } catch (_) {
-      error = 'Проверьте код комнаты и доступность серий.';
+      if (mounted) error = fallback;
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  Future<void> choose(Json item) => action(() async {
+    final resolved = await resolveRelease(item);
+    if (!mounted) return;
+    selected = item;
+    release = resolved;
+    episode = 0;
+    if (resolved == null) error = 'Для этого аниме нет доступных серий.';
+  }, 'Не удалось загрузить серии.');
+
+  Future<void> create() => action(() async {
+    final picked = release!;
+    final row = await db
+        .from('ani_rooms')
+        .insert({'anime': picked.item['key']})
+        .select('code')
+        .single();
+    final token = row['code'] as String;
+    try {
+      if (episode != 0)
+        await db.from('ani_rooms').update({'ep': episode}).eq('code', token);
+    } catch (_) {
+      await db.from('ani_rooms').delete().eq('code', token);
+      rethrow;
+    }
+    if (!mounted) return;
+    setState(() => rooms = loadRooms());
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Комната создана'),
+        content: SelectableText(token),
+        actions: [
+          TextButton(
+            onPressed: () => invite(ctx, token),
+            child: const Text('Пригласить'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Готово'),
+          ),
+        ],
+      ),
+    );
+  }, 'Не удалось создать комнату.');
+
+  Future<void> invite(BuildContext context, String token) async {
+    await Clipboard.setData(
+      ClipboardData(text: 'Присоединяйся ко мне в AniLux. Код комнаты: $token'),
+    );
+    if (context.mounted)
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Приглашение скопировано')));
+  }
+
+  Future<void> join(String token, {bool host = false}) => action(() async {
+    final data = await db.rpc('ani_room', params: {'token': token});
+    if (data == null) throw StateError('Expired room');
+    final anime = data['anime'] as String;
+    final item =
+        await byReleaseKey(anime) ??
+        {
+          'key': anime,
+          'title': 'Совместный просмотр',
+          'source': anime.startsWith('vost:') ? 'AnimeVost' : 'AniLibria',
+        };
+    if (!playable(item)) throw StateError('Missing release');
+    final list = await episodes(item).timeout(const Duration(seconds: 20));
+    if (list.isEmpty) throw StateError('No episodes');
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Player(
+          item,
+          list,
+          room: token,
+          host: host,
+          initialEpisode: data['ep'] as int?,
+        ),
+      ),
+    );
+    if (host) await db.from('ani_rooms').delete().eq('code', token);
+    if (mounted && host) rooms = loadRooms();
+  }, 'Проверьте код комнаты и доступность серий.');
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -1060,49 +1151,116 @@ class _RoomPage extends State<RoomPage> {
     body: ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        if (member.value['id'] == null)
-          const AccountButton()
-        else ...[
-          const Text(
-            'Ведущий управляет сериями, паузой и перемоткой. Код действует до 6 часов. Передайте его друзьям лично.',
+        if (db.auth.currentUser == null) ...[
+          const Text('Войдите, чтобы создавать комнаты и смотреть вместе.'),
+          const AccountButton(),
+        ] else ...[
+          const Text('Создать комнату', style: heading),
+          TextField(
+            controller: query,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) {
+              if (!busy) search();
+            },
+            decoration: InputDecoration(
+              labelText: 'Название аниме',
+              suffixIcon: IconButton(
+                onPressed: busy ? null : search,
+                icon: const Icon(Icons.search),
+                tooltip: 'Найти аниме',
+              ),
+            ),
           ),
-          if (widget.item != null && playable(widget.item!)) ...[
-            const SizedBox(height: 18),
-            Text(widget.item!['title'], style: heading),
-            if (room != null)
-              ListTile(
-                title: SelectableText(room!),
-                trailing: IconButton(
-                  onPressed: () =>
-                      Clipboard.setData(ClipboardData(text: room!)),
-                  icon: const Icon(Icons.copy),
-                ),
-              ),
+          for (final row in results.take(8))
+            ListTile(
+              title: Text(titleOnly(row)),
+              subtitle: Text(row['year']?.toString() ?? ''),
+              selected: selected?['key'] == row['key'],
+              onTap: busy ? null : () => choose(row),
+            ),
+          if (release case final picked?) ...[
+            Text(titleOnly(picked.item), style: heading),
+            DropdownButton<int>(
+              value: episode,
+              isExpanded: true,
+              items: [
+                for (final (i, part) in picked.parts.indexed)
+                  DropdownMenuItem(
+                    value: i,
+                    child: Text(part.name, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: busy ? null : (i) => setState(() => episode = i!),
+            ),
             FilledButton(
-              onPressed: busy ? null : () => run(true),
-              child: Text(
-                room == null ? 'Создать комнату' : 'Запустить просмотр',
-              ),
+              onPressed: busy ? null : create,
+              child: const Text('Создать комнату'),
             ),
-          ] else
-            const Text(
-              'Чтобы создать комнату, откройте аниме в AniLibria или AnimeVost.',
-            ),
-          const Divider(height: 40),
+          ],
+          const Divider(height: 32),
+          const Text('Войти по коду', style: heading),
           TextField(
             controller: code,
             decoration: const InputDecoration(labelText: 'Код друга'),
+            autocorrect: false,
           ),
           OutlinedButton(
-            onPressed: busy ? null : () => run(false),
-            child: const Text('Присоединиться'),
+            onPressed: busy ? null : () => join(code.text.trim()),
+            child: const Text('Войти по коду'),
           ),
-          if (busy) const Center(child: LuxPet(walking: true, size: 64)),
-          Text(error),
+          if (busy) const LinearProgressIndicator(),
+          if (error.isNotEmpty)
+            Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          FutureBuilder<List<Json>>(
+            future: rooms,
+            builder: (_, snapshot) {
+              if (snapshot.hasError)
+                return TextButton(
+                  onPressed: () => setState(() => rooms = loadRooms()),
+                  child: const Text('Повторить загрузку комнат'),
+                );
+              final active = snapshot.data ?? [];
+              if (active.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Divider(height: 32),
+                  const Text('Мои комнаты', style: heading),
+                  for (final row in active)
+                    ListTile(
+                      title: Text('Серия ${(row["ep"] as int? ?? 0) + 1}'),
+                      subtitle: SelectableText(row['code'] as String),
+                      onTap: busy ? null : () => join(row['code'], host: true),
+                      trailing: IconButton(
+                        onPressed: () => invite(context, row['code']),
+                        icon: const Icon(Icons.person_add_alt),
+                        tooltip: 'Пригласить',
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ],
       ],
     ),
   );
+
+  Future<void> search() async {
+    final term = query.text.trim();
+    if (term.isEmpty) return;
+    await action(() async {
+      results = await fetch(
+        Source.shiki,
+        term,
+        1,
+      ).timeout(const Duration(seconds: 15));
+      if (results.isEmpty) error = 'Аниме не найдено.';
+    }, 'Не удалось выполнить поиск.');
+  }
 }
 
 class Roster extends StatefulWidget {

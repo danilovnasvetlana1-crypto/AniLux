@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'globe.dart';
 import 'snow_draw.dart';
 import 'ice_ui.dart';
@@ -1420,6 +1421,9 @@ class _Home extends State<Home> {
                       child: const Text('Загрузить ещё'),
                     ),
             ),
+          SliverToBoxAdapter(
+            child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+          ),
         ],
       );
     },
@@ -1917,6 +1921,18 @@ class _Home extends State<Home> {
       ),
     ),
   );
+  bool homeBarHidden = false;
+  bool trackHomeScroll(UserScrollNotification notice) {
+    if (tab != 0 || notice.depth != 0 || notice.metrics.axis != Axis.vertical)
+      return false;
+    final direction = notice.direction;
+    if (direction == ScrollDirection.idle) return false;
+    final hidden =
+        direction == ScrollDirection.reverse && notice.metrics.pixels > 0;
+    if (hidden != homeBarHidden) setState(() => homeBarHidden = hidden);
+    return false;
+  }
+
   Widget home() => Stack(
     children: [
       Positioned.fill(
@@ -1985,7 +2001,9 @@ class _Home extends State<Home> {
                 controller: scroll,
                 key: const PageStorageKey('home'),
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(bottom: 30),
+                padding: EdgeInsets.only(
+                  bottom: 110 + MediaQuery.viewPaddingOf(context).bottom,
+                ),
                 children: [
                   FutureBuilder<List<List<Json>>>(
                     future: feed,
@@ -2297,10 +2315,7 @@ class _Home extends State<Home> {
                       ? t * 8
                       : 0,
                 ),
-                child: ColoredBox(
-                  color: bg.withValues(alpha: t * .97),
-                  child: child,
-                ),
+                child: ColoredBox(color: Colors.transparent, child: child),
               ),
             );
           },
@@ -2895,6 +2910,7 @@ class _Home extends State<Home> {
     }
     setState(() {
       tab = i;
+      homeBarHidden = false;
       pass = false;
       libraryTab = 0;
       listQuery = '';
@@ -3057,7 +3073,12 @@ class _Home extends State<Home> {
                         ][libraryTab],
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+                  padding: EdgeInsets.fromLTRB(
+                    14,
+                    6,
+                    14,
+                    12 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   itemCount: rows.length,
@@ -3172,6 +3193,7 @@ class _Home extends State<Home> {
               statusBarBrightness: Brightness.dark,
             ),
       child: Scaffold(
+        extendBody: true,
         resizeToAvoidBottomInset: tab != 1,
         body: SafeArea(
           top: false,
@@ -3197,7 +3219,10 @@ class _Home extends State<Home> {
                       compact: false,
                     ),
 
-                    0 => home(),
+                    0 => NotificationListener<UserScrollNotification>(
+                      onNotification: trackHomeScroll,
+                      child: home(),
+                    ),
                     1 => Column(
                       children: [
                         header(),
@@ -3222,13 +3247,28 @@ class _Home extends State<Home> {
             ),
           ),
         ),
-        bottomNavigationBar: LuxBar(tab, (i) {
-          if (i == 4) {
-            openMenu();
-          } else {
-            select(i);
-          }
-        }),
+        bottomNavigationBar: ExcludeSemantics(
+          excluding: tab == 0 && homeBarHidden,
+          child: IgnorePointer(
+            ignoring: tab == 0 && homeBarHidden,
+            child: AnimatedSlide(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+              offset: tab == 0 && homeBarHidden
+                  ? const Offset(0, 1.2)
+                  : Offset.zero,
+              child: LuxBar(tab, (i) {
+                if (i == 4) {
+                  openMenu();
+                } else {
+                  select(i);
+                }
+              }),
+            ),
+          ),
+        ),
       ),
     ),
   );

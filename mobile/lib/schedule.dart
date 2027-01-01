@@ -447,7 +447,12 @@ class _Schedule extends State<Schedule> {
         },
         child: ListView(
           key: const PageStorageKey('calendar'),
-          padding: const EdgeInsets.all(12),
+          padding: EdgeInsets.fromLTRB(
+            12,
+            12,
+            12,
+            12 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: widgets,
         ),
       );

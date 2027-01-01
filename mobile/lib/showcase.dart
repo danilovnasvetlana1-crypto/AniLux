@@ -194,6 +194,7 @@ class CatalogCover extends StatelessWidget {
                             child: Text(
                               age,
                               style: const TextStyle(
+                                color: Colors.white,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                               ),

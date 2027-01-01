@@ -671,15 +671,15 @@ class LuxBar extends StatelessWidget {
                       border: Border.all(color: const Color(0x555fbbff)),
                       gradient: light
                           ? const LinearGradient(
-                              colors: [Color(0xf5ffffff), Color(0xf3d7ebff)],
+                              colors: [Color(0xceeffaff), Color(0xc4b8ddff)],
                             )
                           : const LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                               colors: [
-                                Color(0xee203c5b),
-                                Color(0xf00e1d35),
-                                Color(0xe8153050),
+                                Color(0xcf264d79),
+                                Color(0xc7123058),
+                                Color(0xd0204b77),
                               ],
                             ),
                     ),

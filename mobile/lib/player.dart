@@ -453,6 +453,8 @@ class _Player extends State<Player> {
                   p?.getInt(scope(owner, 'last:${widget.item["key"]}')) ??
                   0)
               .clamp(0, widget.episodes.length - 1);
+    } else {
+      index = (widget.initialEpisode ?? 0).clamp(0, widget.episodes.length - 1);
     }
     load();
   }
@@ -529,7 +531,9 @@ class _Player extends State<Player> {
       if (!popped && full && independent) toggleFull();
     },
     child: Scaffold(
-      backgroundColor: full ? Colors.black : bg,
+      backgroundColor: full
+          ? Colors.black
+          : Theme.of(context).scaffoldBackgroundColor,
       body: full ? movie() : deck(),
     ),
   );
