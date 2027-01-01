@@ -276,6 +276,21 @@ class _Home extends State<Home> {
     if (choice != null && mounted) await watch(choice);
   }
 
+  String? warmed;
+  void warmNeighbors(List<Json> rows, int index) {
+    if (rows.length < 2) return;
+    final nearby = {
+      rows[(index + 1) % rows.length],
+      rows[(index - 1) % rows.length],
+    }.toList();
+    final signature = nearby.map((r) => r['photo']).join('|');
+    if (signature == warmed) return;
+    warmed = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) warmArtwork(context, nearby);
+    });
+  }
+
   int banners = 0;
   void rotate() {
     rotation?.cancel();
@@ -2256,6 +2271,10 @@ class _Home extends State<Home> {
                         releases.connectionState == ConnectionState.done,
                       );
                       banners = top.length;
+                      warmNeighbors(
+                        top,
+                        carousel.hasClients ? positionOf(carousel).round() : 0,
+                      );
                       if (top.isEmpty)
                         return Notice(
                           'error_state',
@@ -2287,8 +2306,7 @@ class _Home extends State<Home> {
                                 child: PageView.builder(
                                   controller: carousel,
                                   onPageChanged: (i) {
-                                    if (i + 1 < top.length)
-                                      warmArtwork(context, [top[i + 1]]);
+                                    warmNeighbors(top, i);
                                   },
                                   itemCount: top.length,
                                   key: const PageStorageKey('recommendations'),

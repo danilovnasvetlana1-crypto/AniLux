@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'ice_ui.dart';
 import 'mascot.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -52,14 +54,24 @@ class Artwork extends StatefulWidget {
 }
 
 class _Artwork extends State<Artwork> {
+  final stalled = <String>{};
   int retry = 0;
   Future<List<String>>? recovery;
   Future<List<String>> recover(List<String> old) async {
     final r = widget.item;
+    if (widget.banner && r['key'] is String) {
+      final release = await panorama(r['key']);
+      if (release != null) {
+        final alternatives = artworkUrls(
+          release,
+        ).where((url) => !old.contains(url)).toList();
+        if (alternatives.isNotEmpty) return alternatives;
+      }
+    }
     final id = sid(r);
     if (id != null && int.tryParse(id) != null) {
       final copy = <String, dynamic>{'key': 'shiki:$id'};
-      await enhance([copy]);
+      await enhance([copy]).timeout(const Duration(seconds: 9));
       final found = artworkUrls(copy).where((v) => !old.contains(v)).toList();
       if (found.isNotEmpty) return found;
     }
@@ -72,6 +84,7 @@ class _Artwork extends State<Artwork> {
     super.didUpdateWidget(old);
     if (old.item['key'] != widget.item['key'] ||
         old.item['photo'] != widget.item['photo']) {
+      stalled.clear();
       retry = 0;
       recovery = null;
     }
@@ -79,13 +92,21 @@ class _Artwork extends State<Artwork> {
 
   static final panoramas = <String, Future<Json?>>{};
   Future<Json?> panorama(String key) {
-    if (panoramas.length > 24) panoramas.remove(panoramas.keys.first);
-    return panoramas.putIfAbsent(
-      key,
-      () => byReleaseKey(
+    if (panoramas.length >= 24 && !panoramas.containsKey(key))
+      panoramas.remove(panoramas.keys.first);
+    return panoramas.putIfAbsent(key, () async {
+      final row = await byReleaseKey(
         key,
-      ).timeout(const Duration(seconds: 9), onTimeout: () => null),
-    );
+      ).timeout(const Duration(seconds: 9), onTimeout: () => null);
+      if (row == null) {
+        panoramas.remove(key);
+      } else {
+        Timer(const Duration(minutes: 15), () {
+          if (panoramas[key] != null) panoramas.remove(key);
+        });
+      }
+      return row;
+    });
   }
 
   @override
@@ -121,7 +142,7 @@ class _Artwork extends State<Artwork> {
     if (i >= urls.length &&
         !recovered &&
         retry == 0 &&
-        sid(widget.item) != null) {
+        (widget.banner || sid(widget.item) != null)) {
       return FutureBuilder<List<String>>(
         future: recovery ??= recover(urls),
         builder: (_, snap) => snap.connectionState == ConnectionState.done
@@ -136,11 +157,17 @@ class _Artwork extends State<Artwork> {
           child: IconButton(
             tooltip: 'Загрузить постер повторно',
             icon: const FittedBox(child: LuxPet(size: 40)),
-            onPressed: () => setState(() => retry++),
+            onPressed: () => setState(() {
+              stalled.clear();
+              recovery = null;
+              panoramas.remove(widget.item["key"]);
+              retry++;
+            }),
           ),
         ),
       );
     final url = urls[i];
+    if (stalled.contains(url)) return show(urls, i + 1, recovered: recovered);
     return LayoutBuilder(
       builder: (context, bounds) => Image(
         key: ValueKey('$url/$retry'),
@@ -165,11 +192,11 @@ class _Artwork extends State<Artwork> {
         alignment: widget.banner ? const Alignment(0, -.65) : Alignment.center,
         filterQuality: FilterQuality.low,
         frameBuilder: (_, child, frame, sync) => frame == null
-            ? const ColoredBox(
-                color: Color(0xff152446),
-                child: Center(
-                  child: Icon(Icons.image_outlined, color: Colors.white24),
-                ),
+            ? _WaitingArt(
+                key: ValueKey(url),
+                onTimeout: () {
+                  if (mounted) setState(() => stalled.add(url));
+                },
               )
             : sync || MediaQuery.disableAnimationsOf(context)
             ? child
@@ -279,6 +306,42 @@ class _PosterLight extends State<PosterLight> {
           colors: [glow, Colors.transparent],
         ),
       ),
+    ),
+  );
+}
+
+class _WaitingArt extends StatefulWidget {
+  final VoidCallback onTimeout;
+  const _WaitingArt({super.key, required this.onTimeout});
+  @override
+  State<_WaitingArt> createState() => _WaitingArtState();
+}
+
+class _WaitingArtState extends State<_WaitingArt> {
+  late final Timer limit;
+  @override
+  void initState() {
+    super.initState();
+    limit = Timer(const Duration(seconds: 12), () => widget.onTimeout());
+  }
+
+  @override
+  void dispose() {
+    limit.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const IceLoading(
+    DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xff132447), Color(0xff2b537b), Color(0xff142039)],
+        ),
+      ),
+      child: SizedBox.expand(),
     ),
   );
 }
