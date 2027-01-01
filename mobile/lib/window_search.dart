@@ -455,25 +455,78 @@ class _WindowSearch extends State<WindowSearch> {
                         },
                       ),
                       const SparkTitle('Жанры'),
-                      SizedBox(
-                        height: 102,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          children: [
-                            for (final name in genreIds.keys)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  right: 10,
-                                  top: 12,
+                      LayoutBuilder(
+                        builder: (context, box) {
+                          final width = box.maxWidth < 300
+                              ? box.maxWidth
+                              : (box.maxWidth - 12) / 2;
+                          return Wrap(
+                            spacing: 12,
+                            runSpacing: 12,
+                            children: [
+                              for (final name in genreIds.keys)
+                                SizedBox(
+                                  width: width,
+                                  height: 126,
+                                  child: Material(
+                                    color: const Color(0xff133355),
+                                    clipBehavior: Clip.antiAlias,
+                                    shape: RoundedRectangleBorder(
+                                      side: const BorderSide(
+                                        color: Color(0x9986dbff),
+                                      ),
+                                      borderRadius: BorderRadius.circular(18)
+                                          .copyWith(
+                                            topRight: const Radius.circular(42),
+                                          ),
+                                    ),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        cover({
+                                          'key': 'shiki:${genreArt[name]}',
+                                          'source': 'Shikimori',
+                                          'photo':
+                                              '$shiki/system/animes/original/${genreArt[name]}.jpg',
+                                        }),
+                                        const DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                Color(0x220eaaff),
+                                                Color(0xf003172e),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          left: 10,
+                                          right: 8,
+                                          bottom: 10,
+                                          child: Text(
+                                            name,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                        Material(
+                                          color: Colors.transparent,
+                                          child: InkWell(
+                                            onTap: () =>
+                                                lookup('', category: name),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
-                                child: ActionChip(
-                                  avatar: Icon(Icons.ac_unit, color: accentInk),
-                                  label: Text(name),
-                                  onPressed: () => lookup('', category: name),
-                                ),
-                              ),
-                          ],
-                        ),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ],
@@ -486,3 +539,37 @@ class _WindowSearch extends State<WindowSearch> {
     );
   }
 }
+
+const genreArt = {
+  'Экшен': 16498,
+  'Приключения': 21,
+  'Комедия': 918,
+  'Детектив': 235,
+  'Драма': 28851,
+  'Фэнтези': 52991,
+  'Игры': 19815,
+  'Исторический': 37521,
+  'Ужасы': 11111,
+  'Магия': 9756,
+  'Боевые искусства': 813,
+  'Меха': 30,
+  'Музыка': 5680,
+  'Пародия': 30276,
+  'Самураи': 205,
+  'Романтика': 32281,
+  'Школа': 24833,
+  'Фантастика': 9253,
+  'Сёдзё': 853,
+  'Сёнен': 20,
+  'Космос': 1,
+  'Спорт': 20583,
+  'Супер сила': 31964,
+  'Вампиры': 270,
+  'Повседневность': 10165,
+  'Сверхъестественное': 1535,
+  'Военное': 5114,
+  'Полиция': 13601,
+  'Психологическое': 19,
+  'Триллер': 31043,
+  'Сэйнэн': 33,
+};
