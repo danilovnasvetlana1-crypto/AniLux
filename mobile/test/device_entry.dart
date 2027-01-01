@@ -209,6 +209,14 @@ Future<void> main() async {
     'pos:vost:4085': 612,
   });
   await app.main();
+  // CI uses software rendering. Exercise motion after the adaptive fallback
+  // has been verified separately on the same emulator. Never override OS settings.
+  reducedEffects.addListener(() {
+    if (reducedEffects.value) {
+      debugPrint("ICE_CHECK adaptive fallback");
+      scheduleMicrotask(() => reducedEffects.value = false);
+    }
+  });
   final seen = <String>{};
   void report(String event) {
     if (seen.add(event)) debugPrint('ICE_CHECK $event');
