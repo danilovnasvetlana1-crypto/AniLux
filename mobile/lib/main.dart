@@ -393,13 +393,25 @@ class _Home extends State<Home> {
       sheetAnimationStyle: sheetMotion(context),
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (context, update) => SafeArea(
           child: ListView(
             shrinkWrap: true,
             padding: const EdgeInsets.all(18),
             children: [
-              const Text('Уведомления', style: heading),
+              Row(
+                children: [
+                  const Expanded(child: Text('Уведомления', style: heading)),
+                  if (alerts.isNotEmpty)
+                    Chip(label: Text('${alerts.length} новых')),
+                  const CloseButton(),
+                ],
+              ),
               SwitchListTile(
                 title: const Text('Проверять выпуски при входе'),
                 value: (widget.prefs.getInt(cloud.key('notify')) ?? 1) == 1,
@@ -446,7 +458,11 @@ class _Home extends State<Home> {
                   for (final r in [...alerts, if (!unread) ...archive])
                     if ((r['at'] != null) == airTime)
                       Card(
-                        color: accentInk.withValues(alpha: .09),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        elevation: 0,
+                        color: accentInk.withValues(
+                          alpha: alerts.contains(r) ? .14 : .05,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
                           side: BorderSide(
@@ -454,13 +470,27 @@ class _Home extends State<Home> {
                           ),
                         ),
                         child: ListTile(
-                          leading: Icon(
-                            alerts.contains(r)
-                                ? Icons.mark_email_unread_outlined
-                                : Icons.drafts_outlined,
-                            color: accentInk,
+                          leading: Badge(
+                            isLabelVisible: alerts.contains(r),
+                            backgroundColor: accentInk,
+                            child: CircleAvatar(
+                              backgroundColor: accentInk.withValues(alpha: .12),
+                              child: Icon(
+                                airTime
+                                    ? Icons.event_outlined
+                                    : Icons.play_arrow_rounded,
+                                color: accentInk,
+                              ),
+                            ),
                           ),
-                          title: Text(r['title']),
+                          title: Text(
+                            r['title'],
+                            style: TextStyle(
+                              fontWeight: alerts.contains(r)
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                          ),
                           subtitle: Text(
                             airTime
                                 ? 'Эфир · ${stamp(air(r))}'
@@ -486,7 +516,22 @@ class _Home extends State<Home> {
                       ),
                 ],
               if (alerts.isEmpty && (unread || archive.isEmpty))
-                Text(checking ? 'Проверяем серии…' : 'Новых уведомлений нет'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Column(
+                    children: [
+                      const LuxPet(size: 96),
+                      Text(
+                        checking
+                            ? 'Проверяем серии…'
+                            : unread
+                            ? 'Всё прочитано'
+                            : 'Уведомлений пока нет',
+                        style: heading,
+                      ),
+                    ],
+                  ),
+                ),
               Text(
                 'Проверяем новые серии в списке и события расписания при входе.',
                 style: secondaryLabel,
