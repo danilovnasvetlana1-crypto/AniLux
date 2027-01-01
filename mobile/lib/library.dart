@@ -51,7 +51,9 @@ class Library {
       final prefix = key('dirty.');
       final local = {
         for (final k in p.getKeys().where((s) => s.startsWith(prefix)))
-          k.substring(prefix.length): p.get(key(k.substring(prefix.length))),
+          k.substring(prefix.length):
+              p.get(key(k.substring(prefix.length))) ??
+              (k.startsWith('${prefix}score') ? 0 : null),
       };
       if (local.isNotEmpty) {
         await db
@@ -62,7 +64,10 @@ class Library {
             ])
             .timeout(const Duration(seconds: 15));
         for (final e in local.entries) {
-          if (jsonEncode(p.get(key(e.key))) == jsonEncode(e.value))
+          if (jsonEncode(
+                p.get(key(e.key)) ?? (e.key.startsWith('score') ? 0 : null),
+              ) ==
+              jsonEncode(e.value))
             await p.remove(key('dirty.${e.key}'));
         }
       }
@@ -101,6 +106,8 @@ class Library {
                 if (jsonDecode(s) is! Json) throw const FormatException();
               }
               await p.setStringList(key(k), values);
+            } else if (k.startsWith('score') && row['v'] == 0) {
+              await p.remove(key(k));
             } else if (row['v'] is int) {
               await p.setInt(key(k), row['v']);
             }

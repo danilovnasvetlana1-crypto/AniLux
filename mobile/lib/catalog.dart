@@ -703,32 +703,15 @@ Future<Json> _fetchCredits(Json item) async {
     final id = sid(item) ?? sid(await findTitle(item, Source.shiki) ?? {});
     if (id == null || int.tryParse(id) == null) return {};
     final data = await shikiGraph(
-      '{animes(ids:"$id",censored:true){id name description rating score episodes episodesAired duration status studios{id name} genres{russian} screenshots{originalUrl x332Url} scoresStats{score count} statusesStats{status count} characterRoles{rolesEn character{id name russian poster{mainUrl}}} personRoles{rolesRu person{russian name}} related{relationRu anime{id name russian kind status rating episodes score airedOn{year} poster{mainUrl}}} videos{kind url}}}',
+      '{animes(ids:"$id",censored:true){id name russian japanese airedOn{year month day} description rating score episodes episodesAired duration status studios{id name imageUrl} genres{russian} screenshots{originalUrl x332Url} scoresStats{score count} statusesStats{status count} characterRoles{rolesEn character{id name russian poster{mainUrl}}} personRoles{rolesRu person{id russian name poster{mainUrl} url}} related{relationRu anime{id name russian kind status rating episodes score airedOn{year month day} poster{originalUrl mainUrl}}} videos{kind url}}}',
     ).timeout(const Duration(seconds: 8));
     final Json row = data['animes'].first;
-    final people = <String>[];
-    for (final role in [
-      'Автор оригинала',
-      'Режиссёр',
-      'Сценарист',
-      'Композитор',
-      'Продюсер',
-    ]) {
-      final names = <String>{};
-      for (final r in row['personRoles'] ?? []) {
-        if ((r['rolesRu'] ?? []).contains(role)) {
-          final name = r['person']?['russian'] ?? r['person']?['name'];
-          if (name is String) names.add(name);
-        }
-      }
-      if (names.isNotEmpty) people.add('$role · ${names.take(3).join(", ")}');
-    }
     return {
       ...row,
       'sid': id,
       'companies': row['studios'],
       'info': row['description'],
-      'people': people,
+      'crew': production(row['personRoles'] ?? []),
       'studios': [for (final v in row['studios'] ?? []) v['name']],
     };
   } catch (_) {
@@ -849,5 +832,38 @@ Future<List<Json>> verifiedFeed(List<Json> rows) async {
   return [
     for (final v in rows)
       if (byKey.containsKey(v['key'])) byKey[v['key']]!,
+  ];
+}
+
+List<Json> production(List source) {
+  const priority = [
+    'Автор оригинала',
+    'Режиссёр',
+    'Сценарист',
+    'Композитор',
+    'Дизайн персонажей',
+    'Дизайнер персонажей',
+  ];
+  final people = <String, Json>{};
+  final duties = <String, Set<String>>{};
+  for (final row in source.whereType<Json>()) {
+    final p = row['person'];
+    if (p is! Json || p['id'] == null) continue;
+    final id = p['id'].toString();
+    people[id] = p;
+    (duties[id] ??= <String>{}).addAll(
+      (row['rolesRu'] as List? ?? []).whereType<String>().where(
+        (s) => s.trim().isNotEmpty,
+      ),
+    );
+  }
+  int rank(String id) {
+    final i = priority.indexWhere(duties[id]!.contains);
+    return i < 0 ? priority.length : i;
+  }
+
+  final keys = people.keys.toList()..sort((a, b) => rank(a).compareTo(rank(b)));
+  return [
+    for (final id in keys) {...people[id]!, 'job': duties[id]!.join(' · ')},
   ];
 }

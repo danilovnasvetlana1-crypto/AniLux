@@ -7,30 +7,38 @@ class Gallery extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const SizedBox(height: 16),
+      const SizedBox(height: 24),
       Row(
         children: [
-          const Expanded(child: SparkTitle('Кадры из аниме')),
+          const Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('Кадры из аниме', style: heading),
+            ),
+          ),
           Text('${frames.length}', style: caption),
         ],
       ),
       SizedBox(
-        height: 116,
+        height: 148,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
-          cacheExtent: 212,
-          itemExtent: 212,
+          cacheExtent: 274,
+          itemExtent: 274,
           itemCount: frames.length,
           itemBuilder: (_, i) => Padding(
             padding: const EdgeInsets.only(right: 10),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(21),
               child: InkWell(
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => GalleryView(frames, i)),
                 ),
-                child: shot(frames[i]['x332Url'] ?? frames[i]['originalUrl']),
+                child: shot(
+                  frames[i]['x332Url'] ?? frames[i]['originalUrl'],
+                  width: 528,
+                ),
               ),
             ),
           ),
@@ -72,9 +80,13 @@ class _GalleryView extends State<GalleryView> {
         maxScale: 4,
         child: shot(
           widget.frames[i]['originalUrl'] ?? widget.frames[i]['x332Url'],
-          width: saveTraffic.value ? 800 :
-              (MediaQuery.sizeOf(context).longestSide *
-                  MediaQuery.devicePixelRatioOf(context)).round().clamp(800, 1600).toInt(),
+          width: saveTraffic.value
+              ? 800
+              : (MediaQuery.sizeOf(context).longestSide *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .round()
+                    .clamp(800, 1600)
+                    .toInt(),
           fit: BoxFit.contain,
         ),
       ),
@@ -85,116 +97,147 @@ class _GalleryView extends State<GalleryView> {
 class Audience extends StatelessWidget {
   final Map status;
   final List scores;
-  const Audience(this.status, this.scores, {super.key});
+  final double? average;
+  const Audience(this.status, this.scores, {super.key, this.average});
+  static const labels = {
+    'planned': 'Запланировано',
+    'watching': 'Смотрят',
+    'completed': 'Просмотрено',
+    'on_hold': 'Отложено',
+    'dropped': 'Брошено',
+  };
   @override
   Widget build(BuildContext context) {
-    const names = {
-      'completed': 'Просмотрено',
-      'watching': 'Смотрят',
-      'planned': 'Запланировано',
-      'on_hold': 'Отложено',
-      'dropped': 'Брошено',
-    };
     final bins = {
-      for (final r in scores) r['score'].toString(): r['count'] as int,
+      for (final e in scores)
+        if (e['count'] is int) e['score'].toString(): e['count'] as int,
     };
-    final peak = bins.values.fold<int>(1, (a, b) => a > b ? a : b);
-    final total = names.keys.map((key) => status[key])
-        .whereType<int>().fold<int>(0, (a, b) => a + b);
     final votes = bins.values.fold<int>(0, (a, b) => a + b);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SparkTitle('В списках у зрителей'),
-        Row(
-          children: [
-            const Expanded(child: Text('Внешняя статистика', style: caption)),
-            IconButton(
-              tooltip: 'Источник данных',
-              icon: const Icon(Icons.info_outline, size: 19),
-              onPressed: () => showDialog(
-                context: context,
-                builder: (c) => SimpleDialog(
-                  title: const Text('Источник данных'),
-                  children: [
-                    SimpleDialogOption(
-                      onPressed: () => launchUrl(Uri.parse(shiki)),
-                      child: const Text('Shikimori · shikimori.io ↗'),
-                    ),
-                  ],
+    final peak = bins.values.fold<int>(1, (a, b) => a > b ? a : b);
+    final total = labels.keys
+        .map((k) => status[k])
+        .whereType<int>()
+        .fold<int>(0, (a, b) => a + b);
+    final mean =
+        average ??
+        (votes == 0
+            ? 0
+            : bins.entries.fold<int>(
+                    0,
+                    (a, b) => a + int.parse(b.key) * b.value,
+                  ) /
+                  votes);
+    const palette = [Color(0xff809bc4), ice, Color(0xff77e3c1), gold, coral];
+    Widget source() => TextButton(
+      onPressed: () => launchUrl(Uri.parse(shiki)),
+      child: const Text('Shikimori ↗', style: caption),
+    );
+    return TweenAnimationBuilder<double>(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 550),
+      tween: Tween(begin: 0.0, end: 1.0),
+      curve: Curves.easeOutCubic,
+      builder: (_, t, child) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (status.isNotEmpty) ...[
+            section('В списках у зрителей'),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Всего · $total', style: caption),
+                source(),
+              ],
+            ),
+            for (final (i, e) in labels.entries.indexed)
+              if (status[e.key] is int)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      SizedBox.square(
+                        dimension: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          strokeCap: StrokeCap.round,
+                          value: total == 0 ? 0 : t * status[e.key] / total,
+                          color: palette[i],
+                          backgroundColor: Colors.white10,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          e.value,
+                          style: caption.copyWith(color: Colors.white),
+                        ),
+                      ),
+                      Text('${status[e.key]}', style: caption),
+                      const SizedBox(width: 10),
+                      Text(
+                        '${(total == 0 ? 0 : 100 * status[e.key] / total).toStringAsFixed(1)}%',
+                        style: caption.copyWith(color: palette[i]),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
           ],
-        ),
-        for (final e in names.entries)
-          if (status[e.key] is int)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 9),
-              child: Row(
-                children: [
-                  SizedBox(width: 124, child: Text(e.value, style: caption)),
-                  Expanded(
-                    child: LinearProgressIndicator(
-                      minHeight: 6,
-                      borderRadius: BorderRadius.circular(6),
-                      value: total == 0 ? 0 : status[e.key] / total,
-                      color: ice,
-                      backgroundColor: Colors.white10,
-                    ),
-                  ),
-                  SizedBox(
-                    width: 84,
-                    child: Text(
-                      compactNumber(status[e.key]),
-                      textAlign: TextAlign.end,
-                    ),
-                  ),
-                ],
-              ),
+          if (votes > 0) ...[
+            section('Оценки зрителей'),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              children: [
+                FrostRating(mean.toStringAsFixed(2)),
+                Text('$votes голосов', style: caption),
+                source(),
+              ],
             ),
-        if (votes > 0) ...[
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              const Icon(Icons.star_rounded, color: Color(0xffffd166)),
-              Text(
-                ' Оценки · ${compactNumber(votes)}',
-              ),
-            ],
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (int i = 1; i <= 10; i++)
-                Expanded(
-                  child: Tooltip(
-                    triggerMode: TooltipTriggerMode.tap,
-                    message: '$i ★ · ${bins["$i"] ?? 0} оценок · '
-                        '${(100 * (bins["$i"] ?? 0) / votes).toStringAsFixed(1)}%',
-                    child: Column(
-                      children: [
-                        Container(
-                          height: 84 * (bins['$i'] ?? 0) / peak,
-                          margin: const EdgeInsets.fromLTRB(4, 14, 4, 5),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(7),
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [i == 10 ? gold : ice, const Color(0xff315bff)],
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (int i = 1; i <= 10; i++)
+                  Expanded(
+                    child: Tooltip(
+                      triggerMode: TooltipTriggerMode.tap,
+                      message:
+                          '$i ★ · ${bins["$i"] ?? 0} · ${(100 * (bins["$i"] ?? 0) / votes).toStringAsFixed(1)}%',
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 78,
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Container(
+                                width: 10,
+                                height: 76 * t * (bins['$i'] ?? 0) / peak,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(10),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      bins['$i'] == peak ? gold : ice,
+                                      const Color(0xff3566bf),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                        Text('$i', style: caption),
-                      ],
+                          const SizedBox(height: 5),
+                          Text('$i', style: caption),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

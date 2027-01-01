@@ -46,6 +46,8 @@ class TitleData {
     return all.whereType<Release>().toList();
   }
 
+  Future<Json> react(String work, bool? desired) async =>
+      await db.rpc('ani_react', params: {'work': work, 'desired': desired});
   Future<Json> stats() async {
     final keys = {
       item['key'],
@@ -122,7 +124,7 @@ class _TitlePanel extends State<TitlePanel> {
           future: data.info,
           builder: (_, s) => Text(russian(s.data?['info']) ?? ''),
         ),
-      const SparkTitle('Озвучка и серии'),
+      const Text('Озвучка и серии', style: heading),
       const SizedBox(height: 10),
       FutureBuilder<List<Release>>(
         future: data.voices,
@@ -468,7 +470,7 @@ class _Comments extends State<Comments> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const SizedBox(height: 20),
-      const SparkTitle('Комментарии'),
+      const Text('Комментарии', style: heading),
       const SizedBox(height: 10),
       if (member.value['id'] == null) ...[
         const Text('Войдите, чтобы читать и оставлять комментарии'),

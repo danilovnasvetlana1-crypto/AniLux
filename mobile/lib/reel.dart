@@ -65,7 +65,7 @@ class EpisodePreview extends StatelessWidget {
     final pos = read(key);
     final hidden = prefs?.getBool(scope(owner, 'hideFrames')) ?? false;
     final pic = ClipRRect(
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: BorderRadius.circular(wide ? 20 : 13),
       child: AspectRatio(
         aspectRatio: 16 / 9,
         child: Stack(
@@ -87,6 +87,27 @@ class EpisodePreview extends StatelessWidget {
                 ),
               ),
             ),
+            if (wide)
+              Positioned(
+                left: 10,
+                top: 9,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black87,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      episodeNumber(ep) ?? ep.name,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
             if (seconds > 0 || done)
               Align(
                 alignment: Alignment.bottomCenter,
@@ -105,8 +126,12 @@ class EpisodePreview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          [ep.name, if (meta?['name'] != null) meta!['name']].join(' · '),
-          maxLines: 1,
+          wide &&
+                  meta?['name'] is String &&
+                  (meta!['name'] as String).isNotEmpty
+              ? meta['name']
+              : [ep.name, if (meta?['name'] != null) meta!['name']].join(' · '),
+          maxLines: wide ? 2 : 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontWeight: FontWeight.w600,
@@ -130,7 +155,7 @@ class EpisodePreview extends StatelessWidget {
     );
     return InkWell(
       onTap: tap,
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: BorderRadius.circular(wide ? 20 : 13),
       child: wide
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
