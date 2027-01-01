@@ -109,6 +109,8 @@ void main() {
     );
     await t.pump();
     await t.pump(const Duration(seconds: 1));
+    expect(find.text('Оценки зрителей'), findsNothing);
+    expect(find.text('9.00'), findsNothing);
     double y = -1;
     for (final label in [
       'Продолжить просмотр',
@@ -117,7 +119,7 @@ void main() {
       'Кадры из аниме',
       'В списках у зрителей',
       'Зрители AniLux',
-      'Оценки зрителей',
+
       'Оценки AniLux',
       'Персонажи',
       'Создатели и студии',
@@ -147,6 +149,8 @@ void main() {
 
     await choose(find.widgetWithText(ActionChip, '8'));
     expect(lib.p.getInt('scorevost:1'), 8);
+    await choose(find.widgetWithText(ActionChip, '6'));
+    expect(lib.p.getInt('scorevost:1'), 6);
     await choose(find.text('Удалить оценку'));
     expect(lib.p.getInt('scorevost:1'), isNull);
     expect(lib.rows('rated'), isEmpty);

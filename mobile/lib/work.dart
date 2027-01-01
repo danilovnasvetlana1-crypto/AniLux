@@ -210,13 +210,13 @@ class _AnimeView extends State<AnimeView> {
       storeRow(library, 'rated', r, remove: true);
       await library.p.remove(library.key(key));
       library.dirty(key);
-      if (mounted) setState(() => stats = data.stats());
+      if (mounted) reloadStats();
       return;
     }
     lib.number('score${r["key"]}', n);
     storeRow(lib, 'rated', r);
     if (lib.id != null) await rateOnline(context, r['key'], n);
-    if (mounted) setState(() => stats = data.stats());
+    if (mounted) reloadStats();
   }
 
   void share() async {
@@ -271,7 +271,7 @@ class _AnimeView extends State<AnimeView> {
         ),
       ),
     );
-    if (mounted) setState(() => stats = data.stats());
+    if (mounted) reloadStats();
   }
 
   Widget numbers(Map<String, dynamic> fields) => Wrap(
@@ -309,7 +309,9 @@ class _AnimeView extends State<AnimeView> {
           width: 124,
           child: Column(
             children: [
-              Expanded(child: Poster(v, false, () => widget.open(v))),
+              Expanded(
+                child: Poster({...v, 'score': 0}, false, () => widget.open(v)),
+              ),
               if (v['relation'] != null)
                 Text(
                   v['relation'],
@@ -326,7 +328,13 @@ class _AnimeView extends State<AnimeView> {
   Widget linked(Json info) => seasons(info);
   void refreshPage() => setState(() {});
   void expandDescription() => setState(() => expanded = !expanded);
-  void reloadStats() => setState(() => stats = data.stats());
+  void reloadStats() {
+    final next = data.stats();
+    setState(() {
+      stats = next;
+    });
+  }
+
   Future<void> studio(Json company) async {
     final future = getPublic(
       Uri.parse(
@@ -347,10 +355,10 @@ class _AnimeView extends State<AnimeView> {
                   ? const Center(child: CircularProgressIndicator())
                   : ListView.builder(
                       itemCount: s.requireData.length,
-                      itemBuilder: (_, i) => animeTile(
-                        s.requireData[i],
-                        () => widget.open(s.requireData[i]),
-                      ),
+                      itemBuilder: (_, i) => animeTile({
+                        ...s.requireData[i],
+                        'score': 0,
+                      }, () => widget.open(s.requireData[i])),
                     ),
             ),
           ),

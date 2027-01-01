@@ -73,7 +73,7 @@ extension _Cinema on _AnimeView {
       final status = {
         for (final v in d['statusesStats'] ?? []) v['status']: v['count'],
       };
-      final scores = d['scoresStats'] as List? ?? [];
+
       return Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -98,12 +98,6 @@ extension _Cinema on _AnimeView {
                     if (frames.isNotEmpty) Gallery(frames),
                     if (status.isNotEmpty) Audience(status, const []),
                     localStats(false),
-                    if (scores.isNotEmpty)
-                      Audience(
-                        const {},
-                        scores,
-                        average: double.tryParse('${d["score"]}'),
-                      ),
                     localStats(true),
                     Align(
                       alignment: Alignment.centerLeft,
@@ -214,10 +208,18 @@ extension _Cinema on _AnimeView {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        FrostRating(
-                          double.tryParse('${d["score"]}') ?? r['score'],
+                        FutureBuilder<Json>(
+                          future: stats,
+                          builder: (_, snap) {
+                            final average = snap.data?['average'];
+                            return average == null
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: FrostRating('AniLux · $average'),
+                                  );
+                          },
                         ),
-                        const SizedBox(height: 8),
                         Text(
                           title,
                           style: heading.copyWith(
@@ -686,6 +688,13 @@ extension _Cinema on _AnimeView {
         );
       final m = s.data;
       if (m == null) return const SizedBox.shrink();
+      if (ratings && (m['distribution'] as List? ?? []).isNotEmpty) {
+        return Audience(
+          const {},
+          m['distribution'],
+          average: (m['average'] as num?)?.toDouble(),
+        );
+      }
       if (ratings)
         return Padding(
           padding: const EdgeInsets.only(top: 16),

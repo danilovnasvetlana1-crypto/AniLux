@@ -703,7 +703,7 @@ Future<Json> _fetchCredits(Json item) async {
     final id = sid(item) ?? sid(await findTitle(item, Source.shiki) ?? {});
     if (id == null || int.tryParse(id) == null) return {};
     final data = await shikiGraph(
-      '{animes(ids:"$id",censored:true){id name russian japanese airedOn{year month day} description rating score episodes episodesAired duration status studios{id name imageUrl} genres{russian} screenshots{originalUrl x332Url} scoresStats{score count} statusesStats{status count} characterRoles{rolesEn character{id name russian poster{mainUrl}}} personRoles{rolesRu person{id russian name poster{mainUrl} url}} related{relationRu anime{id name russian kind status rating episodes score airedOn{year month day} poster{originalUrl mainUrl}}} videos{kind url}}}',
+      '{animes(ids:"$id",censored:true){id name russian japanese airedOn{year month day} description rating episodes episodesAired duration status studios{id name imageUrl} genres{russian} screenshots{originalUrl x332Url} statusesStats{status count} characterRoles{rolesEn character{id name russian poster{mainUrl}}} personRoles{rolesRu person{id russian name poster{mainUrl} url}} related{relationRu anime{id name russian kind status rating episodes airedOn{year month day} poster{originalUrl mainUrl}}} videos{kind url}}}',
     ).timeout(const Duration(seconds: 8));
     final Json row = data['animes'].first;
     return {
@@ -841,6 +841,8 @@ List<Json> production(List source) {
     'Режиссёр',
     'Сценарист',
     'Композитор',
+    'Музыка',
+    'Сценарий',
     'Дизайн персонажей',
     'Дизайнер персонажей',
   ];

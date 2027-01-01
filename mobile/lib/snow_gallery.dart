@@ -185,14 +185,13 @@ class Audience extends StatelessWidget {
                 ),
           ],
           if (votes > 0) ...[
-            section('Оценки зрителей'),
+            section('Оценки AniLux'),
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 12,
               children: [
                 FrostRating(mean.toStringAsFixed(2)),
-                Text('$votes голосов', style: caption),
-                source(),
+                Text('Голосов · $votes', style: caption),
               ],
             ),
             Row(
