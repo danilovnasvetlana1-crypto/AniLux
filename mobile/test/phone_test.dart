@@ -58,6 +58,10 @@ void main() {
       );
       await tick();
       if (label == 'Меню') {
+        await t.ensureVisible(find.text('Моё'));
+        await t.tap(find.text('Моё'));
+        await tick();
+        await t.ensureVisible(find.text('Профиль').last);
         await t.tap(find.text('Профиль').last);
         await tick();
       }
