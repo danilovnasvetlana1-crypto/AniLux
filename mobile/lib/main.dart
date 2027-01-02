@@ -332,27 +332,6 @@ class _Home extends State<Home> {
       return;
     }
 
-    final reminders = cloud.rows('reminders');
-    if (reminders.isNotEmpty) {
-      try {
-        final events = await schedule;
-        for (final sub in reminders) {
-          final r =
-              events
-                  .where(
-                    (r) =>
-                        r['key'] == sub['key'] &&
-                        air(r).isBefore(DateTime.now()),
-                  )
-                  .lastOrNull ??
-              sub;
-          if (r['at'] is int &&
-              air(r).isBefore(DateTime.now()) &&
-              widget.prefs.getInt(cloud.key('seenAir:${r["key"]}')) != r['at'])
-            news.add(r);
-        }
-      } catch (_) {}
-    }
     for (final item in {
       for (final r in [
         ...history.where((r) => r['ongoing'] == true),
@@ -397,6 +376,7 @@ class _Home extends State<Home> {
     final key = cloud.key('archiveInbox');
     final archive = (widget.prefs.getStringList(key) ?? [])
         .map((e) => jsonDecode(e) as Json)
+        .where((r) => r['at'] == null)
         .toList();
     void mark(Json r) {
       if (r['at'] != null) {
@@ -596,7 +576,7 @@ class _Home extends State<Home> {
                         ],
                       ),
                       if (alerts.isNotEmpty || (!unread && archive.isNotEmpty))
-                        section('Расписание', Icons.calendar_month_outlined),
+                        section('Новые серии', Icons.play_circle_outline),
                       for (final r in [...alerts, if (!unread) ...archive])
                         card(
                           r['title'],
