@@ -26,8 +26,6 @@ class _SnowTaps extends State<SnowTaps> {
     onPointerUp: (e) {
       if (starts.remove(e.pointer) == null ||
           !frostMotion.value ||
-          reducedEffects.value ||
-          activePlayers > 0 ||
           MediaQuery.disableAnimationsOf(context))
         return;
       setState(() {
@@ -42,15 +40,15 @@ class _SnowTaps extends State<SnowTaps> {
         for (final entry in flakes.entries)
           Positioned(
             key: ValueKey(entry.key),
-            left: entry.value.dx - 78,
-            top: entry.value.dy - 78,
-            width: 156,
-            height: 186,
+            left: entry.value.dx - 52,
+            top: entry.value.dy - 52,
+            width: 104,
+            height: 104,
             child: IgnorePointer(
               child: RepaintBoundary(
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 420),
+                  duration: const Duration(milliseconds: 300),
                   onEnd: () {
                     if (mounted) setState(() => flakes.remove(entry.key));
                   },
@@ -77,15 +75,15 @@ class SnowPainter extends CustomPainter {
     final brush = Paint()..strokeCap = StrokeCap.round;
     for (int i = 0; i < 6; i++) {
       final angle = i * 2 * pi / 6 + r.nextDouble() * .25;
-      final distance = (16 + 28 * r.nextDouble()) * (1 - pow(1 - t, 3));
+      final distance = (12 + 22 * r.nextDouble()) * (1 - pow(1 - t, 3));
       final radius = (2 + 3 * r.nextDouble()) * (1 - t * .5);
       brush
-        ..color = const Color(0xff9addff).withAlpha(((1 - t * t) * 135).round())
+        ..color = const Color(0xff9addff).withAlpha(((1 - t * t) * 220).round())
         ..strokeWidth = 1.4;
       c.save();
       c.translate(
-        78 + distance * cos(angle),
-        78 + distance * sin(angle) + 22 * t * t,
+        52 + distance * cos(angle),
+        52 + distance * sin(angle) + 12 * t * t,
       );
       c.rotate(t * 4 + angle);
       if (i % 3 == 0) {
