@@ -62,9 +62,11 @@ int points(Member m) =>
 bool founder(Member m) =>
     m['place'] != null && m['place'] >= 1 && m['place'] <= 500;
 Widget face(String? key, [double size = 54]) {
+  Uint8List? bytes;
+  final pixels = size <= 60 ? 192 : 384;
   if (key != null && int.tryParse(key) == null) {
     try {
-      base64Decode(key);
+      bytes = base64Decode(key);
     } catch (_) {
       key = null;
     }
@@ -82,10 +84,12 @@ Widget face(String? key, [double size = 54]) {
             : id != null
             ? Image.network(
                 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/$id.png',
+                cacheWidth: pixels,
                 errorBuilder: (_, e, t) => fallback,
               )
             : Image.memory(
-                base64Decode(key),
+                bytes!,
+                cacheWidth: pixels,
                 fit: BoxFit.cover,
                 errorBuilder: (_, e, t) => fallback,
               ),

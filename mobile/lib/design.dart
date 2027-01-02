@@ -763,7 +763,7 @@ class LuxBar extends StatelessWidget {
                                   boxShadow: tab == ids[i]
                                       ? const [
                                           BoxShadow(
-                                            blurRadius: 15,
+                                            blurRadius: 7,
                                             color: Color(0x8840baff),
                                           ),
                                         ]

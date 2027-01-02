@@ -1,226 +1,672 @@
-import 'mascot.dart';
 import 'package:flutter/material.dart';
-import 'design.dart';
+import 'design.dart' show PosterPress;
+import 'ice_ui.dart';
+import 'member.dart';
+import 'winter.dart';
 
-const sections = {
-  'Личное': {
-    'Настройки': Icons.tune,
-    'Профиль': Icons.person_outline,
-    'Интересы': Icons.favorite_outline,
-    'Уведомления': Icons.notifications_none,
-    'Квесты': Icons.emoji_events_outlined,
-    'Обои': Icons.wallpaper,
-    'Аккаунт': Icons.manage_accounts_outlined,
-  },
-  'Сообщество': {
-    'Вместе': Icons.groups_outlined,
-    'Кланы': Icons.shield_outlined,
-    'Зрители': Icons.people_outline,
-    'Чат': Icons.chat_bubble_outline,
-    'Друзья': Icons.person_add_alt,
-    'Лента': Icons.forum_outlined,
-  },
-  'Прогресс': {
-    'Боевой пропуск': Icons.book_outlined,
-    'Ежедневный вход': Icons.event_available,
-    'Достижения': Icons.emoji_events_outlined,
-    'Уровни': Icons.trending_up,
-    'Битва': Icons.bolt,
-  },
-  'Библиотека': {
-    'Моя коллекция': Icons.video_library_outlined,
-    'Косметика': Icons.palette_outlined,
-    'История': Icons.history,
-    'Избранное': Icons.favorite_border,
-    'Список': Icons.bookmark_border,
-  },
-};
 final globeEnabled = ValueNotifier(true);
+const _quick = {
+  'Чат': Icons.chat_bubble_outline_rounded,
+  'Друзья': Icons.people_outline_rounded,
+  'Вместе': Icons.groups_outlined,
+  'Зрители': Icons.visibility_outlined,
+};
+const _groups = [
+  (
+    'Смотреть',
+    'Каталог и выбор наугад',
+    Icons.play_circle_outline,
+    {'Каталог': Icons.explore_outlined, 'Случайное': Icons.shuffle},
+  ),
+  (
+    'Моё',
+    'Профиль, списки и оформление',
+    Icons.bookmarks_outlined,
+    {
+      'Профиль': Icons.person_outline,
+      'Список': Icons.bookmark_outline,
+      'История': Icons.history,
+      'Избранное': Icons.favorite_outline,
+      'Моя коллекция': Icons.video_library_outlined,
+      'Интересы': Icons.interests_outlined,
+      'Обои': Icons.wallpaper,
+      'Косметика': Icons.palette_outlined,
+    },
+  ),
+  (
+    'Награды',
+    'Квесты, уровни и достижения',
+    Icons.emoji_events_outlined,
+    {
+      'Квесты': Icons.flag_outlined,
+      'Боевой пропуск': Icons.book_outlined,
+      'Достижения': Icons.emoji_events_outlined,
+      'Уровни': Icons.trending_up,
+      'Битва': Icons.bolt_outlined,
+    },
+  ),
+  (
+    'Сообщество',
+    'Кланы и лента',
+    Icons.forum_outlined,
+    {'Кланы': Icons.shield_outlined, 'Лента': Icons.dynamic_feed_outlined},
+  ),
+];
+const _library = {
+  'Список': Icons.bookmark_outline,
+  'История': Icons.history,
+  'Избранное': Icons.favorite_outline,
+};
+const _gap = SizedBox(height: 12);
+const _title = TextStyle(fontWeight: FontWeight.w700, fontSize: 18);
+bool _day(BuildContext c) => Theme.of(c).brightness == Brightness.light;
+Color _ice(BuildContext c) =>
+    _day(c) ? const Color(0xff09639d) : const Color(0xff9deaff);
+void _open(BuildContext c, String name) => Navigator.pop(c, name);
+Widget _card(BuildContext c, Widget child, {double inset = 14}) => Container(
+  padding: EdgeInsets.all(inset),
+  decoration: BoxDecoration(
+    borderRadius: BorderRadius.circular(24),
+    border: Border.all(
+      color: _day(c) ? const Color(0x66518fca) : const Color(0x609deaff),
+    ),
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: _day(c)
+          ? const [Colors.white, Color(0xffdcefff)]
+          : const [Color(0xee214873), Color(0xee102340)],
+    ),
+  ),
+  child: child,
+);
+Widget _icon(BuildContext c, IconData icon) => Container(
+  width: 46,
+  height: 46,
+  decoration: BoxDecoration(
+    shape: BoxShape.circle,
+    border: Border.all(color: _ice(c).withValues(alpha: .48)),
+    gradient: RadialGradient(
+      center: const Alignment(-.4, -.6),
+      radius: 1.3,
+      colors: [_ice(c).withValues(alpha: .24), const Color(0x185098ff)],
+    ),
+  ),
+  child: Icon(icon, color: _ice(c)),
+);
+Widget _row(BuildContext c, String label, IconData icon, {String? target}) =>
+    IcePress(
+      Material(
+        color: Colors.transparent,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 3,
+          ),
+          leading: Icon(icon, color: _ice(c)),
+          title: Text(label),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => _open(c, target ?? label),
+        ),
+      ),
+    );
+Widget _rounds(BuildContext c, Map<String, IconData> links) => LayoutBuilder(
+  builder: (c, b) {
+    final n = (b.maxWidth / MediaQuery.textScalerOf(c).scale(72)).floor().clamp(
+      1,
+      links.length,
+    );
+    return Wrap(
+      alignment: WrapAlignment.spaceEvenly,
+      runSpacing: 12,
+      children: [
+        for (final e in links.entries)
+          SizedBox(
+            width: b.maxWidth / n,
+            child: PosterPress(
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                splashColor: const Color(0x4465ccff),
+                onTap: () => _open(c, e.key),
+                child: Column(
+                  children: [
+                    _icon(c, e.value),
+                    const SizedBox(height: 6),
+                    Text(
+                      e.key,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  },
+);
+Widget _avatar(BuildContext c, Member m, double size) => PosterPress(
+  InkWell(
+    customBorder: const CircleBorder(),
+    onTap: () => _open(c, m['nick'] == null ? 'Аккаунт' : 'Профиль'),
+    child: Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: const Color(0xff153457),
+        border: Border.all(color: const Color(0xffb9f3ff), width: 2),
+        boxShadow: const [BoxShadow(color: Color(0x6665ccff), blurRadius: 10)],
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xff66adff)),
+        ),
+        child: IconTheme(
+          data: const IconThemeData(color: Colors.white),
+          child: face(m['avatar'], size),
+        ),
+      ),
+    ),
+  ),
+);
+bool _known(Member m) => m['seconds'] is int && m['days'] is int;
+Widget _name(BuildContext c, Member m, {bool center = false}) {
+  final handle =
+      m['handle'] ?? (m['place'] == null ? null : 'lux_${m["place"]}');
+  return Column(
+    crossAxisAlignment: center
+        ? CrossAxisAlignment.center
+        : CrossAxisAlignment.start,
+    children: [
+      Text(
+        m['nick'] ?? 'Гость',
+        style: _title,
+        textAlign: center ? TextAlign.center : null,
+      ),
+      if (handle != null) Text('@$handle', style: TextStyle(color: _ice(c))),
+      if (center && _known(m) && badge(m) != 'Без титула')
+        Text(
+          badge(m),
+          style: TextStyle(color: _ice(c), fontWeight: FontWeight.bold),
+        ),
+    ],
+  );
+}
+
+Widget _progress(BuildContext c, Member m, {int? coins, bool profile = false}) {
+  final known = _known(m);
+  final xp = known ? points(m) : null;
+  if (!known && coins == null) return const SizedBox.shrink();
+  return _card(
+    c,
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (profile && known)
+          LayoutBuilder(
+            builder: (c, b) => Wrap(
+              alignment: WrapAlignment.center,
+              runSpacing: 10,
+              children: [
+                for (final e in [
+                  ('Уровень', '${1 + xp! ~/ 100}'),
+                  (
+                    'Просмотр',
+                    '${m["seconds"] ~/ 3600} ч ${m["seconds"] ~/ 60 % 60} м',
+                  ),
+                  ('Дней входа', '${m["days"]}'),
+                ])
+                  SizedBox(
+                    width:
+                        b.maxWidth /
+                        (b.maxWidth >= MediaQuery.textScalerOf(c).scale(228)
+                            ? 3
+                            : 1),
+                    child: Column(
+                      children: [
+                        Text(
+                          e.$2,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                          textAlign: TextAlign.center,
+                        ),
+                        Text(
+                          e.$1,
+                          style: const TextStyle(fontSize: 12),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          )
+        else
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              if (xp != null) Text('Уровень ${1 + xp ~/ 100}', style: _title),
+              if (coins != null)
+                Semantics(
+                  label: 'Баланс',
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        WidgetSpan(
+                          child: Icon(
+                            Icons.toll_rounded,
+                            size: 19,
+                            color: _ice(c),
+                          ),
+                        ),
+                        TextSpan(text: ' $coins'),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        if (!profile && known && badge(m) != 'Без титула') Text(badge(m)),
+        if (xp != null) ...[
+          _gap,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: ColoredBox(
+              color: const Color(0x402e79bf),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: xp % 100 / 100,
+                  child: Container(
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Color(0xff315bff),
+                          Color(0xff49caff),
+                          Color(0xffe1fbff),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text('${xp % 100} / 100 XP', style: TextStyle(color: _ice(c))),
+        ],
+      ],
+    ),
+  );
+}
 
 class MenuList extends StatelessWidget {
-  const MenuList({super.key});
+  final int? coins;
+  const MenuList({super.key, this.coins});
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Меню')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          FilledButton.icon(
-            onPressed: () => Navigator.pop(context, 'Профиль'),
-            icon: const Icon(Icons.person),
-            label: const Text('Профиль'),
-          ),
-          for (final group in sections.entries) ...[
-            const SizedBox(height: 18),
-            SparkTitle(group.key),
-            for (final item in group.value.entries.where(
-              (item) => item.key != 'Профиль',
-            ))
-              ListTile(
-                leading: Icon(item.value),
-                title: Text(item.key),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.pop(context, item.key),
+    body: SafeArea(child: Globe(full: true, coins: coins)),
+  );
+}
+
+class Globe extends StatelessWidget {
+  final int? coins;
+  final bool full;
+  const Globe({super.key, this.coins, this.full = false});
+  @override
+  Widget build(BuildContext context) {
+    Widget surface(ScrollController? controller) => Material(
+      color: _day(context) ? const Color(0xffedf7ff) : const Color(0xff091831),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(full ? 0 : 32),
+        ),
+        side: const BorderSide(color: Color(0x6665ccff)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: WinterSky(
+        ValueListenableBuilder(
+          valueListenable: member,
+          builder: (c, m, _) => ListView(
+            controller: controller,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              10,
+              16,
+              20 + MediaQuery.paddingOf(c).bottom,
+            ),
+            children: [
+              if (!full)
+                Center(
+                  child: Container(
+                    height: 4,
+                    width: 46,
+                    decoration: BoxDecoration(
+                      color: _ice(c),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ),
+              _gap,
+              Row(
+                children: [
+                  _avatar(c, m, 44),
+                  const SizedBox(width: 10),
+                  Expanded(child: _name(c, m)),
+                  IconButton(
+                    tooltip: 'Уведомления',
+                    onPressed: () => _open(c, 'Уведомления'),
+                    icon: const Icon(Icons.notifications_none_rounded),
+                  ),
+                  const CloseButton(),
+                ],
               ),
-          ],
-        ],
+              _gap,
+              if (m['nick'] == null) ...[
+                _row(c, 'Войти', Icons.login, target: 'Аккаунт'),
+                _gap,
+              ],
+              _progress(c, m, coins: coins),
+              _gap,
+              _rounds(c, _quick),
+              _gap,
+              PosterPress(
+                InkWell(
+                  onTap: () => _open(c, 'Ежедневный вход'),
+                  child: _card(
+                    c,
+                    Row(
+                      children: [
+                        const CustomPaint(
+                          size: Size(64, 50),
+                          painter: _Chest(),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text('Награда дня', style: _title),
+                        ),
+                        Icon(Icons.chevron_right, color: _ice(c)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              _gap,
+              for (final g in _groups) ...[
+                _card(
+                  c,
+                  Theme(
+                    data: Theme.of(
+                      c,
+                    ).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      key: PageStorageKey(g.$1),
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+                      leading: _icon(c, g.$3),
+                      title: Text(
+                        g.$1,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        g.$2,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      children: [
+                        for (final e in g.$4.entries)
+                          ListTile(
+                            leading: Icon(e.value, color: _ice(c)),
+                            title: Text(e.key),
+                            onTap: () => _open(c, e.key),
+                          ),
+                      ],
+                    ),
+                  ),
+                  inset: 0,
+                ),
+                _gap,
+              ],
+              _row(c, 'Аккаунт', Icons.manage_accounts_outlined),
+              _gap,
+              _row(c, 'Настройки', Icons.tune_rounded),
+            ],
+          ),
+        ),
+        snowOnly: true,
+      ),
+    );
+    if (full) return surface(null);
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .92,
+      maxChildSize: .98,
+      minChildSize: .35,
+      builder: (c, controller) => TweenAnimationBuilder<double>(
+        duration: MediaQuery.disableAnimationsOf(c)
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
+        tween: Tween(begin: 0, end: 1),
+        child: surface(controller),
+        builder: (_, t, child) => Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, 16 * (1 - Curves.easeOutBack.transform(t))),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class IceProfile extends StatefulWidget {
+  final int saved, history;
+  const IceProfile(this.saved, this.history, {super.key});
+  @override
+  State<IceProfile> createState() => _IceProfile();
+}
+
+class _IceProfile extends State<IceProfile> {
+  final distance = ValueNotifier(0.0);
+  @override
+  void dispose() {
+    distance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (c, b) => GestureDetector(
+      onHorizontalDragUpdate: (d) =>
+          distance.value = (distance.value + d.delta.dx).clamp(0.0, b.maxWidth),
+      onHorizontalDragCancel: () => distance.value = 0,
+      onHorizontalDragEnd: (d) {
+        if (distance.value > b.maxWidth * .23 ||
+            d.velocity.pixelsPerSecond.dx > 400) {
+          Navigator.pop(c);
+        } else {
+          distance.value = 0;
+        }
+      },
+      child: ValueListenableBuilder(
+        valueListenable: distance,
+        builder: (_, x, child) =>
+            Transform.translate(offset: Offset(x, 0), child: child),
+        child: RepaintBoundary(
+          child: Material(
+            color: _day(c) ? const Color(0xffedf7ff) : const Color(0xff091831),
+            borderRadius: const BorderRadius.horizontal(
+              left: Radius.circular(26),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              left: false,
+              child: ValueListenableBuilder(
+                valueListenable: member,
+                builder: (c, m, _) => ListView(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+                  children: [
+                    SizedBox(
+                      height: 198,
+                      child: Stack(
+                        alignment: Alignment.bottomCenter,
+                        children: [
+                          const Positioned.fill(
+                            bottom: 44,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(24),
+                              ),
+                              child: CustomPaint(painter: _Peaks()),
+                            ),
+                          ),
+                          const Positioned(
+                            right: 4,
+                            top: 4,
+                            child: CloseButton(color: Colors.white),
+                          ),
+                          _avatar(c, m, 84),
+                        ],
+                      ),
+                    ),
+                    _gap,
+                    _name(c, m, center: true),
+                    _gap,
+                    if (_known(m)) ...[_progress(c, m, profile: true), _gap],
+                    _rounds(c, _library),
+                    _gap,
+                    Text(
+                      'В списке · ${widget.saved}    История · ${widget.history}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: _ice(c)),
+                    ),
+                    _gap,
+                    _row(c, 'Профиль', Icons.person_outline),
+                    _gap,
+                    if (m['nick'] != null) ...[
+                      _row(
+                        c,
+                        'Редактировать',
+                        Icons.edit_outlined,
+                        target: 'Косметика',
+                      ),
+                      _gap,
+                    ],
+                    _row(c, 'Настройки', Icons.tune),
+                    _gap,
+                    _row(
+                      c,
+                      m['nick'] == null ? 'Войти' : 'Аккаунт',
+                      Icons.manage_accounts_outlined,
+                      target: 'Аккаунт',
+                    ),
+                    for (final e in const {
+                      'Уведомления': Icons.notifications_none,
+                      'Друзья': Icons.people_outline,
+                      'Квесты': Icons.flag_outlined,
+                    }.entries) ...[_gap, _row(c, e.key, e.value)],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     ),
   );
 }
 
-class Globe extends StatelessWidget {
-  const Globe({super.key});
+class _Peaks extends CustomPainter {
+  const _Peaks();
   @override
-  Widget build(BuildContext context) => DraggableScrollableSheet(
-    expand: false,
-    initialChildSize: .9,
-    maxChildSize: .96,
-    minChildSize: .3,
-    builder: (context, controller) => Stack(
-      children: [
-        Positioned.fill(
-          top: 34,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(30),
-              ),
-              border: Border.all(color: const Color(0x9988dfff)),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xf334668e),
-                  Color(0xf5112949),
-                  Color(0xf707122b),
-                ],
-                stops: [0, .32, 1],
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 22),
-              child: ListView(
-                controller: controller,
-                padding: EdgeInsets.fromLTRB(
-                  14,
-                  8,
-                  14,
-                  MediaQuery.paddingOf(context).bottom + 18,
-                ),
-                children: [
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xff2459ce),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
-                    onPressed: () => Navigator.pop(context, 'Вместе'),
-                    icon: const Icon(Icons.groups_rounded),
-                    label: const Text('Смотреть вместе'),
-                  ),
-                  for (final group in sections.entries) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 18, bottom: 10),
-                      child: Text(
-                        group.key,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 19,
-                        ),
-                      ),
-                    ),
-                    LayoutBuilder(
-                      builder: (context, bounds) {
-                        final cols =
-                            (bounds.maxWidth /
-                                    MediaQuery.textScalerOf(context).scale(96))
-                                .floor()
-                                .clamp(1, 5);
-                        return Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final e in group.value.entries)
-                              if (e.key != 'Вместе')
-                                SizedBox(
-                                  width:
-                                      (bounds.maxWidth - 8 * (cols - 1)) / cols,
-                                  child: Material(
-                                    color: const Color(0x92264770),
-                                    borderRadius: BorderRadius.circular(17),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(17),
-                                      onTap: () =>
-                                          Navigator.pop(context, e.key),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 12,
-                                          horizontal: 3,
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            Icon(
-                                              e.value,
-                                              color: const Color(0xff9ae4ff),
-                                              size: 26,
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              e.key,
-                                              textAlign: TextAlign.center,
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            ),
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final p = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xff102456), Color(0xff489ddd), Color(0xffdefaff)],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, p);
+    p.shader = null;
+    final moon = Offset(w * .32, 42);
+    canvas.drawCircle(moon, 31, p..color = const Color(0x339eefff));
+    canvas.drawCircle(moon, 22, p..color = const Color(0xffeafcff));
+    for (int i = 0; i < 35; i++) {
+      canvas.drawCircle(
+        Offset(w * ((i * .618) % 1), 8 + i * 43 % 80.0),
+        i % 3 * .4 + .5,
+        p,
+      );
+    }
+    for (final (x, y, color) in [
+      (.48, 74.0, 0xff588fc4),
+      (.75, 55.0, 0xff315b9e),
+      (.13, 80.0, 0xff23497d),
+      (.96, 98.0, 0xff163765),
+    ]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(w * x, y)
+          ..lineTo(w * x + 135, h)
+          ..lineTo(w * x - 135, h)
+          ..close(),
+        p..color = Color(color),
+      );
+      canvas.save();
+      canvas.translate(w * x, y);
+      canvas.scale(135 / (h - y), 1);
+      canvas.drawPath(
+        Path()
+          ..moveTo(0, 0)
+          ..lineTo(26, 26)
+          ..lineTo(9, 19)
+          ..lineTo(4, 30)
+          ..lineTo(-6, 16)
+          ..lineTo(-24, 24)
+          ..close(),
+        p..color = const Color(0xffd9f6ff),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Peaks oldDelegate) => false;
+}
+
+class _Chest extends CustomPainter {
+  const _Chest();
+  @override
+  void paint(Canvas c, Size size) {
+    final p = Paint();
+    void box(double x, double y, double w, double h, double r, int color) =>
+        c.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, y, w, h),
+            Radius.circular(r),
           ),
-        ),
-        const Positioned(
-          top: 32,
-          left: 20,
-          right: 20,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.transparent,
-                    Color(0xffc4efff),
-                    Colors.white,
-                    Color(0xffc4efff),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-              child: SizedBox(height: 4),
-            ),
-          ),
-        ),
-        const Align(
-          alignment: Alignment.topCenter,
-          child: IgnorePointer(
-            child: TickerMode(enabled: false, child: LuxPet(size: 54)),
-          ),
-        ),
-      ],
-    ),
-  );
+          p..color = Color(color),
+        );
+    c.drawCircle(const Offset(31, 25), 25, p..color = const Color(0x5045ccff));
+    box(7, 10, 50, 36, 8, 0xff3268bc);
+    box(12, 11, 5, 34, 2, 0xff86dfff);
+    box(46, 11, 5, 34, 2, 0xff86dfff);
+    box(5, 23, 54, 4, 2, 0xff9decff);
+    box(5, 7, 54, 10, 5, 0xfff5fbff);
+    box(14, 12, 6, 9, 3, 0xfff5fbff);
+    box(26, 20, 12, 13, 4, 0xffffd166);
+    box(30, 24, 4, 6, 2, 0xff203c71);
+  }
+
+  @override
+  bool shouldRepaint(_Chest oldDelegate) => false;
 }

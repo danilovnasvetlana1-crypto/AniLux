@@ -126,13 +126,11 @@ class _Home extends State<Home> {
   late final cloud = libraryFor(widget.prefs, member.value['id']);
   late final lifecycle = AppLifecycleListener(
     onPause: () {
-      rotation?.cancel();
       midnight?.cancel();
     },
 
     onResume: () {
       checkDay();
-      rotate();
       refreshCloud();
     },
   );
@@ -165,7 +163,7 @@ class _Home extends State<Home> {
     super.initState();
     lifecycle;
     checkDay();
-    rotate();
+
     for (final k in ['popular', 'libria', 'vost']) {
       final old = cloud.key('cache.$k');
       if (widget.prefs.containsKey(old)) widget.prefs.remove(old);
@@ -207,7 +205,7 @@ class _Home extends State<Home> {
   }
 
   final scroll = ScrollController();
-  Timer? rotation, midnight;
+  Timer? midnight;
   String bannerDay = today();
   void checkDay() {
     midnight?.cancel();
@@ -222,10 +220,24 @@ class _Home extends State<Home> {
     setState(() {
       feed = loadFeed();
     });
-    rotate();
   }
 
+  (List<List<Json>>, List<Json>, bool, String)? lastBannerInput;
+  List<Json> lastBanners = const [];
   List<Json> daily(List<List<Json>> sources, List<Json> popular, bool ready) {
+    final input = (sources, popular, ready, bannerDay);
+    if (lastBannerInput != input) {
+      lastBanners = pickBanners(sources, popular, ready);
+      lastBannerInput = input;
+    }
+    return lastBanners;
+  }
+
+  List<Json> pickBanners(
+    List<List<Json>> sources,
+    List<Json> popular,
+    bool ready,
+  ) {
     final key = cloud.key('banner39');
     final previous = widget.prefs.getStringList(key) ?? <String>[];
     final pool = mixReleases(
@@ -295,36 +307,6 @@ class _Home extends State<Home> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && tab == 0 && signature == warmed && carousel.hasClients)
         warmArtwork(context, nearby);
-    });
-  }
-
-  int banners = 0;
-  void rotate() {
-    rotation?.cancel();
-    rotation = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted ||
-          tab != 0 ||
-          !frostMotion.value ||
-          MediaQuery.disableAnimationsOf(context) ||
-          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
-          ModalRoute.of(context)?.isCurrent != true ||
-          carousel.positions.length != 1 ||
-          banners < 2 ||
-          homeBusy.value ||
-          carousel.position.isScrollingNotifier.value ||
-          !scroll.hasClients ||
-          scroll.offset > 260)
-        return;
-      final next = (positionOf(carousel).round() + 1) % banners;
-      if (next == 0) {
-        carousel.jumpToPage(0);
-        return;
-      }
-      carousel.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 340),
-        curve: Curves.easeInOutCubic,
-      );
     });
   }
 
@@ -951,135 +933,133 @@ class _Home extends State<Home> {
       if (rows.isNotEmpty)
         SizedBox(
           height: 258,
-          child: AutoPicks(
-            builder: (controller) => ListView.separated(
-              controller: controller,
-              cacheExtent: 300,
-              dragStartBehavior: DragStartBehavior.down,
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: rows.length,
-              separatorBuilder: (_, i) => const SizedBox(width: 12),
-              itemBuilder: (_, i) {
-                final r = rows[i];
-                return AnimatedSwitcher(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 230),
-                  child: SizedBox(
-                    key: ValueKey(r['key']),
-                    width: 258,
-                    child: PosterPress(
-                      InkWell(
-                        onTap: () => detail(r, heroTag: 'picks-$i-${r["key"]}'),
-                        child: Column(
-                          children: [
-                            Expanded(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(18),
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    posterFlight(
-                                      context,
-                                      tag: 'picks-$i-${r["key"]}',
-                                      child: Artwork(r, banner: true),
+          child: ListView.separated(
+            key: const PageStorageKey('picks'),
+            cacheExtent: 300,
+            dragStartBehavior: DragStartBehavior.down,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: rows.length,
+            separatorBuilder: (_, i) => const SizedBox(width: 12),
+            itemBuilder: (_, i) {
+              final r = rows[i];
+              return AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 230),
+                child: SizedBox(
+                  key: ValueKey(r['key']),
+                  width: 258,
+                  child: PosterPress(
+                    InkWell(
+                      onTap: () => detail(r, heroTag: 'picks-$i-${r["key"]}'),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(18),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  posterFlight(
+                                    context,
+                                    tag: 'picks-$i-${r["key"]}',
+                                    child: Artwork(r, banner: true),
+                                  ),
+                                  const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: Aurora.mist,
                                     ),
-                                    const DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        gradient: Aurora.mist,
+                                  ),
+                                  Positioned(
+                                    top: 8,
+                                    left: 8,
+                                    child: FrostRating(r['score']),
+                                  ),
+                                  Positioned(
+                                    top: 0,
+                                    right: 0,
+                                    child: IconButton.filledTonal(
+                                      onPressed: () => bookmark(r),
+                                      icon: Icon(
+                                        has(r) ? Icons.check : Icons.add,
                                       ),
                                     ),
-                                    Positioned(
-                                      top: 8,
-                                      left: 8,
-                                      child: FrostRating(r['score']),
-                                    ),
-                                    Positioned(
-                                      top: 0,
-                                      right: 0,
-                                      child: IconButton.filledTonal(
-                                        onPressed: () => bookmark(r),
-                                        icon: Icon(
-                                          has(r) ? Icons.check : Icons.add,
-                                        ),
+                                  ),
+                                  Positioned(
+                                    bottom: 10,
+                                    left: 12,
+                                    right: 12,
+                                    child: Text(
+                                      r['title'],
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    Positioned(
-                                      bottom: 10,
-                                      left: 12,
-                                      right: 12,
-                                      child: Text(
-                                        r['title'],
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
-                            Text(
-                              reason(cloud, r),
-                              style: secondaryLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            reason(cloud, r),
+                            style: secondaryLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            [genresLabel(r), r['year']]
+                                .whereType<String>()
+                                .where((v) => v.isNotEmpty)
+                                .join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: secondaryLabel,
+                          ),
+                          TextButton.icon(
+                            icon: const Icon(
+                              Icons.visibility_off_outlined,
+                              size: 15,
                             ),
-                            Text(
-                              [genresLabel(r), r['year']]
-                                  .whereType<String>()
-                                  .where((v) => v.isNotEmpty)
-                                  .join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: secondaryLabel,
-                            ),
-                            TextButton.icon(
-                              icon: const Icon(
-                                Icons.visibility_off_outlined,
-                                size: 15,
-                              ),
-                              label: const Text('Не интересно'),
-                              onPressed: () {
-                                setState(() => storeRow(cloud, 'ignored', r));
-                                ScaffoldMessenger.of(context)
-                                  ..hideCurrentSnackBar()
-                                  ..showSnackBar(
-                                    SnackBar(
-                                      content: const Text(
-                                        'Убрано из рекомендаций',
-                                      ),
-                                      action: SnackBarAction(
-                                        label: 'Отменить',
-                                        onPressed: () {
-                                          if (mounted)
-                                            setState(
-                                              () => storeRow(
-                                                cloud,
-                                                'ignored',
-                                                r,
-                                                remove: true,
-                                              ),
-                                            );
-                                        },
-                                      ),
+                            label: const Text('Не интересно'),
+                            onPressed: () {
+                              setState(() => storeRow(cloud, 'ignored', r));
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content: const Text(
+                                      'Убрано из рекомендаций',
                                     ),
-                                  );
-                              },
-                            ),
-                          ],
-                        ),
+                                    action: SnackBarAction(
+                                      label: 'Отменить',
+                                      onPressed: () {
+                                        if (mounted)
+                                          setState(
+                                            () => storeRow(
+                                              cloud,
+                                              'ignored',
+                                              r,
+                                              remove: true,
+                                            ),
+                                          );
+                                      },
+                                    ),
+                                  ),
+                                );
+                            },
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ),
     ],
@@ -1319,7 +1299,7 @@ class _Home extends State<Home> {
     libraryUpdates.dispose();
     lifecycle.dispose();
     cloud.changes.removeListener(restored);
-    rotation?.cancel();
+
     midnight?.cancel();
     barProgress.dispose();
     scroll.dispose();
@@ -1791,19 +1771,22 @@ class _Home extends State<Home> {
             context: context,
             backgroundColor: Colors.transparent,
             elevation: 0,
+            barrierColor: Colors.black54,
             isScrollControlled: true,
             useSafeArea: true,
             sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
                 ? AnimationStyle.noAnimation
                 : const AnimationStyle(
-                    duration: Duration(milliseconds: 260),
+                    duration: Duration(milliseconds: 300),
                     reverseDuration: Duration(milliseconds: 250),
                   ),
-            builder: (_) => const Globe(),
+            builder: (_) => Globe(coins: widget.prefs.getInt('coins')),
           )
         : await Navigator.push<String>(
             context,
-            MaterialPageRoute(builder: (_) => const MenuList()),
+            MaterialPageRoute(
+              builder: (_) => MenuList(coins: widget.prefs.getInt('coins')),
+            ),
           );
     if (!mounted || name == null) return;
     if (name == 'Обои') {
@@ -1984,6 +1967,7 @@ class _Home extends State<Home> {
         });
       case 'Список':
         select(2);
+        if (libraryTab != 0) setState(() => libraryTab = 0);
       case 'Квесты':
         select(3);
       case 'Профиль':
@@ -2194,97 +2178,31 @@ class _Home extends State<Home> {
   );
   void openProfilePanel() {
     final disabled = MediaQuery.disableAnimationsOf(context);
-    showGeneralDialog<void>(
+    showGeneralDialog<String>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Закрыть',
+      barrierColor: Colors.black54,
       transitionDuration: disabled
           ? Duration.zero
-          : const Duration(milliseconds: 260),
-      transitionBuilder: (_, animation, secondary, child) {
-        final motion = animation.drive(
-          CurveTween(curve: Curves.easeInOutCubic),
-        );
-        return SlideTransition(
-          position: Tween(
-            begin: const Offset(1, 0),
-            end: Offset.zero,
-          ).animate(motion),
-          child: child,
-        );
-      },
-      pageBuilder: (_, a, b) => Align(
+          : const Duration(milliseconds: 300),
+      transitionBuilder: (_, a, _, child) => SlideTransition(
+        position: Tween(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+        child: child,
+      ),
+      pageBuilder: (_, _, _) => Align(
         alignment: Alignment.centerRight,
-        child: Drawer(
-          child: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Row(
-                  children: [
-                    face(member.value['avatar'], 58),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        member.value['nick'] ?? 'Гость',
-                        style: heading,
-                      ),
-                    ),
-                    const CloseButton(),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Text(
-                    'В списке · ${saved.length}    История · ${history.length}',
-                    style: secondaryLabel,
-                  ),
-                ),
-                const AccountButton(),
-                for (final entry in [
-                  'Профиль',
-                  'Список',
-                  'История',
-                  'Избранное',
-                  'Уведомления',
-                  'Настройки',
-                  'Друзья',
-                  'Квесты',
-                ])
-                  ListTile(
-                    leading: Icon(
-                      sections.values
-                          .map((g) => g[entry])
-                          .whereType<IconData>()
-                          .first,
-                    ),
-                    title: Text(entry),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      Navigator.pop(context);
-                      if (entry == 'Профиль') {
-                        select(4);
-                      } else if (entry == 'Список') {
-                        select(2);
-                      } else if (entry == 'История' || entry == 'Избранное') {
-                        select(2);
-                        setState(() => libraryTab = entry == 'История' ? 2 : 1);
-                      } else if (entry == 'Друзья') {
-                        pushPage(
-                          context,
-                          const Talk(title: 'Друзья и подписки'),
-                        );
-                      } else {
-                        chooseMenu(entry);
-                      }
-                    },
-                  ),
-              ],
-            ),
-          ),
+        child: FractionallySizedBox(
+          widthFactor: .85,
+          child: IceProfile(saved.length, history.length),
         ),
       ),
-    );
+    ).then((name) {
+      if (mounted && name != null) shortcut(name);
+    });
   }
 
   final barProgress = ValueNotifier(0.0);
@@ -2333,7 +2251,7 @@ class _Home extends State<Home> {
           future: charts,
           builder: (_, snap) {
             final groups = snap.data;
-            final popular = groups?.first ?? <Json>[];
+            final popular = groups?.first ?? const <Json>[];
 
             late final picks = personal(
               cloud,
@@ -2384,7 +2302,7 @@ class _Home extends State<Home> {
                     popular,
                     releases.connectionState == ConnectionState.done,
                   );
-                  banners = top.length;
+
                   warmNeighbors(
                     top,
                     carousel.hasClients ? positionOf(carousel).round() : 0,
@@ -2413,44 +2331,39 @@ class _Home extends State<Home> {
                                         26,
                                   ) *
                                   9,
-                          child: Listener(
-                            onPointerDown: (_) => rotation?.cancel(),
-                            onPointerCancel: (_) => rotate(),
-                            onPointerUp: (_) => rotate(),
-                            child: PageView.builder(
-                              controller: carousel,
-                              dragStartBehavior: DragStartBehavior.down,
-                              physics: const BannerPhysics(),
-                              allowImplicitScrolling: true,
-                              onPageChanged: (i) {
-                                warmNeighbors(top, i);
-                              },
-                              itemCount: top.length,
-                              key: const PageStorageKey('recommendations'),
-                              itemBuilder: (_, i) => AuroraSlide(
-                                carousel,
-                                i,
-                                Feature(
+                          child: PageView.builder(
+                            controller: carousel,
+                            dragStartBehavior: DragStartBehavior.down,
+                            physics: const BannerPhysics(),
+                            allowImplicitScrolling: true,
+                            onPageChanged: (i) {
+                              warmNeighbors(top, i);
+                            },
+                            itemCount: top.length,
+                            key: const PageStorageKey('recommendations'),
+                            itemBuilder: (_, i) => AuroraSlide(
+                              carousel,
+                              i,
+                              Feature(
+                                top[i],
+                                heroTag: 'featured-${top[i]["key"]}',
+                                open: () => detail(
                                   top[i],
                                   heroTag: 'featured-${top[i]["key"]}',
-                                  open: () => detail(
-                                    top[i],
-                                    heroTag: 'featured-${top[i]["key"]}',
-                                  ),
-                                  resume: history.any(
-                                    (r) =>
-                                        r['key'] == top[i]['key'] &&
-                                        widget.prefs.getInt(
-                                              cloud.key('done:${r['key']}'),
-                                            ) !=
-                                            1,
-                                  ),
-                                  watch: () => watch(top[i]),
-                                  saved: has(top[i]),
-                                  favorite: loved(top[i]),
-                                  onFavorite: () => love(top[i]),
-                                  save: () => bookmark(top[i]),
                                 ),
+                                resume: history.any(
+                                  (r) =>
+                                      r['key'] == top[i]['key'] &&
+                                      widget.prefs.getInt(
+                                            cloud.key('done:${r['key']}'),
+                                          ) !=
+                                          1,
+                                ),
+                                watch: () => watch(top[i]),
+                                saved: has(top[i]),
+                                favorite: loved(top[i]),
+                                onFavorite: () => love(top[i]),
+                                save: () => bookmark(top[i]),
                               ),
                             ),
                           ),
@@ -3318,11 +3231,6 @@ class _Home extends State<Home> {
     touches.clear();
     scrolling.clear();
     homeBusy.value = false;
-    if (i == 0) {
-      rotate();
-    } else {
-      rotation?.cancel();
-    }
     if (i == tab && i != 0) {
       for (final pos in primary[i].positions) {
         pos.animateTo(
@@ -3615,6 +3523,80 @@ class _Home extends State<Home> {
     );
   }
 
+  final pages = <int, Widget>{};
+  Widget tabStack() {
+    pages[tab] = PrimaryScrollController(
+      controller: primary[tab],
+      key: ValueKey(tab),
+      child: SafeArea(
+        top: ![0, 1, 2].contains(tab),
+        bottom: false,
+        child: switch (tab) {
+          5 => Schedule(
+            schedule,
+            detail,
+            cloud,
+            () => select(5),
+            play: playEvent,
+            compact: false,
+          ),
+
+          0 => NotificationListener<ScrollNotification>(
+            onNotification: trackHomeScroll,
+            child: Listener(
+              onPointerDown: (e) {
+                touches.add(e.pointer);
+                syncHome();
+              },
+              onPointerUp: (e) => releaseHome(e.pointer),
+              onPointerCancel: (e) => releaseHome(e.pointer),
+              child: home(),
+            ),
+          ),
+          1 => Column(
+            children: [
+              header(),
+              Expanded(child: catalog()),
+            ],
+          ),
+          2 => myList(),
+          4 => Hub(
+            widget.prefs,
+            chooseMenu,
+            history.firstOrNull,
+            () {
+              if (history.isNotEmpty) detail(history.first);
+            },
+            detail: detail,
+            key: profileKey,
+            viewing: viewing(),
+          ),
+          _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
+        },
+      ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final entry in pages.entries)
+          Offstage(
+            key: ValueKey(entry.key),
+            offstage: entry.key != tab,
+            child: TickerMode(
+              enabled: entry.key == tab,
+              child: HeroMode(
+                enabled: entry.key == tab,
+                child: ExcludeFocus(
+                  excluding: entry.key != tab,
+                  child: RepaintBoundary(child: entry.value),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: tab == 0,
@@ -3634,70 +3616,7 @@ class _Home extends State<Home> {
       child: Scaffold(
         extendBody: true,
         resizeToAvoidBottomInset: tab != 1,
-        body: SafeArea(
-          top: false,
-          bottom: false,
-          child: WinterSky(
-            AnimatedSwitcher(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 260),
-              transitionBuilder: (child, animation) {
-                return FrostReveal(animation, child);
-              },
-              child: PrimaryScrollController(
-                controller: primary[tab],
-                key: ValueKey(tab),
-                child: SafeArea(
-                  top: ![0, 1, 2].contains(tab),
-                  bottom: false,
-                  child: switch (tab) {
-                    5 => Schedule(
-                      schedule,
-                      detail,
-                      cloud,
-                      () => select(5),
-                      play: playEvent,
-                      compact: false,
-                    ),
-
-                    0 => NotificationListener<ScrollNotification>(
-                      onNotification: trackHomeScroll,
-                      child: Listener(
-                        onPointerDown: (e) {
-                          touches.add(e.pointer);
-                          syncHome();
-                        },
-                        onPointerUp: (e) => releaseHome(e.pointer),
-                        onPointerCancel: (e) => releaseHome(e.pointer),
-                        child: home(),
-                      ),
-                    ),
-                    1 => Column(
-                      children: [
-                        header(),
-                        Expanded(child: catalog()),
-                      ],
-                    ),
-                    2 => myList(),
-                    4 => Hub(
-                      widget.prefs,
-                      chooseMenu,
-                      history.firstOrNull,
-                      () {
-                        if (history.isNotEmpty) detail(history.first);
-                      },
-                      detail: detail,
-                      key: profileKey,
-                      viewing: viewing(),
-                    ),
-                    _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
-                  },
-                ),
-              ),
-            ),
-          ),
-        ),
+        body: SafeArea(top: false, bottom: false, child: WinterSky(tabStack())),
         bottomNavigationBar: ValueListenableBuilder<double>(
           valueListenable: barProgress,
           builder: (context, value, bar) => AnimatedSlide(
@@ -3718,66 +3637,6 @@ class _Home extends State<Home> {
         ),
       ),
     ),
-  );
-}
-
-class AutoPicks extends StatefulWidget {
-  final Widget Function(ScrollController) builder;
-  const AutoPicks({super.key, required this.builder});
-  @override
-  State<AutoPicks> createState() => _AutoPicks();
-}
-
-class _AutoPicks extends State<AutoPicks> {
-  final controller = ScrollController();
-  Timer? timer;
-  void start([bool pause = false]) {
-    timer?.cancel();
-    timer = Timer(Duration(seconds: pause ? 10 : 5), () {
-      start();
-      if (homeBusy.value ||
-          !controller.hasClients ||
-          controller.position.isScrollingNotifier.value ||
-          !frostMotion.value ||
-          MediaQuery.disableAnimationsOf(context) ||
-          ModalRoute.of(context)?.isCurrent != true ||
-          !TickerMode.of(context) ||
-          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
-        return;
-      final box = context.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
-      final y = box.localToGlobal(Offset.zero).dy;
-      if (y + box.size.height <= 0 || y >= MediaQuery.sizeOf(context).height)
-        return;
-      final max = controller.position.maxScrollExtent;
-      if (max > 0)
-        controller.animateTo(
-          controller.offset >= max - 1 ? 0 : min(max, controller.offset + 270),
-          duration: const Duration(milliseconds: 340),
-          curve: Curves.easeInOut,
-        );
-    });
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    start();
-  }
-
-  @override
-  void dispose() {
-    timer?.cancel();
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Listener(
-    onPointerDown: (_) => timer?.cancel(),
-    onPointerUp: (_) => start(true),
-    onPointerCancel: (_) => start(true),
-    child: widget.builder(controller),
   );
 }
 
