@@ -4,7 +4,7 @@ import 'snow_draw.dart';
 import 'ice_ui.dart';
 import 'showcase.dart';
 import 'search.dart';
-import 'dart:ui' show ImageFilter;
+
 import 'dart:async';
 import 'shelves.dart';
 import 'schedule.dart';
@@ -1693,8 +1693,8 @@ class _Home extends State<Home> {
             sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
                 ? AnimationStyle.noAnimation
                 : const AnimationStyle(
-                    duration: Duration(milliseconds: 360),
-                    reverseDuration: Duration(milliseconds: 320),
+                    duration: Duration(milliseconds: 260),
+                    reverseDuration: Duration(milliseconds: 250),
                   ),
             builder: (_) => const Globe(),
           )
@@ -1719,7 +1719,7 @@ class _Home extends State<Home> {
       ? AnimationStyle.noAnimation
       : const AnimationStyle(
           duration: Duration(milliseconds: 350),
-          reverseDuration: Duration(milliseconds: 320),
+          reverseDuration: Duration(milliseconds: 250),
         );
   void shortcuts() {
     final links = [
@@ -2081,7 +2081,7 @@ class _Home extends State<Home> {
       barrierLabel: 'Закрыть',
       transitionDuration: disabled
           ? Duration.zero
-          : const Duration(milliseconds: 360),
+          : const Duration(milliseconds: 260),
       transitionBuilder: (_, animation, secondary, child) {
         final motion = animation.drive(
           CurveTween(curve: Curves.easeInOutCubic),
@@ -2562,18 +2562,11 @@ class _Home extends State<Home> {
             final t = scroll.hasClients
                 ? (scroll.offset / 105).clamp(0.0, 1.0)
                 : 0.0;
-            return ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: frostMotion.value && !reducedEffects.value
-                      ? t * 8
-                      : 0,
-                  sigmaY: frostMotion.value && !reducedEffects.value
-                      ? t * 8
-                      : 0,
-                ),
-                child: ColoredBox(color: Colors.transparent, child: child),
-              ),
+            return ColoredBox(
+              color: Theme.of(
+                context,
+              ).scaffoldBackgroundColor.withValues(alpha: t * .94),
+              child: child,
             );
           },
         ),
@@ -3217,7 +3210,7 @@ class _Home extends State<Home> {
       for (final pos in primary[i].positions) {
         pos.animateTo(
           0,
-          duration: const Duration(milliseconds: 360),
+          duration: const Duration(milliseconds: 260),
           curve: Curves.easeOut,
         );
       }
@@ -3226,7 +3219,7 @@ class _Home extends State<Home> {
     if (i == tab && i == 0 && scroll.hasClients) {
       scroll.animateTo(
         0,
-        duration: const Duration(milliseconds: 360),
+        duration: const Duration(milliseconds: 260),
         curve: Curves.easeOut,
       );
       return;
@@ -3525,16 +3518,18 @@ class _Home extends State<Home> {
             AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
-                  : const Duration(milliseconds: 360),
+                  : const Duration(milliseconds: 260),
               transitionBuilder: (child, animation) {
                 final eased = animation.drive(
-                  CurveTween(curve: Curves.easeOutCubic),
+                  CurveTween(
+                    curve: const Interval(.5, 1, curve: Curves.easeOut),
+                  ),
                 );
                 return FadeTransition(
                   opacity: eased,
                   child: SlideTransition(
                     position: Tween(
-                      begin: const Offset(.13, 0),
+                      begin: const Offset(.035, 0),
                       end: Offset.zero,
                     ).animate(eased),
                     child: child,
@@ -3591,7 +3586,7 @@ class _Home extends State<Home> {
           builder: (context, value, bar) => AnimatedSlide(
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
-                : const Duration(milliseconds: 320),
+                : const Duration(milliseconds: 250),
             curve: Curves.easeOutQuad,
             offset: Offset(0, tab == 0 ? value * 1.12 : 0),
             child: bar,

@@ -1,4 +1,3 @@
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/services.dart';
 import 'artwork.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -42,7 +41,7 @@ class FrostTransitions extends PageTransitionsBuilder {
           .accessibilityFeatures
           .disableAnimations
       ? Duration.zero
-      : const Duration(milliseconds: 360);
+      : const Duration(milliseconds: 260);
   @override
   Duration get reverseTransitionDuration => transitionDuration;
   const FrostTransitions();
@@ -55,16 +54,29 @@ class FrostTransitions extends PageTransitionsBuilder {
     Widget child,
   ) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
-    final curve = animation.drive(CurveTween(curve: Curves.easeInOutCubic));
-    return FadeTransition(
-      opacity: curve,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(.12, .025),
-          end: Offset.zero,
-        ).animate(curve),
-        child: child,
-      ),
+    // Cover the previous route before painting any incoming text.
+    final curve = animation.drive(
+      CurveTween(curve: const Interval(.5, 1, curve: Curves.easeOut)),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        FadeTransition(
+          opacity: animation.drive(CurveTween(curve: const Interval(0, .5))),
+          child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor),
+        ),
+
+        FadeTransition(
+          opacity: curve,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(.035, 0),
+              end: Offset.zero,
+            ).animate(curve),
+            child: child,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -683,29 +695,23 @@ class LuxBar extends StatelessWidget {
               height: 64,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(34),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(
-                    sigmaX: motion ? 8 : 0,
-                    sigmaY: motion ? 8 : 0,
-                  ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(34),
-                      border: Border.all(color: const Color(0x555fbbff)),
-                      gradient: light
-                          ? const LinearGradient(
-                              colors: [Color(0xceeffaff), Color(0xc4b8ddff)],
-                            )
-                          : const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Color(0xcf264d79),
-                                Color(0xc7123058),
-                                Color(0xd0204b77),
-                              ],
-                            ),
-                    ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(34),
+                    border: Border.all(color: const Color(0x555fbbff)),
+                    gradient: light
+                        ? const LinearGradient(
+                            colors: [Color(0xceeffaff), Color(0xc4b8ddff)],
+                          )
+                        : const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0xcf264d79),
+                              Color(0xc7123058),
+                              Color(0xd0204b77),
+                            ],
+                          ),
                   ),
                 ),
               ),
