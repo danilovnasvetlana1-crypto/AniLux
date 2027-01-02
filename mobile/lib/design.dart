@@ -460,13 +460,13 @@ class Feature extends StatelessWidget {
                   ? const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: [0, .2, .38, .62, 1],
+                      stops: [0, .22, .44, .67, 1],
                       colors: [
                         Color(0xffeef7ff),
-                        Color(0x33eef7ff),
-                        Color(0x66eef7ff),
-                        Color(0xeaeef7ff),
-                        Color(0xffeef7ff),
+                        Color(0x18eef7ff),
+                        Color(0x95070d1b),
+                        Color(0xe607162c),
+                        Color(0xff173a60),
                       ],
                     )
                   : Aurora.mist,
@@ -485,8 +485,8 @@ class Feature extends StatelessWidget {
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: Aurora.title.copyWith(
-                    color: snowDay.value ? dayInk : Aurora.ink,
-                    shadows: snowDay.value ? const [] : null,
+                    color: Colors.white,
+
                     fontSize: name.length > 40
                         ? 24
                         : name.length > 24
@@ -503,13 +503,13 @@ class Feature extends StatelessWidget {
                   children: [
                     if ((item['score'] ?? 0) > 0) FrostRating(item['score']),
                     if ((item['year'] ?? '') != '')
-                      Text(item['year'], style: secondaryLabel),
+                      Text(item['year'], style: caption),
                     if (episodeLabel(item) case final String label)
-                      Text(label, style: secondaryLabel),
+                      Text(label, style: caption),
                     if (item['statusLabel'] != null)
                       Text(
                         item['statusLabel'],
-                        style: secondaryLabel.copyWith(color: accentInk),
+                        style: caption.copyWith(color: ice),
                       ),
                   ],
                 ),
@@ -525,12 +525,7 @@ class Feature extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(right: 6, top: 6),
                             child: box(
-                              Text(
-                                g,
-                                style: secondaryLabel.copyWith(
-                                  color: accentInk,
-                                ),
-                              ),
+                              Text(g, style: caption.copyWith(color: ice)),
                               color: Colors.white10,
                               pad: 6,
                               radius: 12,
@@ -548,9 +543,9 @@ class Feature extends StatelessWidget {
                       desc,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 14,
-                        color: snowDay.value ? dayInk : const Color(0xffcfdbed),
+                        color: Color(0xffcfdbed),
                       ),
                     ),
                   ),
@@ -725,15 +720,15 @@ class LuxBar extends StatelessWidget {
                     border: Border.all(color: const Color(0x555fbbff)),
                     gradient: light
                         ? const LinearGradient(
-                            colors: [Color(0xceeffaff), Color(0xc4b8ddff)],
+                            colors: [Color(0xf5effaff), Color(0xf2c9e6ff)],
                           )
                         : const LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
-                              Color(0xcf264d79),
-                              Color(0xc7123058),
-                              Color(0xd0204b77),
+                              Color(0xed264d79),
+                              Color(0xef123058),
+                              Color(0xee204b77),
                             ],
                           ),
                   ),
