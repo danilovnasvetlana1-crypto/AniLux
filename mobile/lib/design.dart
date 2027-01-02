@@ -419,8 +419,6 @@ class Feature extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final d =
-        context.dependOnInheritedWidgetOfExactType<_Parallax>()?.shift ?? 0;
     final name = titleOnly(item);
 
     final desc = (item['info'] ?? '')
@@ -428,184 +426,179 @@ class Feature extends StatelessWidget {
         .replaceAll(RegExp(r'\[[^\]]*\]|<[^>]*>'), '')
         .trim();
     final poster = Artwork(item, banner: true, key: ValueKey(item['key']));
-    return PosterPress(
-      GestureDetector(
-        onTap: open,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Transform.translate(
-              offset: Offset(d * 42, 0),
-              child: heroTag == null
-                  ? poster
-                  : posterFlight(context, tag: heroTag!, child: poster),
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: snowDay.value
-                    ? const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: [0, .22, .44, .67, 1],
-                        colors: [
-                          Color(0xffeef7ff),
-                          Color(0x18eef7ff),
-                          Color(0x95070d1b),
-                          Color(0xe607162c),
-                          Color(0xff173a60),
-                        ],
-                      )
-                    : Aurora.mist,
-              ),
-            ),
-            PosterLight(item),
-            Positioned(
-              left: Aurora.inset,
-              right: Aurora.inset,
-              bottom: 6,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: Aurora.title.copyWith(
-                      color: Colors.white,
-
-                      fontSize: name.length > 40
-                          ? 24
-                          : name.length > 24
-                          ? 28
-                          : 33,
-                    ),
-                  ),
-
-                  const SizedBox(height: 9),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if ((item['score'] ?? 0) > 0) FrostRating(item['score']),
-                      if ((item['year'] ?? '') != '')
-                        Text(item['year'], style: caption),
-                      if (episodeLabel(item) case final String label)
-                        Text(label, style: caption),
-                      if (item['statusLabel'] != null)
-                        Text(
-                          item['statusLabel'],
-                          style: caption.copyWith(color: ice),
-                        ),
-                    ],
-                  ),
-                  if (genresLabel(item).isNotEmpty)
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final g
-                              in (item['genres'] as List? ?? [])
-                                  .whereType<String>()
-                                  .take(3))
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6, top: 6),
-                              child: box(
-                                Text(g, style: caption.copyWith(color: ice)),
-                                color: Colors.white10,
-                                pad: 6,
-                                radius: 12,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  if (MediaQuery.sizeOf(context).height >= 735 &&
-                      desc.isNotEmpty &&
-                      MediaQuery.textScalerOf(context).scale(14) <= 17)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        desc,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: Color(0xffcfdbed),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 15),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GlassAction(
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 5),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.play_arrow_rounded),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    resume ? 'Продолжить' : 'Смотреть',
-                                    style: Aurora.button,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          watch ?? open,
-                          resume ? 'Продолжить' : 'Смотреть',
-                          primary: true,
-                        ),
-                      ),
-                      if (onFavorite != null) ...[
-                        const SizedBox(width: 5),
-                        GlassAction(
-                          Icon(
-                            favorite
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            key: ValueKey(favorite),
-                            color: favorite ? coral : Colors.white,
-                          ),
-                          () {
-                            HapticFeedback.selectionClick();
-                            onFavorite!();
-                          },
-                          favorite ? 'Убрать из избранного' : 'В избранное',
-                          size: 48,
-                          active: favorite,
-                        ),
+    return GestureDetector(
+      onTap: open,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          heroTag == null
+              ? poster
+              : posterFlight(context, tag: heroTag!, child: poster),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: snowDay.value
+                  ? const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0, .22, .44, .67, 1],
+                      colors: [
+                        Color(0xffeef7ff),
+                        Color(0x18eef7ff),
+                        Color(0x95070d1b),
+                        Color(0xe607162c),
+                        Color(0xff173a60),
                       ],
+                    )
+                  : Aurora.mist,
+            ),
+          ),
+
+          Positioned(
+            left: Aurora.inset,
+            right: Aurora.inset,
+            bottom: 6,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: Aurora.title.copyWith(
+                    color: Colors.white,
+
+                    fontSize: name.length > 40
+                        ? 24
+                        : name.length > 24
+                        ? 28
+                        : 33,
+                  ),
+                ),
+
+                const SizedBox(height: 9),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if ((item['score'] ?? 0) > 0) FrostRating(item['score']),
+                    if ((item['year'] ?? '') != '')
+                      Text(item['year'], style: caption),
+                    if (episodeLabel(item) case final String label)
+                      Text(label, style: caption),
+                    if (item['statusLabel'] != null)
+                      Text(
+                        item['statusLabel'],
+                        style: caption.copyWith(color: ice),
+                      ),
+                  ],
+                ),
+                if (genresLabel(item).isNotEmpty)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final g
+                            in (item['genres'] as List? ?? [])
+                                .whereType<String>()
+                                .take(3))
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6, top: 6),
+                            child: box(
+                              Text(g, style: caption.copyWith(color: ice)),
+                              color: Colors.white10,
+                              pad: 6,
+                              radius: 12,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (MediaQuery.sizeOf(context).height >= 735 &&
+                    desc.isNotEmpty &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 17)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      desc,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Color(0xffcfdbed),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 15),
+                Row(
+                  children: [
+                    Expanded(
+                      child: GlassAction(
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.play_arrow_rounded),
+                                SizedBox(width: 4),
+                                Text(
+                                  resume ? 'Продолжить' : 'Смотреть',
+                                  style: Aurora.button,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        watch ?? open,
+                        resume ? 'Продолжить' : 'Смотреть',
+                        primary: true,
+                      ),
+                    ),
+                    if (onFavorite != null) ...[
                       const SizedBox(width: 5),
                       GlassAction(
                         Icon(
-                          saved ? Icons.check_rounded : Icons.add_rounded,
-                          key: ValueKey(saved),
+                          favorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          key: ValueKey(favorite),
+                          color: favorite ? coral : Colors.white,
                         ),
-                        save,
-                        saved ? 'Из списка' : 'В список',
+                        () {
+                          HapticFeedback.selectionClick();
+                          onFavorite!();
+                        },
+                        favorite ? 'Убрать из избранного' : 'В избранное',
                         size: 48,
-                        active: saved,
-                      ),
-                      const SizedBox(width: 5),
-                      GlassAction(
-                        const Icon(Icons.info_outline_rounded),
-                        open,
-                        'Подробнее',
-                        size: 48,
+                        active: favorite,
                       ),
                     ],
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 5),
+                    GlassAction(
+                      Icon(
+                        saved ? Icons.check_rounded : Icons.add_rounded,
+                        key: ValueKey(saved),
+                      ),
+                      save,
+                      saved ? 'Из списка' : 'В список',
+                      size: 48,
+                      active: saved,
+                    ),
+                    const SizedBox(width: 5),
+                    GlassAction(
+                      const Icon(Icons.info_outline_rounded),
+                      open,
+                      'Подробнее',
+                      size: 48,
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -916,13 +909,7 @@ class FrostReveal extends StatelessWidget {
             ColoredBox(color: color.withValues(alpha: (2 * t).clamp(0.0, 1.0))),
           Offstage(
             offstage: t <= .5,
-            child: IgnorePointer(
-              ignoring: t < .6,
-              child: Transform.translate(
-                offset: Offset(12 * (1 - amount), 0),
-                child: page,
-              ),
-            ),
+            child: IgnorePointer(ignoring: t < .6, child: page),
           ),
           if (t > .5 && t < 1)
             IgnorePointer(

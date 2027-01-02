@@ -5,7 +5,7 @@ import 'package:anilux/globe.dart';
 
 void main() {
   testWidgets(
-    'Light menu rotates and keeps profile reachable on a small phone',
+    'Light panel scrolls and keeps profile reachable on a small phone',
     (t) async {
       await t.binding.setSurfaceSize(const Size(320, 600));
       addTearDown(() => t.binding.setSurfaceSize(null));
@@ -17,6 +17,7 @@ void main() {
               builder: (c) => TextButton(
                 onPressed: () => showModalBottomSheet<String>(
                   context: c,
+                  isScrollControlled: true,
                   builder: (_) => const Globe(),
                 ),
                 child: const Text('Меню'),
@@ -29,7 +30,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 350));
       await t.pump(const Duration(milliseconds: 350));
       expect(find.text('Настройки'), findsOneWidget);
-      await t.drag(find.byType(Globe), const Offset(-120, 0));
+      await t.drag(find.byType(Globe), const Offset(0, -35));
       await t.pump(const Duration(milliseconds: 350));
       expect(find.text('Смотреть вместе'), findsOneWidget);
       await t.tap(find.text('Смотреть вместе'));

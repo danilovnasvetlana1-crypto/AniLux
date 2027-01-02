@@ -63,6 +63,7 @@ class _Artwork extends State<Artwork> {
     final r = widget.item;
     if (widget.banner && r['key'] is String) {
       final release = await panorama(r['key']);
+      if (!mounted || widget.item != r) return [];
       if (release != null) {
         final alternatives = artworkUrls(
           release,
@@ -116,8 +117,11 @@ class _Artwork extends State<Artwork> {
   Widget build(BuildContext context) {
     final urls = artworkUrls(widget.item);
     final key = widget.item['key'];
-    if (saveTraffic.value) {
-      final small = widget.item['small'];
+    if (saveTraffic.value || !widget.banner) {
+      final raw = widget.item['small'];
+      final small = raw is String && raw.startsWith('/')
+          ? Uri.parse(shiki).resolve(raw).toString()
+          : raw;
       if (small is String && urls.remove(small)) urls.insert(0, small);
       return show(urls, 0);
     }
@@ -176,10 +180,12 @@ class _Artwork extends State<Artwork> {
         key: ValueKey('$url/$retry'),
         image: ResizeImage.resizeIfNeeded(
           widget.banner
-              ? (MediaQuery.sizeOf(context).width *
+              ? ((bounds.hasBoundedWidth
+                            ? bounds.maxWidth
+                            : MediaQuery.sizeOf(context).width) *
                         MediaQuery.devicePixelRatioOf(context))
                     .ceil()
-                    .clamp(480, 1280)
+                    .clamp(240, 1280)
               : (((bounds.hasBoundedWidth ? bounds.maxWidth : 148) *
                                 MediaQuery.devicePixelRatioOf(context) /
                                 48)
@@ -333,16 +339,14 @@ class _WaitingArtState extends State<_WaitingArt> {
   }
 
   @override
-  Widget build(BuildContext context) => const IceLoading(
-    DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xff132447), Color(0xff2b537b), Color(0xff142039)],
-        ),
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xff132447), Color(0xff2b537b), Color(0xff142039)],
       ),
-      child: SizedBox.expand(),
     ),
+    child: SizedBox.expand(),
   );
 }

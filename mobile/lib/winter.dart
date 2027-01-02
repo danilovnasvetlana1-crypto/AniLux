@@ -129,10 +129,11 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
     vsync: this,
     duration: const Duration(seconds: 48),
   );
-  final offset = ValueNotifier(0.0);
+
   @override
   void initState() {
     super.initState();
+    homeBusy.addListener(sync);
     snowEnabled.addListener(sync);
     frostMotion.addListener(sync);
     reducedEffects.addListener(sync);
@@ -148,6 +149,7 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
     if (TickerMode.of(context) &&
         (ModalRoute.isCurrentOf(context) ?? true) &&
         activePlayers == 0 &&
+        !homeBusy.value &&
         !reducedEffects.value &&
         snowEnabled.value &&
         frostMotion.value &&
@@ -160,11 +162,12 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    homeBusy.removeListener(sync);
     snowEnabled.removeListener(sync);
     frostMotion.removeListener(sync);
     reducedEffects.removeListener(sync);
     clock.dispose();
-    offset.dispose();
+
     super.dispose();
   }
 
@@ -203,32 +206,23 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
             child: CustomPaint(
               painter: SkyPainter(
                 clock,
-                offset,
+
                 light: Theme.of(context).brightness == Brightness.light,
               ),
             ),
           ),
         ),
-      NotificationListener<ScrollNotification>(
-        onNotification: (n) {
-          if (n.metrics.axis == Axis.vertical && n.depth == 0)
-            offset.value = n.metrics.pixels;
-          return false;
-        },
-        child: widget.child,
-      ),
+      widget.child,
     ],
   );
 }
 
 class SkyPainter extends CustomPainter {
   final Animation<double> clock;
-  final ValueNotifier<double> offset;
+
   final bool light;
-  SkyPainter(this.clock, this.offset, {this.light = false})
-    : super(
-        repaint: Listenable.merge([clock, offset, frostMotion, snowEnabled]),
-      );
+  SkyPainter(this.clock, {this.light = false})
+    : super(repaint: Listenable.merge([clock, frostMotion, snowEnabled]));
   @override
   bool shouldRepaint(SkyPainter old) =>
       clock != old.clock || light != old.light;
@@ -247,8 +241,7 @@ class SkyPainter extends CustomPainter {
       final x = ((i * .618034 + .09) % 1) * size.width + 11 * sin(a * 4 + i);
       final y =
           (((i * .381966) % 1 + clock.value * (i % 3 + 1)) *
-                      (size.height + 18) -
-                  offset.value * .055) %
+                  (size.height + 18)) %
               (size.height + 18) -
           9;
       p
@@ -338,3 +331,5 @@ class _ForegroundMotion extends State<ForegroundMotion> {
   Widget build(BuildContext context) =>
       TickerMode(enabled: active, child: widget.child);
 }
+
+final homeBusy = ValueNotifier(false);

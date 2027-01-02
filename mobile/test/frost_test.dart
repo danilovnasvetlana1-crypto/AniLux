@@ -1,3 +1,5 @@
+import 'package:anilux/main.dart' show BannerPhysics;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:anilux/catalog.dart';
 import 'package:anilux/design.dart';
 import 'package:anilux/winter.dart';
@@ -42,6 +44,8 @@ void main() {
                   height: 406,
                   child: PageView.builder(
                     controller: c,
+                    dragStartBehavior: DragStartBehavior.down,
+                    physics: const BannerPhysics(),
                     itemCount: 3,
                     itemBuilder: (_, i) => AuroraSlide(
                       c,
@@ -73,6 +77,10 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 850));
     expect(c.page, closeTo(1, .01));
+    await t.fling(find.byType(PageView), const Offset(-55, 0), 800);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 850));
+    expect(c.page, closeTo(2, .01));
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     c.dispose();

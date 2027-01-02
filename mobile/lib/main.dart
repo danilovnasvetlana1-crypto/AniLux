@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'window_search.dart';
 import 'globe.dart';
 import 'snow_draw.dart';
@@ -284,14 +285,16 @@ class _Home extends State<Home> {
   void warmNeighbors(List<Json> rows, int index) {
     if (rows.length < 2) return;
     final nearby = {
-      rows[(index + 1) % rows.length],
-      rows[(index - 1) % rows.length],
+      for (final delta in [1, -1, 2, -2])
+        if (index + delta >= 0 && index + delta < rows.length)
+          rows[index + delta],
     }.toList();
     final signature = nearby.map((r) => r['photo']).join('|');
     if (signature == warmed) return;
     warmed = signature;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) warmArtwork(context, nearby);
+      if (mounted && tab == 0 && signature == warmed && carousel.hasClients)
+        warmArtwork(context, nearby);
     });
   }
 
@@ -307,13 +310,19 @@ class _Home extends State<Home> {
           ModalRoute.of(context)?.isCurrent != true ||
           carousel.positions.length != 1 ||
           banners < 2 ||
+          homeBusy.value ||
           carousel.position.isScrollingNotifier.value ||
           !scroll.hasClients ||
           scroll.offset > 260)
         return;
+      final next = (positionOf(carousel).round() + 1) % banners;
+      if (next == 0) {
+        carousel.jumpToPage(0);
+        return;
+      }
       carousel.animateToPage(
-        (positionOf(carousel).round() + 1) % banners,
-        duration: const Duration(milliseconds: 540),
+        next,
+        duration: const Duration(milliseconds: 340),
         curve: Curves.easeInOutCubic,
       );
     });
@@ -945,6 +954,8 @@ class _Home extends State<Home> {
           child: AutoPicks(
             builder: (controller) => ListView.separated(
               controller: controller,
+              cacheExtent: 300,
+              dragStartBehavior: DragStartBehavior.down,
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: rows.length,
@@ -1313,6 +1324,7 @@ class _Home extends State<Home> {
     barProgress.dispose();
     scroll.dispose();
     carousel.dispose();
+    homeBusy.value = false;
     debounce?.cancel();
     search.dispose();
     super.dispose();
@@ -1388,7 +1400,6 @@ class _Home extends State<Home> {
     ]);
     if (items.every((rows) => rows.isEmpty) && cachedFeed != null)
       return cachedFeed!;
-    if (mounted) warmArtwork(context, mixReleases(items).take(2).toList());
     return items;
   }
 
@@ -1471,13 +1482,10 @@ class _Home extends State<Home> {
     if (mounted) setState(() {});
   }
 
-  Future<List<Json>> rankedPlays(bool lifetime, {bool week = false}) async {
+  Future<List<Json>> rankedPlays(bool lifetime) async {
     try {
       final List keys = await db
-          .rpc(
-            week ? 'ani_weekly' : 'ani_charts',
-            params: week ? {} : {'lifetime': lifetime},
-          )
+          .rpc('ani_charts', params: {'lifetime': lifetime})
           .timeout(const Duration(seconds: 8));
       final rows = <Json>[];
       for (int i = 0; i < keys.length && mounted; i += 3) {
@@ -1499,7 +1507,6 @@ class _Home extends State<Home> {
     }
   }
 
-  Future<List<Json>>? weekly;
   Future<List<Json>>? month, allTime;
   void detail(Json item, {String? heroTag}) {
     final time = MediaQuery.disableAnimationsOf(context)
@@ -1753,7 +1760,6 @@ class _Home extends State<Home> {
           cloud.key('cache35.popular'),
           jsonEncode(data.first),
         );
-        if (mounted) warmArtwork(context, data.first);
         return data;
       }
     } catch (_) {}
@@ -1846,7 +1852,8 @@ class _Home extends State<Home> {
                 valueListenable: globeEnabled,
                 builder: (_, v, _) => SwitchListTile(
                   value: v,
-                  title: const Text('Снежный шар'),
+                  title: const Text('Вид меню'),
+                  subtitle: Text(v ? 'Снежная панель' : 'На весь экран'),
                   secondary: const Icon(Icons.ac_unit),
                   onChanged: (value) {
                     globeEnabled.value = value;
@@ -2048,6 +2055,8 @@ class _Home extends State<Home> {
       SizedBox(
         height: 285,
         child: ListView.separated(
+          cacheExtent: 288,
+          dragStartBehavior: DragStartBehavior.down,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           scrollDirection: Axis.horizontal,
           separatorBuilder: (_, i) => const SizedBox(width: 12),
@@ -2279,7 +2288,30 @@ class _Home extends State<Home> {
   }
 
   final barProgress = ValueNotifier(0.0);
+  final touches = <int>{};
+  final scrolling = <BuildContext>{};
+  void syncHome() {
+    scrolling.removeWhere((c) => !c.mounted);
+    homeBusy.value = tab == 0 && (touches.isNotEmpty || scrolling.isNotEmpty);
+  }
+
+  void releaseHome(int pointer) {
+    touches.remove(pointer);
+    syncHome();
+  }
+
   bool trackHomeScroll(ScrollNotification notice) {
+    final source = notice.context;
+    if (source != null &&
+        (notice is ScrollStartNotification ||
+            notice is ScrollEndNotification)) {
+      if (notice is ScrollStartNotification) {
+        scrolling.add(source);
+      } else {
+        scrolling.remove(source);
+      }
+      syncHome();
+    }
     if (tab != 0 || notice.depth != 0 || notice.metrics.axis != Axis.vertical)
       return false;
     if (notice.metrics.pixels <= 0) {
@@ -2303,17 +2335,17 @@ class _Home extends State<Home> {
             final groups = snap.data;
             final popular = groups?.first ?? <Json>[];
 
-            final picks = personal(
+            late final picks = personal(
               cloud,
               groups?.take(3).expand((g) => g).toList() ?? [],
               cycle,
             );
-            final pool = <String, Json>{
+            late final pool = <String, Json>{
               for (final list in groups ?? <List<Json>>[])
                 for (final r in list) r['key']: r,
             }.values;
             final prior = history.firstOrNull;
-            final like = prior == null
+            late final like = prior == null
                 ? <Json>[]
                 : pool
                       .where(
@@ -2327,10 +2359,10 @@ class _Home extends State<Home> {
                             r['title'] != prior['title'],
                       )
                       .toList();
-            final sequels = pool
+            late final sequels = pool
                 .where((r) => history.any((v) => follows(r, v)))
                 .toList();
-            final gems = pool
+            late final gems = pool
                 .where(
                   (r) =>
                       r['score'] >= 8 &&
@@ -2341,6 +2373,267 @@ class _Home extends State<Home> {
                       r['statusLabel'] != 'Не вышел',
                 )
                 .toList();
+            final blocks = <Widget Function()>[
+              () => FutureBuilder<List<List<Json>>>(
+                future: feed,
+                initialData: cachedFeed,
+                builder: (_, releases) {
+                  if (!releases.hasData) return const AuroraLoading(520);
+                  final top = daily(
+                    releases.requireData,
+                    popular,
+                    releases.connectionState == ConnectionState.done,
+                  );
+                  banners = top.length;
+                  warmNeighbors(
+                    top,
+                    carousel.hasClients ? positionOf(carousel).round() : 0,
+                  );
+                  if (top.isEmpty)
+                    return Notice(
+                      'error_state',
+                      'Нет доступных озвучек',
+                      button: TextButton(
+                        onPressed: () => setState(() => feed = loadFeed()),
+                        child: const Text('Повторить'),
+                      ),
+                    );
+                  return Column(
+                    children: [
+                      if (top.isNotEmpty) ...[
+                        SizedBox(
+                          height:
+                              (MediaQuery.sizeOf(context).height * .68).clamp(
+                                485.0,
+                                680.0,
+                              ) +
+                              max(
+                                    0.0,
+                                    MediaQuery.textScalerOf(context).scale(26) -
+                                        26,
+                                  ) *
+                                  9,
+                          child: Listener(
+                            onPointerDown: (_) => rotation?.cancel(),
+                            onPointerCancel: (_) => rotate(),
+                            onPointerUp: (_) => rotate(),
+                            child: PageView.builder(
+                              controller: carousel,
+                              dragStartBehavior: DragStartBehavior.down,
+                              physics: const BannerPhysics(),
+                              allowImplicitScrolling: true,
+                              onPageChanged: (i) {
+                                warmNeighbors(top, i);
+                              },
+                              itemCount: top.length,
+                              key: const PageStorageKey('recommendations'),
+                              itemBuilder: (_, i) => AuroraSlide(
+                                carousel,
+                                i,
+                                Feature(
+                                  top[i],
+                                  heroTag: 'featured-${top[i]["key"]}',
+                                  open: () => detail(
+                                    top[i],
+                                    heroTag: 'featured-${top[i]["key"]}',
+                                  ),
+                                  resume: history.any(
+                                    (r) =>
+                                        r['key'] == top[i]['key'] &&
+                                        widget.prefs.getInt(
+                                              cloud.key('done:${r['key']}'),
+                                            ) !=
+                                            1,
+                                  ),
+                                  watch: () => watch(top[i]),
+                                  saved: has(top[i]),
+                                  favorite: loved(top[i]),
+                                  onFavorite: () => love(top[i]),
+                                  save: () => bookmark(top[i]),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (top.length > 1) LuxOrbit(carousel, top.length),
+                        if (launching) const LinearProgressIndicator(),
+                      ],
+                    ],
+                  );
+                },
+              ),
+              () => ResumeRail(cloud, history, detail, watch),
+              () => personalized(picks),
+              () => Schedule(
+                schedule,
+                detail,
+                cloud,
+                () => select(5),
+                play: playEvent,
+              ),
+              if (popular.isNotEmpty)
+                () => showcase('Сейчас популярно', popular, ranked: true),
+
+              () => like.isEmpty
+                  ? const SizedBox.shrink()
+                  : showcase(
+                      'Потому что вы смотрели «${titleOnly(prior!)}»',
+                      like,
+                      voices: true,
+                    ),
+              () => Builder(
+                builder: (_) => FutureBuilder<List<Json>>(
+                  future: recent ??= recentTitles(),
+                  builder: (_, s) => s.hasData && s.requireData.isNotEmpty
+                      ? showcase('Новинки сезона', s.requireData, dates: true)
+                      : const SizedBox.shrink(),
+                ),
+              ),
+              () => sequels.isEmpty
+                  ? const SizedBox.shrink()
+                  : showcase(
+                      'Продолжения любимых аниме',
+                      sequels,
+                      voices: true,
+                    ),
+              if (groups != null && groups[3].isNotEmpty)
+                () => showcase('Скоро выйдут', groups[3], dates: true),
+              () => gems.isEmpty
+                  ? const SizedBox.shrink()
+                  : showcase('Скрытые жемчужины', gems, voices: true),
+              if (groups != null && groups[2].isNotEmpty)
+                () => showcase(
+                  'Лучшие аниме всех времён',
+                  groups[2],
+                  ranked: true,
+                ),
+              () => FutureBuilder<List<List<Json>>>(
+                future: feed,
+                builder: (_, s) {
+                  if (!s.hasData)
+                    return const Center(child: LuxPet(walking: true, size: 84));
+                  final lists = s.requireData;
+                  final mixed = mixReleases(lists);
+                  return Column(
+                    children: [
+                      if (mixed.isNotEmpty)
+                        showcase('Всё новое', mixed, voices: true),
+                    ],
+                  );
+                },
+              ),
+              () => const ListTile(
+                title: Text(
+                  'Под настроение',
+                  style: TextStyle(
+                    fontFamily: 'Unbounded',
+                    fontSize: 19,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              () => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    for (final e in {
+                      'Лёгкий вечер': 'Комедия',
+                      'Влюбиться': 'Романтика',
+                      'В другой мир': 'Фэнтези',
+                      'Загадка': 'Детектив',
+                    }.entries)
+                      Glow(e.key, Icons.ac_unit, false, () {
+                        clearFilters();
+                        genre = e.value;
+                        search.clear();
+                        tab = 1;
+                        reload(1);
+                      }),
+                  ],
+                ),
+              ),
+              () => const Padding(
+                padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+                child: SparkTitle('Жанры'),
+              ),
+              () => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    for (final name in {
+                      'Романтика',
+                      'Экшен',
+                      'Фэнтези',
+                      'Комедия',
+                      ...genreIds.keys,
+                    })
+                      Glow(
+                        name,
+                        name == 'Романтика' ? Icons.favorite_border : Icons.tag,
+                        genre == name,
+                        () {
+                          source = Source.shiki;
+                          clearFilters();
+                          genre = name;
+                          search.clear();
+                          tab = 1;
+                          reload(1);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+
+              for (final lifetime in [false, true])
+                () => Builder(
+                  builder: (_) => FutureBuilder<List<Json>>(
+                    future: lifetime
+                        ? (allTime ??= rankedPlays(true))
+                        : (month ??= rankedPlays(false)),
+                    builder: (_, snap) {
+                      final label = lifetime
+                          ? 'Смотрят за всё время'
+                          : 'Смотрят в этом месяце';
+                      if (snap.hasData && snap.requireData.isNotEmpty)
+                        return showcase(label, snap.requireData, voices: true);
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SparkTitle(label),
+                            const SizedBox(height: 6),
+                            Text(
+                              snap.hasData
+                                  ? 'В AniLux пока нет данных о просмотрах'
+                                  : 'Загружаем статистику…',
+                              style: secondaryLabel,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              () => ListTile(
+                leading: const Icon(Icons.forum),
+                title: const Text('Сообщество', style: heading),
+                subtitle: const Text('Лента, обсуждения и общий чат'),
+                onTap: () => shortcut('Лента'),
+              ),
+              () => ListTile(
+                leading: const Icon(Icons.emoji_events),
+                title: const Text('Квесты и достижения', style: heading),
+                onTap: () => select(3),
+                trailing: IconButton(
+                  onPressed: () => shortcut('Достижения'),
+                  icon: const Icon(Icons.military_tech),
+                ),
+              ),
+              () => WatchTop(key: ValueKey(rankKey)),
+            ];
             return RefreshIndicator(
               onRefresh: () async {
                 setState(() {
@@ -2351,299 +2644,22 @@ class _Home extends State<Home> {
                   feed = loadFeed();
                   recent = null;
                   rankKey++;
-                  weekly = null;
                   month = null;
                   allTime = null;
                 });
                 if (carousel.hasClients) carousel.jumpToPage(0);
                 await charts;
               },
-              child: ListView(
+              child: ListView.builder(
+                cacheExtent: 120,
+                itemCount: blocks.length,
+                itemBuilder: (_, i) => blocks[i](),
                 controller: scroll,
                 key: const PageStorageKey('home'),
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(
                   bottom: 24 + MediaQuery.paddingOf(context).bottom,
                 ),
-                children: [
-                  FutureBuilder<List<List<Json>>>(
-                    future: feed,
-                    initialData: cachedFeed,
-                    builder: (_, releases) {
-                      if (!releases.hasData) return const AuroraLoading(520);
-                      final top = daily(
-                        releases.requireData,
-                        popular,
-                        releases.connectionState == ConnectionState.done,
-                      );
-                      banners = top.length;
-                      warmNeighbors(
-                        top,
-                        carousel.hasClients ? positionOf(carousel).round() : 0,
-                      );
-                      if (top.isEmpty)
-                        return Notice(
-                          'error_state',
-                          'Нет доступных озвучек',
-                          button: TextButton(
-                            onPressed: () => setState(() => feed = loadFeed()),
-                            child: const Text('Повторить'),
-                          ),
-                        );
-                      return Column(
-                        children: [
-                          if (top.isNotEmpty) ...[
-                            SizedBox(
-                              height:
-                                  (MediaQuery.sizeOf(context).height * .68)
-                                      .clamp(485.0, 680.0) +
-                                  max(
-                                        0.0,
-                                        MediaQuery.textScalerOf(
-                                              context,
-                                            ).scale(26) -
-                                            26,
-                                      ) *
-                                      9,
-                              child: Listener(
-                                onPointerDown: (_) => rotation?.cancel(),
-                                onPointerCancel: (_) => rotate(),
-                                onPointerUp: (_) => rotate(),
-                                child: PageView.builder(
-                                  controller: carousel,
-                                  onPageChanged: (i) {
-                                    warmNeighbors(top, i);
-                                  },
-                                  itemCount: top.length,
-                                  key: const PageStorageKey('recommendations'),
-                                  itemBuilder: (_, i) => AuroraSlide(
-                                    carousel,
-                                    i,
-                                    Feature(
-                                      top[i],
-                                      heroTag: 'featured-${top[i]["key"]}',
-                                      open: () => detail(
-                                        top[i],
-                                        heroTag: 'featured-${top[i]["key"]}',
-                                      ),
-                                      resume: history.any(
-                                        (r) =>
-                                            r['key'] == top[i]['key'] &&
-                                            widget.prefs.getInt(
-                                                  cloud.key('done:${r['key']}'),
-                                                ) !=
-                                                1,
-                                      ),
-                                      watch: () => watch(top[i]),
-                                      saved: has(top[i]),
-                                      favorite: loved(top[i]),
-                                      onFavorite: () => love(top[i]),
-                                      save: () => bookmark(top[i]),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (top.length > 1) LuxOrbit(carousel, top.length),
-                            if (launching) const LinearProgressIndicator(),
-                          ],
-                        ],
-                      );
-                    },
-                  ),
-                  ResumeRail(cloud, history, detail, watch),
-                  personalized(picks),
-                  Schedule(
-                    schedule,
-                    detail,
-                    cloud,
-                    () => select(5),
-                    play: playEvent,
-                  ),
-                  if (popular.isNotEmpty)
-                    showcase('Сейчас популярно', popular, ranked: true),
-
-                  if (like.isNotEmpty)
-                    showcase(
-                      'Потому что вы смотрели «${titleOnly(prior!)}»',
-                      like,
-                      voices: true,
-                    ),
-                  Builder(
-                    builder: (_) => FutureBuilder<List<Json>>(
-                      future: recent ??= recentTitles(),
-                      builder: (_, s) => s.hasData && s.requireData.isNotEmpty
-                          ? showcase(
-                              'Новинки сезона',
-                              s.requireData,
-                              dates: true,
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ),
-                  Builder(
-                    builder: (_) => FutureBuilder<List<Json>>(
-                      future: weekly ??= rankedPlays(false, week: true),
-                      builder: (_, s) => s.hasData && s.requireData.isNotEmpty
-                          ? showcase(
-                              'Топ-10 недели',
-                              s.requireData,
-                              ranked: true,
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ),
-                  if (sequels.isNotEmpty)
-                    showcase(
-                      'Продолжения любимых аниме',
-                      sequels,
-                      voices: true,
-                    ),
-                  if (groups != null && groups[3].isNotEmpty)
-                    showcase('Скоро выйдут', groups[3], dates: true),
-                  if (gems.isNotEmpty)
-                    showcase('Скрытые жемчужины', gems, voices: true),
-                  if (groups != null && groups[2].isNotEmpty)
-                    showcase(
-                      'Лучшие аниме всех времён',
-                      groups[2],
-                      ranked: true,
-                    ),
-                  FutureBuilder<List<List<Json>>>(
-                    future: feed,
-                    builder: (_, s) {
-                      if (!s.hasData)
-                        return const Center(
-                          child: LuxPet(walking: true, size: 84),
-                        );
-                      final lists = s.requireData;
-                      final mixed = mixReleases(lists);
-                      return Column(
-                        children: [
-                          if (mixed.isNotEmpty)
-                            showcase('Всё новое', mixed, voices: true),
-                        ],
-                      );
-                    },
-                  ),
-                  const ListTile(
-                    title: Text(
-                      'Под настроение',
-                      style: TextStyle(
-                        fontFamily: 'Unbounded',
-                        fontSize: 19,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        for (final e in {
-                          'Лёгкий вечер': 'Комедия',
-                          'Влюбиться': 'Романтика',
-                          'В другой мир': 'Фэнтези',
-                          'Загадка': 'Детектив',
-                        }.entries)
-                          Glow(e.key, Icons.ac_unit, false, () {
-                            clearFilters();
-                            genre = e.value;
-                            search.clear();
-                            tab = 1;
-                            reload(1);
-                          }),
-                      ],
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
-                    child: SparkTitle('Жанры'),
-                  ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        for (final name in {
-                          'Романтика',
-                          'Экшен',
-                          'Фэнтези',
-                          'Комедия',
-                          ...genreIds.keys,
-                        })
-                          Glow(
-                            name,
-                            name == 'Романтика'
-                                ? Icons.favorite_border
-                                : Icons.tag,
-                            genre == name,
-                            () {
-                              source = Source.shiki;
-                              clearFilters();
-                              genre = name;
-                              search.clear();
-                              tab = 1;
-                              reload(1);
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
-
-                  for (final lifetime in [false, true])
-                    Builder(
-                      builder: (_) => FutureBuilder<List<Json>>(
-                        future: lifetime
-                            ? (allTime ??= rankedPlays(true))
-                            : (month ??= rankedPlays(false)),
-                        builder: (_, snap) {
-                          final label = lifetime
-                              ? 'Смотрят за всё время'
-                              : 'Смотрят в этом месяце';
-                          if (snap.hasData && snap.requireData.isNotEmpty)
-                            return showcase(
-                              label,
-                              snap.requireData,
-                              voices: true,
-                            );
-                          return Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SparkTitle(label),
-                                const SizedBox(height: 6),
-                                Text(
-                                  snap.hasData
-                                      ? 'В AniLux пока нет данных о просмотрах'
-                                      : 'Загружаем статистику…',
-                                  style: secondaryLabel,
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ListTile(
-                    leading: const Icon(Icons.forum),
-                    title: const Text('Сообщество', style: heading),
-                    subtitle: const Text('Лента, обсуждения и общий чат'),
-                    onTap: () => shortcut('Лента'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.emoji_events),
-                    title: const Text('Квесты и достижения', style: heading),
-                    onTap: () => select(3),
-                    trailing: IconButton(
-                      onPressed: () => shortcut('Достижения'),
-                      icon: const Icon(Icons.military_tech),
-                    ),
-                  ),
-                  WatchTop(key: ValueKey(rankKey)),
-                ],
               ),
             );
           },
@@ -3299,6 +3315,9 @@ class _Home extends State<Home> {
 
   final primary = List.generate(6, (_) => ScrollController());
   void select(int i) {
+    touches.clear();
+    scrolling.clear();
+    homeBusy.value = false;
     if (i == 0) {
       rotate();
     } else {
@@ -3644,7 +3663,15 @@ class _Home extends State<Home> {
 
                     0 => NotificationListener<ScrollNotification>(
                       onNotification: trackHomeScroll,
-                      child: home(),
+                      child: Listener(
+                        onPointerDown: (e) {
+                          touches.add(e.pointer);
+                          syncHome();
+                        },
+                        onPointerUp: (e) => releaseHome(e.pointer),
+                        onPointerCancel: (e) => releaseHome(e.pointer),
+                        child: home(),
+                      ),
                     ),
                     1 => Column(
                       children: [
@@ -3708,7 +3735,8 @@ class _AutoPicks extends State<AutoPicks> {
     timer?.cancel();
     timer = Timer(Duration(seconds: pause ? 10 : 5), () {
       start();
-      if (!controller.hasClients ||
+      if (homeBusy.value ||
+          !controller.hasClients ||
           controller.position.isScrollingNotifier.value ||
           !frostMotion.value ||
           MediaQuery.disableAnimationsOf(context) ||
@@ -3751,4 +3779,15 @@ class _AutoPicks extends State<AutoPicks> {
     onPointerCancel: (_) => start(true),
     child: widget.builder(controller),
   );
+}
+
+class BannerPhysics extends ClampingScrollPhysics {
+  const BannerPhysics({super.parent});
+  @override
+  BannerPhysics applyTo(ScrollPhysics? ancestor) =>
+      BannerPhysics(parent: buildParent(ancestor));
+  @override
+  double get minFlingDistance => 8;
+  @override
+  double get minFlingVelocity => 40;
 }

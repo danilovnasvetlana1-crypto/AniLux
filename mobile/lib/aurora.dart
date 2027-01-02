@@ -49,23 +49,7 @@ class AuroraSlide extends StatelessWidget {
   final Widget child;
   const AuroraSlide(this.controller, this.index, this.child, {super.key});
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: controller,
-    child: child,
-    builder: (_, card) {
-      final d = MediaQuery.disableAnimationsOf(context)
-          ? 0.0
-          : (positionOf(controller) - index).clamp(-1.0, 1.0);
-      return _Parallax(d, card!);
-    },
-  );
-}
-
-class _Parallax extends InheritedWidget {
-  final double shift;
-  const _Parallax(this.shift, Widget child) : super(child: child);
-  @override
-  bool updateShouldNotify(_Parallax old) => shift != old.shift;
+  Widget build(BuildContext context) => RepaintBoundary(child: child);
 }
 
 double positionOf(PageController c) =>
