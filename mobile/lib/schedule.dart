@@ -346,82 +346,84 @@ class _Schedule extends State<Schedule> {
             color: snowDay.value ? Colors.white : panel,
             margin: const EdgeInsets.symmetric(vertical: 6),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => widget.open(r),
-              child: Padding(
-                padding: const EdgeInsets.all(9),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: SizedBox(width: 62, height: 93, child: cover(r)),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            r['title'],
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
+            child: PosterPress(
+              InkWell(
+                onTap: () => widget.open(r),
+                child: Padding(
+                  padding: const EdgeInsets.all(9),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: SizedBox(width: 62, height: 93, child: cover(r)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              r['title'],
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
                             ),
-                          ),
-                          Text(
-                            [
-                              if (seasonNumber(r) != null)
-                                'Сезон ${seasonNumber(r)}',
-                              if (r['next'] != null) 'Серия ${r["next"]}',
-                              day(d) == day(now)
-                                  ? 'Сегодня в ${two(d.hour)}:${two(d.minute)}'
-                                  : stamp(d),
-                            ].join(' · '),
-                            style: secondaryLabel,
-                          ),
-                          Text(
-                            releaseStatus(r, now),
-                            style: secondaryLabel.copyWith(
-                              color: r["postponed"] == true && min > 0
-                                  ? Colors.orangeAccent
-                                  : min > 0
-                                  ? accentInk
-                                  : secondaryLabel.color,
+                            Text(
+                              [
+                                if (seasonNumber(r) != null)
+                                  'Сезон ${seasonNumber(r)}',
+                                if (r['next'] != null) 'Серия ${r["next"]}',
+                                day(d) == day(now)
+                                    ? 'Сегодня в ${two(d.hour)}:${two(d.minute)}'
+                                    : stamp(d),
+                              ].join(' · '),
+                              style: secondaryLabel,
+                            ),
+                            Text(
+                              releaseStatus(r, now),
+                              style: secondaryLabel.copyWith(
+                                color: r["postponed"] == true && min > 0
+                                    ? Colors.orangeAccent
+                                    : min > 0
+                                    ? accentInk
+                                    : secondaryLabel.color,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (min <= 0 &&
+                              widget.play != null &&
+                              r['next'] != null)
+                            IconButton(
+                              tooltip: 'Найти и запустить серию',
+                              onPressed: () => widget.play!(r),
+                              icon: Icon(Icons.manage_search, color: accentInk),
+                            ),
+                          IconButton(
+                            tooltip: sub
+                                ? 'Отключить напоминания'
+                                : 'Напомнить в приложении',
+                            onPressed: () => setState(
+                              () => storeRow(l, 'reminders', r, remove: sub),
+                            ),
+                            icon: Icon(
+                              sub
+                                  ? Icons.notifications_active
+                                  : Icons.notifications_none,
+                              color: sub ? ice : muted,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (min <= 0 &&
-                            widget.play != null &&
-                            r['next'] != null)
-                          IconButton(
-                            tooltip: 'Найти и запустить серию',
-                            onPressed: () => widget.play!(r),
-                            icon: Icon(Icons.manage_search, color: accentInk),
-                          ),
-                        IconButton(
-                          tooltip: sub
-                              ? 'Отключить напоминания'
-                              : 'Напомнить в приложении',
-                          onPressed: () => setState(
-                            () => storeRow(l, 'reminders', r, remove: sub),
-                          ),
-                          icon: Icon(
-                            sub
-                                ? Icons.notifications_active
-                                : Icons.notifications_none,
-                            color: sub ? ice : muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -388,62 +388,68 @@ class _WindowSearch extends State<WindowSearch> {
                                     final row = popular[i];
                                     return SizedBox(
                                       width: 110,
-                                      child: InkWell(
-                                        onTap: () => widget.open(row),
-                                        child: Column(
-                                          children: [
-                                            Container(
-                                              margin: const EdgeInsets.all(10),
-                                              width: 86,
-                                              height: 86,
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                border: Border.all(
-                                                  color: ice,
-                                                  width: 2,
+                                      child: PosterPress(
+                                        InkWell(
+                                          onTap: () => widget.open(row),
+                                          child: Column(
+                                            children: [
+                                              Container(
+                                                margin: const EdgeInsets.all(
+                                                  10,
                                                 ),
-                                                boxShadow: const [
-                                                  BoxShadow(
-                                                    color: Color(0x504dbdff),
-                                                    blurRadius: 10,
+                                                width: 86,
+                                                height: 86,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: ice,
+                                                    width: 2,
                                                   ),
-                                                ],
-                                              ),
-                                              child: ClipOval(
-                                                child: Stack(
-                                                  fit: StackFit.expand,
-                                                  children: [
-                                                    cover(row),
-                                                    const DecoratedBox(
-                                                      decoration: BoxDecoration(
-                                                        gradient: RadialGradient(
-                                                          center: Alignment(
-                                                            -.48,
-                                                            -.65,
-                                                          ),
-                                                          radius: .74,
-                                                          colors: [
-                                                            Colors.white70,
-                                                            Colors.transparent,
-                                                            Color(0x664dbdff),
-                                                          ],
-                                                          stops: [0, .32, 1],
-                                                        ),
-                                                      ),
+                                                  boxShadow: const [
+                                                    BoxShadow(
+                                                      color: Color(0x504dbdff),
+                                                      blurRadius: 10,
                                                     ),
                                                   ],
                                                 ),
+                                                child: ClipOval(
+                                                  child: Stack(
+                                                    fit: StackFit.expand,
+                                                    children: [
+                                                      cover(row),
+                                                      const DecoratedBox(
+                                                        decoration: BoxDecoration(
+                                                          gradient: RadialGradient(
+                                                            center: Alignment(
+                                                              -.48,
+                                                              -.65,
+                                                            ),
+                                                            radius: .74,
+                                                            colors: [
+                                                              Colors.white70,
+                                                              Colors
+                                                                  .transparent,
+                                                              Color(0x664dbdff),
+                                                            ],
+                                                            stops: [0, .32, 1],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                            Expanded(
-                                              child: Text(
-                                                titleOnly(row),
-                                                maxLines: 2,
-                                                textAlign: TextAlign.center,
-                                                overflow: TextOverflow.ellipsis,
+                                              Expanded(
+                                                child: Text(
+                                                  titleOnly(row),
+                                                  maxLines: 2,
+                                                  textAlign: TextAlign.center,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     );

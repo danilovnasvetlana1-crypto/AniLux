@@ -41,7 +41,7 @@ class FrostTransitions extends PageTransitionsBuilder {
           .accessibilityFeatures
           .disableAnimations
       ? Duration.zero
-      : const Duration(milliseconds: 260);
+      : const Duration(milliseconds: 240);
   @override
   Duration get reverseTransitionDuration => transitionDuration;
   const FrostTransitions();
@@ -231,129 +231,133 @@ class Poster extends StatelessWidget {
     super.key,
   });
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: open,
-    onLongPress: () => showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(titleOnly(item)),
-              leading: const Icon(Icons.info_outline),
-              onTap: () {
-                Navigator.pop(c);
-                open();
-              },
-            ),
-            if (onSave != null)
+  Widget build(BuildContext context) => PosterPress(
+    InkWell(
+      onTap: open,
+      onLongPress: () => showModalBottomSheet(
+        context: context,
+        showDragHandle: true,
+        builder: (c) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                title: Text(saved ? 'Убрать из списка' : 'В список'),
-                leading: const Icon(Icons.bookmark_outline),
+                title: Text(titleOnly(item)),
+                leading: const Icon(Icons.info_outline),
                 onTap: () {
                   Navigator.pop(c);
-                  onSave!();
+                  open();
                 },
               ),
-          ],
+              if (onSave != null)
+                ListTile(
+                  title: Text(saved ? 'Убрать из списка' : 'В список'),
+                  leading: const Icon(Icons.bookmark_outline),
+                  onTap: () {
+                    Navigator.pop(c);
+                    onSave!();
+                  },
+                ),
+            ],
+          ),
         ),
       ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(17),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                heroTag == null
-                    ? cover(item)
-                    : Hero(tag: heroTag!, child: cover(item)),
-                if ((item['score'] ?? 0) > 0)
-                  Positioned(
-                    left: 6,
-                    top: 6,
-                    child: FrostRating(item['score']),
-                  ),
-                if (item['ongoing'] == true)
-                  const Positioned(
-                    left: 7,
-                    bottom: 12,
-                    child: Tooltip(
-                      message: 'Онгоинг',
-                      child: Icon(Icons.circle, size: 10, color: ice),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(17),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  heroTag == null
+                      ? cover(item)
+                      : Hero(tag: heroTag!, child: cover(item)),
+                  if ((item['score'] ?? 0) > 0)
+                    Positioned(
+                      left: 6,
+                      top: 6,
+                      child: FrostRating(item['score']),
                     ),
-                  ),
-                if (onSave != null)
-                  Positioned(
-                    right: 4,
-                    bottom: 5,
-                    child: Semantics(
-                      button: true,
-                      label: saved ? 'Удалить из списка' : 'Добавить в список',
-                      child: GestureDetector(
-                        onTap: onSave,
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.all(3),
-                          child: CircleAvatar(
-                            radius: 15,
-                            backgroundColor: saved
-                                ? const Color(0xff1759cb)
-                                : Colors.black87,
-                            child: Icon(
-                              saved ? Icons.check_rounded : Icons.add_rounded,
-                              size: 21,
-                              color: Colors.white,
+                  if (item['ongoing'] == true)
+                    const Positioned(
+                      left: 7,
+                      bottom: 12,
+                      child: Tooltip(
+                        message: 'Онгоинг',
+                        child: Icon(Icons.circle, size: 10, color: ice),
+                      ),
+                    ),
+                  if (onSave != null)
+                    Positioned(
+                      right: 4,
+                      bottom: 5,
+                      child: Semantics(
+                        button: true,
+                        label: saved
+                            ? 'Удалить из списка'
+                            : 'Добавить в список',
+                        child: GestureDetector(
+                          onTap: onSave,
+                          behavior: HitTestBehavior.opaque,
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: CircleAvatar(
+                              radius: 15,
+                              backgroundColor: saved
+                                  ? const Color(0xff1759cb)
+                                  : Colors.black87,
+                              child: Icon(
+                                saved ? Icons.check_rounded : Icons.add_rounded,
+                                size: 21,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        SizedBox(height: 8),
-        SizedBox(
-          height: MediaQuery.textScalerOf(context).scale(39),
-          child: Text(
-            titleOnly(item),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              height: 1.25,
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  [
-                    item['year'],
-                    item['format'],
-                  ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
-                  style: secondaryLabel,
-                ),
+                ],
               ),
             ),
-            if (item['ongoing'] == true)
-              const Icon(Icons.circle, size: 7, color: Color(0xff63efc3)),
-          ],
-        ),
-      ],
+          ),
+          SizedBox(height: 8),
+          SizedBox(
+            height: MediaQuery.textScalerOf(context).scale(39),
+            child: Text(
+              titleOnly(item),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                height: 1.25,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    [item['year'], item['format']]
+                        .whereType<String>()
+                        .where((v) => v.isNotEmpty)
+                        .join(' · '),
+                    style: secondaryLabel,
+                  ),
+                ),
+              ),
+              if (item['ongoing'] == true)
+                const Icon(Icons.circle, size: 7, color: Color(0xff63efc3)),
+            ],
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -443,182 +447,184 @@ class Feature extends StatelessWidget {
         .replaceAll(RegExp(r'\[[^\]]*\]|<[^>]*>'), '')
         .trim();
     final poster = Artwork(item, banner: true, key: ValueKey(item['key']));
-    return GestureDetector(
-      onTap: open,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Transform.translate(
-            offset: Offset(d * 42, 0),
-            child: heroTag == null
-                ? poster
-                : Hero(tag: heroTag!, child: poster),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: snowDay.value
-                  ? const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0, .22, .44, .67, 1],
-                      colors: [
-                        Color(0xffeef7ff),
-                        Color(0x18eef7ff),
-                        Color(0x95070d1b),
-                        Color(0xe607162c),
-                        Color(0xff173a60),
-                      ],
-                    )
-                  : Aurora.mist,
+    return PosterPress(
+      GestureDetector(
+        onTap: open,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Transform.translate(
+              offset: Offset(d * 42, 0),
+              child: heroTag == null
+                  ? poster
+                  : Hero(tag: heroTag!, child: poster),
             ),
-          ),
-          PosterLight(item),
-          Positioned(
-            left: Aurora.inset,
-            right: Aurora.inset,
-            bottom: 6,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: Aurora.title.copyWith(
-                    color: Colors.white,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: snowDay.value
+                    ? const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0, .22, .44, .67, 1],
+                        colors: [
+                          Color(0xffeef7ff),
+                          Color(0x18eef7ff),
+                          Color(0x95070d1b),
+                          Color(0xe607162c),
+                          Color(0xff173a60),
+                        ],
+                      )
+                    : Aurora.mist,
+              ),
+            ),
+            PosterLight(item),
+            Positioned(
+              left: Aurora.inset,
+              right: Aurora.inset,
+              bottom: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: Aurora.title.copyWith(
+                      color: Colors.white,
 
-                    fontSize: name.length > 40
-                        ? 24
-                        : name.length > 24
-                        ? 28
-                        : 33,
-                  ),
-                ),
-
-                const SizedBox(height: 9),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if ((item['score'] ?? 0) > 0) FrostRating(item['score']),
-                    if ((item['year'] ?? '') != '')
-                      Text(item['year'], style: caption),
-                    if (episodeLabel(item) case final String label)
-                      Text(label, style: caption),
-                    if (item['statusLabel'] != null)
-                      Text(
-                        item['statusLabel'],
-                        style: caption.copyWith(color: ice),
-                      ),
-                  ],
-                ),
-                if (genresLabel(item).isNotEmpty)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final g
-                            in (item['genres'] as List? ?? [])
-                                .whereType<String>()
-                                .take(3))
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6, top: 6),
-                            child: box(
-                              Text(g, style: caption.copyWith(color: ice)),
-                              color: Colors.white10,
-                              pad: 6,
-                              radius: 12,
-                            ),
-                          ),
-                      ],
+                      fontSize: name.length > 40
+                          ? 24
+                          : name.length > 24
+                          ? 28
+                          : 33,
                     ),
                   ),
-                if (MediaQuery.sizeOf(context).height >= 735 &&
-                    desc.isNotEmpty &&
-                    MediaQuery.textScalerOf(context).scale(14) <= 17)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      desc,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: Color(0xffcfdbed),
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 15),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GlassAction(
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 5),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.play_arrow_rounded),
-                                SizedBox(width: 4),
-                                Text(
-                                  resume ? 'Продолжить' : 'Смотреть',
-                                  style: Aurora.button,
-                                ),
-                              ],
-                            ),
-                          ),
+
+                  const SizedBox(height: 9),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if ((item['score'] ?? 0) > 0) FrostRating(item['score']),
+                      if ((item['year'] ?? '') != '')
+                        Text(item['year'], style: caption),
+                      if (episodeLabel(item) case final String label)
+                        Text(label, style: caption),
+                      if (item['statusLabel'] != null)
+                        Text(
+                          item['statusLabel'],
+                          style: caption.copyWith(color: ice),
                         ),
-                        watch ?? open,
-                        resume ? 'Продолжить' : 'Смотреть',
-                        primary: true,
+                    ],
+                  ),
+                  if (genresLabel(item).isNotEmpty)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final g
+                              in (item['genres'] as List? ?? [])
+                                  .whereType<String>()
+                                  .take(3))
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6, top: 6),
+                              child: box(
+                                Text(g, style: caption.copyWith(color: ice)),
+                                color: Colors.white10,
+                                pad: 6,
+                                radius: 12,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    if (onFavorite != null) ...[
+                  if (MediaQuery.sizeOf(context).height >= 735 &&
+                      desc.isNotEmpty &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 17)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        desc,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xffcfdbed),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 15),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: GlassAction(
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.play_arrow_rounded),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    resume ? 'Продолжить' : 'Смотреть',
+                                    style: Aurora.button,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          watch ?? open,
+                          resume ? 'Продолжить' : 'Смотреть',
+                          primary: true,
+                        ),
+                      ),
+                      if (onFavorite != null) ...[
+                        const SizedBox(width: 5),
+                        GlassAction(
+                          Icon(
+                            favorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            key: ValueKey(favorite),
+                            color: favorite ? coral : Colors.white,
+                          ),
+                          () {
+                            HapticFeedback.selectionClick();
+                            onFavorite!();
+                          },
+                          favorite ? 'Убрать из избранного' : 'В избранное',
+                          size: 48,
+                          active: favorite,
+                        ),
+                      ],
                       const SizedBox(width: 5),
                       GlassAction(
                         Icon(
-                          favorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          key: ValueKey(favorite),
-                          color: favorite ? coral : Colors.white,
+                          saved ? Icons.check_rounded : Icons.add_rounded,
+                          key: ValueKey(saved),
                         ),
-                        () {
-                          HapticFeedback.selectionClick();
-                          onFavorite!();
-                        },
-                        favorite ? 'Убрать из избранного' : 'В избранное',
+                        save,
+                        saved ? 'Из списка' : 'В список',
                         size: 48,
-                        active: favorite,
+                        active: saved,
+                      ),
+                      const SizedBox(width: 5),
+                      GlassAction(
+                        const Icon(Icons.info_outline_rounded),
+                        open,
+                        'Подробнее',
+                        size: 48,
                       ),
                     ],
-                    const SizedBox(width: 5),
-                    GlassAction(
-                      Icon(
-                        saved ? Icons.check_rounded : Icons.add_rounded,
-                        key: ValueKey(saved),
-                      ),
-                      save,
-                      saved ? 'Из списка' : 'В список',
-                      size: 48,
-                      active: saved,
-                    ),
-                    const SizedBox(width: 5),
-                    GlassAction(
-                      const Icon(Icons.info_outline_rounded),
-                      open,
-                      'Подробнее',
-                      size: 48,
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -854,4 +860,51 @@ class SparkTitle extends StatelessWidget {
       Flexible(child: Text(text, style: heading)),
     ],
   );
+}
+
+/// Listen without competing with taps, bookmarks or long-press previews.
+class PosterPress extends StatefulWidget {
+  final Widget child;
+  const PosterPress(this.child, {super.key});
+  @override
+  State<PosterPress> createState() => _PosterPressState();
+}
+
+class _PosterPressState extends State<PosterPress>
+    with SingleTickerProviderStateMixin {
+  late final press = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 85),
+    reverseDuration: const Duration(milliseconds: 125),
+  );
+  late final scale = Tween<double>(begin: 1, end: .965).animate(press);
+  Offset? start;
+  @override
+  void dispose() {
+    press.dispose();
+    super.dispose();
+  }
+
+  void release() {
+    start = null;
+    press.reverse();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    return Listener(
+      onPointerDown: (e) {
+        start = e.position;
+        press.forward();
+      },
+      onPointerMove: (e) {
+        if (start != null && (e.position - start!).distanceSquared > 100)
+          release();
+      },
+      onPointerUp: (_) => release(),
+      onPointerCancel: (_) => release(),
+      child: ScaleTransition(scale: scale, child: widget.child),
+    );
+  }
 }

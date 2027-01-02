@@ -102,178 +102,183 @@ class CatalogCover extends StatelessWidget {
     return Semantics(
       button: true,
       onLongPressHint: 'Быстрый просмотр',
-      child: InkWell(
-        onTap: open,
-        onLongPress: () => preview(context),
-        borderRadius: BorderRadius.circular(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(dense ? 14 : 20),
-                  boxShadow: const [
-                    BoxShadow(
-                      blurRadius: 10,
-                      offset: Offset(0, 4),
-                      color: Colors.black45,
-                    ),
-                  ],
-                ),
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(dense ? 14 : 20),
-                  border: Border.all(color: const Color(0x776ebcea)),
-                ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Hero(tag: 'catalog-${item["key"]}', child: cover(item)),
-                    if ((item['score'] ?? 0) > 0)
-                      Positioned(
-                        top: 7,
-                        right: 5,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 3,
+      child: PosterPress(
+        InkWell(
+          onTap: open,
+          onLongPress: () => preview(context),
+          borderRadius: BorderRadius.circular(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(dense ? 14 : 20),
+                    boxShadow: const [
+                      BoxShadow(
+                        blurRadius: 10,
+                        offset: Offset(0, 4),
+                        color: Colors.black45,
+                      ),
+                    ],
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(dense ? 14 : 20),
+                    border: Border.all(color: const Color(0x776ebcea)),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Hero(tag: 'catalog-${item["key"]}', child: cover(item)),
+                      if ((item['score'] ?? 0) > 0)
+                        Positioned(
+                          top: 7,
+                          right: 5,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black87,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.star_rounded,
+                                  color: gold,
+                                  size: 13,
+                                ),
+                                Text(
+                                  (item['score'] as num).toStringAsFixed(1),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          decoration: BoxDecoration(
-                            color: Colors.black87,
-                            borderRadius: BorderRadius.circular(8),
+                        ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0x66030d21),
+                              Colors.transparent,
+                              Color(0xbb030d21),
+                            ],
+                            stops: [0, .46, 1],
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.star_rounded,
-                                color: gold,
-                                size: 13,
+                        ),
+                      ),
+                      if (age != null)
+                        Positioned(
+                          top: 7,
+                          left: 5,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 3,
                               ),
-                              Text(
-                                (item['score'] as num).toStringAsFixed(1),
+                              child: Text(
+                                age,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 11,
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0x66030d21),
-                            Colors.transparent,
-                            Color(0xbb030d21),
-                          ],
-                          stops: [0, .46, 1],
-                        ),
-                      ),
-                    ),
-                    if (age != null)
-                      Positioned(
-                        top: 7,
-                        left: 5,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 3,
                             ),
-                            child: Text(
-                              age,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
+                          ),
+                        ),
+                      if (active)
+                        Positioned(
+                          bottom: 15,
+                          left: 10,
+                          child: Text(
+                            dense ? '●' : '●  Онгоинг',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xff99f1db),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: IconButton(
+                          tooltip: saved ? 'Убрать из списка' : 'В мой список',
+                          onPressed: save,
+                          icon: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: saved ? ice : Colors.black54,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              saved
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_add_outlined,
+                              color: saved ? Colors.black : Colors.white,
+                              size: 19,
                             ),
                           ),
                         ),
                       ),
-                    if (active)
-                      Positioned(
-                        bottom: 15,
-                        left: 10,
-                        child: Text(
-                          dense ? '●' : '●  Онгоинг',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xff99f1db),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: IconButton(
-                        tooltip: saved ? 'Убрать из списка' : 'В мой список',
-                        onPressed: save,
-                        icon: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.all(7),
-                          decoration: BoxDecoration(
-                            color: saved ? ice : Colors.black54,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            saved
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_add_outlined,
-                            color: saved ? Colors.black : Colors.white,
-                            size: 19,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: MediaQuery.textScalerOf(context).scale(dense ? 33 : 38),
-              child: Text(
-                titleOnly(item),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: dense ? 13 : 15,
-                  height: 1.23,
+              const SizedBox(height: 8),
+              SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(dense ? 33 : 38),
+                child: Text(
+                  titleOnly(item),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: dense ? 13 : 15,
+                    height: 1.23,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              facts,
-              textAlign: TextAlign.center,
-              style: secondaryLabel.copyWith(fontSize: dense ? 11 : 12),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (!dense)
+              const SizedBox(height: 4),
               Text(
-                genresLabel(item),
+                facts,
                 textAlign: TextAlign.center,
-                style: secondaryLabel.copyWith(fontSize: 12, color: accentInk),
+                style: secondaryLabel.copyWith(fontSize: dense ? 11 : 12),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-          ],
+              if (!dense)
+                Text(
+                  genresLabel(item),
+                  textAlign: TextAlign.center,
+                  style: secondaryLabel.copyWith(
+                    fontSize: 12,
+                    color: accentInk,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+            ],
+          ),
         ),
       ),
     );

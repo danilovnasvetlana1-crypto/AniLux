@@ -120,3 +120,30 @@ adb logcat -d -s ActivityTaskManager | grep "Displayed $package" | tail -1 || tr
 adb shell dumpsys meminfo "$package" | grep -E 'TOTAL PSS|TOTAL RSS|Native Heap|Dalvik Heap' || true
 adb shell dumpsys gfxinfo "$package" | grep -E 'Total frames|Janky frames|percentile' || true
 adb shell dumpsys cpuinfo | grep "$package" | head -2 || true
+
+# Probe hardware rendering separately, including the GLES fallback on CI.
+adb shell am force-stop "$package"
+adb logcat -c
+adb shell am start -n "$package/.MainActivity" --ez enable-impeller true
+sleep 12
+adb logcat -d -s flutter | grep -iE 'impeller|rendering backend' | tee ice-captures/backend.txt || true
+capture gpu-home
+tap 192 1150
+sleep 2
+capture gpu-catalog
+tap 320 1150
+sleep 2
+capture gpu-menu
+adb shell input swipe 480 1020 120 1020 560
+sleep 2
+capture gpu-spin
+adb shell input keyevent BACK
+sleep 1
+tap 64 1150
+sleep 2
+tap 472 105
+sleep 2
+capture gpu-inbox
+focused
+adb logcat -d -s flutter AndroidRuntime > /tmp/gpu.log
+if grep -Ei 'Unhandled Exception|FATAL EXCEPTION|overflowed by|EXCEPTION CAUGHT|ErrorWidget' /tmp/gpu.log; then exit 1; fi

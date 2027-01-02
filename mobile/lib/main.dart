@@ -977,105 +977,107 @@ class _Home extends State<Home> {
                   child: SizedBox(
                     key: ValueKey(r['key']),
                     width: 258,
-                    child: InkWell(
-                      onTap: () => detail(r),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Artwork(r, banner: true),
-                                  const DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: Aurora.mist,
-                                    ),
-                                  ),
-                                  Positioned(
-                                    top: 8,
-                                    left: 8,
-                                    child: FrostRating(r['score']),
-                                  ),
-                                  Positioned(
-                                    top: 0,
-                                    right: 0,
-                                    child: IconButton.filledTonal(
-                                      onPressed: () => bookmark(r),
-                                      icon: Icon(
-                                        has(r) ? Icons.check : Icons.add,
+                    child: PosterPress(
+                      InkWell(
+                        onTap: () => detail(r),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    Artwork(r, banner: true),
+                                    const DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: Aurora.mist,
                                       ),
                                     ),
-                                  ),
-                                  Positioned(
-                                    bottom: 10,
-                                    left: 12,
-                                    right: 12,
-                                    child: Text(
-                                      r['title'],
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.bold,
+                                    Positioned(
+                                      top: 8,
+                                      left: 8,
+                                      child: FrostRating(r['score']),
+                                    ),
+                                    Positioned(
+                                      top: 0,
+                                      right: 0,
+                                      child: IconButton.filledTonal(
+                                        onPressed: () => bookmark(r),
+                                        icon: Icon(
+                                          has(r) ? Icons.check : Icons.add,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    Positioned(
+                                      bottom: 10,
+                                      left: 12,
+                                      right: 12,
+                                      child: Text(
+                                        r['title'],
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          Text(
-                            reason(cloud, r),
-                            style: secondaryLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            [genresLabel(r), r['year']]
-                                .whereType<String>()
-                                .where((v) => v.isNotEmpty)
-                                .join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: secondaryLabel,
-                          ),
-                          TextButton.icon(
-                            icon: const Icon(
-                              Icons.visibility_off_outlined,
-                              size: 15,
+                            Text(
+                              reason(cloud, r),
+                              style: secondaryLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            label: const Text('Не интересно'),
-                            onPressed: () {
-                              setState(() => storeRow(cloud, 'ignored', r));
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  SnackBar(
-                                    content: const Text(
-                                      'Убрано из рекомендаций',
+                            Text(
+                              [genresLabel(r), r['year']]
+                                  .whereType<String>()
+                                  .where((v) => v.isNotEmpty)
+                                  .join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: secondaryLabel,
+                            ),
+                            TextButton.icon(
+                              icon: const Icon(
+                                Icons.visibility_off_outlined,
+                                size: 15,
+                              ),
+                              label: const Text('Не интересно'),
+                              onPressed: () {
+                                setState(() => storeRow(cloud, 'ignored', r));
+                                ScaffoldMessenger.of(context)
+                                  ..hideCurrentSnackBar()
+                                  ..showSnackBar(
+                                    SnackBar(
+                                      content: const Text(
+                                        'Убрано из рекомендаций',
+                                      ),
+                                      action: SnackBarAction(
+                                        label: 'Отменить',
+                                        onPressed: () {
+                                          if (mounted)
+                                            setState(
+                                              () => storeRow(
+                                                cloud,
+                                                'ignored',
+                                                r,
+                                                remove: true,
+                                              ),
+                                            );
+                                        },
+                                      ),
                                     ),
-                                    action: SnackBarAction(
-                                      label: 'Отменить',
-                                      onPressed: () {
-                                        if (mounted)
-                                          setState(
-                                            () => storeRow(
-                                              cloud,
-                                              'ignored',
-                                              r,
-                                              remove: true,
-                                            ),
-                                          );
-                                      },
-                                    ),
-                                  ),
-                                );
-                            },
-                          ),
-                        ],
+                                  );
+                              },
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -3503,81 +3505,83 @@ class _Home extends State<Home> {
                         ? aired
                         : total;
                     final watched = watchedCount({...row, ...?entry}, history);
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: 5,
-                        horizontal: 4,
-                      ),
-                      onTap: () => detail(row, heroTag: hero),
-                      leading: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: SizedBox(
-                          width: 36,
-                          height: 54,
-                          child: Hero(tag: hero, child: cover(row)),
+                    return PosterPress(
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 5,
+                          horizontal: 4,
                         ),
-                      ),
-                      title: Text(
-                        titleOnly(row),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: libraryTab != 0
-                          ? null
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${status(row)} · $watched${total > 0 ? "/$total" : ""} сер.',
-                                  style: secondaryLabel,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                if (total > 0)
-                                  LinearProgressIndicator(
-                                    value: (watched / total).clamp(0, 1),
-                                    color: ice,
-                                    minHeight: 2,
+                        onTap: () => detail(row, heroTag: hero),
+                        leading: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 36,
+                            height: 54,
+                            child: Hero(tag: hero, child: cover(row)),
+                          ),
+                        ),
+                        title: Text(
+                          titleOnly(row),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: libraryTab != 0
+                            ? null
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${status(row)} · $watched${total > 0 ? "/$total" : ""} сер.',
+                                    style: secondaryLabel,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                              ],
-                            ),
-                      trailing: libraryTab != 0
-                          ? null
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Изменить статус',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.more_vert),
-                                  onPressed: () async {
-                                    await pickList(context, cloud, row);
-                                    if (mounted) setState(() {});
-                                  },
-                                ),
-                                IconButton(
-                                  tooltip: 'Отметить ещё одну серию',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: const Text('+1'),
-                                  onPressed:
-                                      row['statusLabel'] == 'Не вышел' ||
-                                          (maximum > 0 && watched >= maximum)
-                                      ? null
-                                      : () => setState(() {
-                                          storeRow(cloud, 'shelves', {
-                                            ...row,
-                                            ...?entry,
-                                            'manualWatched': watched + 1,
-                                            'state':
-                                                total > 0 &&
-                                                    watched + 1 >= total
-                                                ? 'Просмотрено'
-                                                : 'Смотрю',
-                                          });
-                                        }),
-                                ),
-                              ],
-                            ),
+                                  if (total > 0)
+                                    LinearProgressIndicator(
+                                      value: (watched / total).clamp(0, 1),
+                                      color: ice,
+                                      minHeight: 2,
+                                    ),
+                                ],
+                              ),
+                        trailing: libraryTab != 0
+                            ? null
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Изменить статус',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.more_vert),
+                                    onPressed: () async {
+                                      await pickList(context, cloud, row);
+                                      if (mounted) setState(() {});
+                                    },
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Отметить ещё одну серию',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Text('+1'),
+                                    onPressed:
+                                        row['statusLabel'] == 'Не вышел' ||
+                                            (maximum > 0 && watched >= maximum)
+                                        ? null
+                                        : () => setState(() {
+                                            storeRow(cloud, 'shelves', {
+                                              ...row,
+                                              ...?entry,
+                                              'manualWatched': watched + 1,
+                                              'state':
+                                                  total > 0 &&
+                                                      watched + 1 >= total
+                                                  ? 'Просмотрено'
+                                                  : 'Смотрю',
+                                            });
+                                          }),
+                                  ),
+                                ],
+                              ),
+                      ),
                     );
                   },
                 ),
