@@ -89,6 +89,7 @@ extension _Cinema on _AnimeView {
                       const _Bones()
                     else
                       description(d),
+                    if (s.connectionState == ConnectionState.done) marathon(d),
                     seasons(d),
                     releases(true, d),
                     if (frames.isNotEmpty) Gallery(frames),

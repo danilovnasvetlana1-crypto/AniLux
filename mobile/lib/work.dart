@@ -120,7 +120,105 @@ class _AnimeView extends State<AnimeView> {
     return rows;
   }
 
+  Widget marathon(Json d) => FutureBuilder<List<Release>>(
+    future: data.voices,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done)
+        return const SizedBox.shrink();
+      final versions = snapshot.data ?? const <Release>[];
+      final keys = {
+        r['key'],
+        if (d['sid'] != null) 'shiki:${d["sid"]}',
+        for (final v in versions) v.item['key'],
+      };
+      int read(String k) => lib.p.getInt(lib.key(k)) ?? 0;
+      final seen = <int>{};
+      for (final v in versions) {
+        for (final (i, part) in v.parts.indexed) {
+          if (read('watched:${v.item["key"]}:${part.name}') == 1)
+            seen.add(int.tryParse(episodeNumber(part) ?? '') ?? i + 1);
+        }
+      }
+      int watched = seen.length;
+      for (final item in [r, ...lib.rows('shelves')]) {
+        if (!keys.contains(item['key'])) continue;
+        final manual = int.tryParse('${item["manualWatched"]}') ?? 0;
+        if (manual > watched) watched = manual;
+      }
+      for (final k in keys) {
+        final count = read('done:$k') == 1
+            ? read('count:$k')
+            : seen.isEmpty
+            ? read('last:$k')
+            : 0;
+        if (count > watched) watched = count;
+      }
+      final plan = marathonPlan(r, d, watched, pace, DateTime.now());
+      if (plan == null) return const SizedBox.shrink();
+      final date = plan.end;
+      String two(int n) => n.toString().padLeft(2, '0');
+      return Container(
+        margin: const EdgeInsets.only(top: 20),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: accentInk.withValues(alpha: .34)),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              accentInk.withValues(alpha: .18),
+              purple.withValues(alpha: .06),
+            ],
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.ac_unit, color: accentInk),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('Марафон', style: heading)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '${plan.minutes ~/ 60} ч ${two(plan.minutes % 60)} мин',
+              style: Theme.of(
+                context,
+              ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            Text(
+              'Осталось серий · ${plan.left}${plan.ongoing ? " · Только вышедшие" : ""}',
+              style: secondaryLabel,
+            ),
+            const SizedBox(height: 16),
+            const Text('Серий в день'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final n in [1, 3, 5])
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text('  $n  '),
+                    selected: n == pace,
+                    onSelected: (_) => setState(() => pace = n),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Если начать сегодня, финиш — ${two(date.day)}.${two(date.month)}.${date.year}',
+              style: TextStyle(color: accentInk, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      );
+    },
+  );
   int tab = 0;
+  int pace = 3;
   bool expanded = false, changing = false;
   late final reaction = react();
   Json? counts;
@@ -618,4 +716,40 @@ class _CharacterPage extends State<CharacterPage> {
       ),
     );
   }
+}
+
+({int minutes, int left, DateTime end, bool ongoing})? marathonPlan(
+  Json item,
+  Json info,
+  int watched,
+  int pace,
+  DateTime today,
+) {
+  final ongoing = info['status'] != null
+      ? info['status'] == 'ongoing'
+      : item['ongoing'] == true || item['statusLabel'] == 'Онгоинг';
+  if (info['status'] == 'anons' || item['statusLabel'] == 'Не вышел')
+    return null;
+  final raw = ongoing
+      ? info['episodesAired'] ?? item['aired']
+      : info['episodes'] ?? item['episodeCount'];
+  final count = int.tryParse('$raw');
+  final duration = int.tryParse('${info["duration"] ?? item["duration"]}');
+  if (count == null ||
+      duration == null ||
+      count <= watched ||
+      duration <= 0 ||
+      pace <= 0)
+    return null;
+  final left = count - watched;
+  return (
+    minutes: left * duration,
+    left: left,
+    end: DateTime(
+      today.year,
+      today.month,
+      today.day + (left / pace).ceil() - 1,
+    ),
+    ongoing: ongoing,
+  );
 }
