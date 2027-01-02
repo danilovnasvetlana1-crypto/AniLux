@@ -46,6 +46,16 @@ tap(){
 }
 sleep 8
 capture home
+tap 472 105
+sleep 2
+capture inbox
+adb shell input keyevent BACK
+sleep 1
+tap 292 105
+sleep 2
+capture day
+tap 292 105
+sleep 1
 sleep 8
 capture rotation
 adb shell input swipe 536 436 98 436 550

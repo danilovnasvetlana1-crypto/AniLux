@@ -741,6 +741,8 @@ class LuxBar extends StatelessWidget {
               ),
             ),
             Positioned.fill(
+              left: 9,
+              right: 9,
               child: Row(
                 children: [
                   for (final i in const [0, 1, 4, 3, 2])
