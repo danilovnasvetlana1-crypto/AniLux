@@ -666,10 +666,6 @@ class _Home extends State<Home> {
                       const Divider(),
                       Wrap(
                         children: [
-                          TextButton(
-                            onPressed: openUpdates,
-                            child: const Text('Сборки GitHub'),
-                          ),
                           if (cloud.id == null)
                             TextButton(
                               onPressed: () {
