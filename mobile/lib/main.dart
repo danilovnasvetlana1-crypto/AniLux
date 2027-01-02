@@ -678,7 +678,6 @@ class _Home extends State<Home> {
 
   late Future<List<Json>> schedule = calendar()..ignore();
 
-  int cycle = 0;
   String? year;
   int? minimum;
   bool released = false;
@@ -911,159 +910,6 @@ class _Home extends State<Home> {
     );
   }
 
-  Widget personalized(List<Json> rows) => Column(
-    children: [
-      ListTile(
-        title: const SparkTitle('Персонально для тебя'),
-        subtitle: Text(
-          cloud.rows('genres').isEmpty
-              ? 'Выбрать любимые жанры'
-              : 'Изменить интересы',
-        ),
-        onTap: chooseGenres,
-        trailing: IconButton(
-          onPressed: () => setState(() => cycle++),
-          icon: AnimatedRotation(
-            turns: cycle.toDouble(),
-            duration: const Duration(milliseconds: 380),
-            child: const Icon(Icons.refresh),
-          ),
-        ),
-      ),
-      if (rows.isNotEmpty)
-        SizedBox(
-          height: 258,
-          child: ListView.separated(
-            key: const PageStorageKey('picks'),
-            cacheExtent: 300,
-            dragStartBehavior: DragStartBehavior.down,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: rows.length,
-            separatorBuilder: (_, i) => const SizedBox(width: 12),
-            itemBuilder: (_, i) {
-              final r = rows[i];
-              return AnimatedSwitcher(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 230),
-                child: SizedBox(
-                  key: ValueKey(r['key']),
-                  width: 258,
-                  child: PosterPress(
-                    InkWell(
-                      onTap: () => detail(r, heroTag: 'picks-$i-${r["key"]}'),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  posterFlight(
-                                    context,
-                                    tag: 'picks-$i-${r["key"]}',
-                                    child: Artwork(r, banner: true),
-                                  ),
-                                  const DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: Aurora.mist,
-                                    ),
-                                  ),
-                                  Positioned(
-                                    top: 8,
-                                    left: 8,
-                                    child: FrostRating(r['score']),
-                                  ),
-                                  Positioned(
-                                    top: 0,
-                                    right: 0,
-                                    child: IconButton.filledTonal(
-                                      onPressed: () => bookmark(r),
-                                      icon: Icon(
-                                        has(r) ? Icons.check : Icons.add,
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    bottom: 10,
-                                    left: 12,
-                                    right: 12,
-                                    child: Text(
-                                      r['title'],
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Text(
-                            reason(cloud, r),
-                            style: secondaryLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            [genresLabel(r), r['year']]
-                                .whereType<String>()
-                                .where((v) => v.isNotEmpty)
-                                .join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: secondaryLabel,
-                          ),
-                          TextButton.icon(
-                            icon: const Icon(
-                              Icons.visibility_off_outlined,
-                              size: 15,
-                            ),
-                            label: const Text('Не интересно'),
-                            onPressed: () {
-                              setState(() => storeRow(cloud, 'ignored', r));
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  SnackBar(
-                                    content: const Text(
-                                      'Убрано из рекомендаций',
-                                    ),
-                                    action: SnackBarAction(
-                                      label: 'Отменить',
-                                      onPressed: () {
-                                        if (mounted)
-                                          setState(
-                                            () => storeRow(
-                                              cloud,
-                                              'ignored',
-                                              r,
-                                              remove: true,
-                                            ),
-                                          );
-                                      },
-                                    ),
-                                  ),
-                                );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-    ],
-  );
   final search = TextEditingController();
   Source source = Source.shiki;
   String query = '';
@@ -1358,7 +1204,6 @@ class _Home extends State<Home> {
   }
 
   Future<List<Json>>? recent;
-  int rankKey = 0;
   late final List<List<Json>>? cachedFeed =
       cache.read('libria').isEmpty && cache.read('vost').isEmpty
       ? null
@@ -1958,6 +1803,16 @@ class _Home extends State<Home> {
       return;
     }
     switch (name) {
+      case 'Топ зрителей':
+        pushPage(
+          context,
+          Scaffold(
+            appBar: AppBar(title: const Text('Рейтинг просмотра')),
+            body: const SafeArea(
+              child: SingleChildScrollView(child: WatchTop()),
+            ),
+          ),
+        );
       case 'Каталог':
         select(1);
       case 'Избранное':
@@ -2047,7 +1902,17 @@ class _Home extends State<Home> {
           itemCount: rows.length,
           itemBuilder: (_, i) {
             final item = rows[i];
-            return SizedBox(
+            return Container(
+              decoration: snowDay.value
+                  ? BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xffbddfff)),
+                      boxShadow: const [
+                        BoxShadow(blurRadius: 5, color: Color(0x17528ece)),
+                      ],
+                    )
+                  : null,
               width: 132,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2060,7 +1925,9 @@ class _Home extends State<Home> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xff17294b),
+                      color: snowDay.value
+                          ? const Color(0xffdbedff)
+                          : const Color(0xff17294b),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -2114,10 +1981,20 @@ class _Home extends State<Home> {
                     'Ani',
                     style: TextStyle(fontFamily: 'Dela', fontSize: 18),
                   ),
-                  iceText(
-                    'Lux',
-                    const TextStyle(fontFamily: 'Dela', fontSize: 18),
-                  ),
+                  if (snowDay.value)
+                    const Text(
+                      'Lux',
+                      style: TextStyle(
+                        fontFamily: 'Dela',
+                        fontSize: 18,
+                        color: dayAccent,
+                      ),
+                    )
+                  else
+                    iceText(
+                      'Lux',
+                      const TextStyle(fontFamily: 'Dela', fontSize: 18),
+                    ),
                 ],
               ),
             ),
@@ -2197,7 +2074,11 @@ class _Home extends State<Home> {
         alignment: Alignment.centerRight,
         child: FractionallySizedBox(
           widthFactor: .85,
-          child: IceProfile(saved.length, history.length),
+          child: IceProfile(
+            saved.length,
+            history.length,
+            coins: widget.prefs.getInt('coins'),
+          ),
         ),
       ),
     ).then((name) {
@@ -2253,11 +2134,6 @@ class _Home extends State<Home> {
             final groups = snap.data;
             final popular = groups?.first ?? const <Json>[];
 
-            late final picks = personal(
-              cloud,
-              groups?.take(3).expand((g) => g).toList() ?? [],
-              cycle,
-            );
             late final pool = <String, Json>{
               for (final list in groups ?? <List<Json>>[])
                 for (final r in list) r['key']: r,
@@ -2270,7 +2146,7 @@ class _Home extends State<Home> {
                         (r) =>
                             r['statusLabel'] != 'Не вышел' &&
                             installment(r) == 1 &&
-                            !(picks.contains(r) || popular.contains(r)) &&
+                            !popular.contains(r) &&
                             (prior['genres'] as List? ?? []).any(
                               (g) => (r['genres'] as List? ?? []).contains(g),
                             ) &&
@@ -2279,17 +2155,6 @@ class _Home extends State<Home> {
                       .toList();
             late final sequels = pool
                 .where((r) => history.any((v) => follows(r, v)))
-                .toList();
-            late final gems = pool
-                .where(
-                  (r) =>
-                      r['score'] >= 8 &&
-                      installment(r) == 1 &&
-                      !popular.contains(r) &&
-                      !picks.contains(r) &&
-                      !like.contains(r) &&
-                      r['statusLabel'] != 'Не вышел',
-                )
                 .toList();
             final blocks = <Widget Function()>[
               () => FutureBuilder<List<List<Json>>>(
@@ -2376,7 +2241,6 @@ class _Home extends State<Home> {
                 },
               ),
               () => ResumeRail(cloud, history, detail, watch),
-              () => personalized(picks),
               () => Schedule(
                 schedule,
                 detail,
@@ -2409,17 +2273,6 @@ class _Home extends State<Home> {
                       sequels,
                       voices: true,
                     ),
-              if (groups != null && groups[3].isNotEmpty)
-                () => showcase('Скоро выйдут', groups[3], dates: true),
-              () => gems.isEmpty
-                  ? const SizedBox.shrink()
-                  : showcase('Скрытые жемчужины', gems, voices: true),
-              if (groups != null && groups[2].isNotEmpty)
-                () => showcase(
-                  'Лучшие аниме всех времён',
-                  groups[2],
-                  ranked: true,
-                ),
               () => FutureBuilder<List<List<Json>>>(
                 future: feed,
                 builder: (_, s) {
@@ -2545,18 +2398,17 @@ class _Home extends State<Home> {
                   icon: const Icon(Icons.military_tech),
                 ),
               ),
-              () => WatchTop(key: ValueKey(rankKey)),
+              if (groups != null && groups[3].isNotEmpty)
+                () => showcase('Скоро выйдут', groups[3], dates: true),
             ];
             return RefreshIndicator(
               onRefresh: () async {
                 setState(() {
-                  cycle++;
                   schedule = calendar()..ignore();
 
                   charts = loadCharts();
                   feed = loadFeed();
                   recent = null;
-                  rankKey++;
                   month = null;
                   allTime = null;
                 });

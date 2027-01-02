@@ -205,14 +205,7 @@ class _Artwork extends State<Artwork> {
                   if (mounted) setState(() => stalled.add(url));
                 },
               )
-            : widget.banner || sync || MediaQuery.disableAnimationsOf(context)
-            ? child
-            : TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 230),
-                builder: (_, v, body) => Opacity(opacity: v, child: body),
-                child: child,
-              ),
+            : child,
         errorBuilder: (_, e, s) => show(urls, i + 1, recovered: recovered),
       ),
     );

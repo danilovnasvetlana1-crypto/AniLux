@@ -118,8 +118,13 @@ final frostMotion = ValueNotifier(true);
 
 class WinterSky extends StatefulWidget {
   final Widget child;
-  final bool snowOnly;
-  const WinterSky(this.child, {super.key, this.snowOnly = false});
+  final bool snowOnly, profile;
+  const WinterSky(
+    this.child, {
+    super.key,
+    this.snowOnly = false,
+    this.profile = false,
+  });
   @override
   State<WinterSky> createState() => _WinterSky();
 }
@@ -206,6 +211,7 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
             child: CustomPaint(
               painter: SkyPainter(
                 clock,
+                profile: widget.profile,
 
                 light: Theme.of(context).brightness == Brightness.light,
               ),
@@ -220,12 +226,12 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
 class SkyPainter extends CustomPainter {
   final Animation<double> clock;
 
-  final bool light;
-  SkyPainter(this.clock, {this.light = false})
+  final bool light, profile;
+  SkyPainter(this.clock, {this.light = false, this.profile = false})
     : super(repaint: Listenable.merge([clock, frostMotion, snowEnabled]));
   @override
   bool shouldRepaint(SkyPainter old) =>
-      clock != old.clock || light != old.light;
+      clock != old.clock || light != old.light || profile != old.profile;
   @override
   void paint(Canvas c, Size size) {
     if (!snowEnabled.value ||
@@ -237,7 +243,7 @@ class SkyPainter extends CustomPainter {
     final p = Paint()..strokeCap = StrokeCap.round;
     for (int i = 0; i < 10; i++) {
       final a = clock.value * 2 * pi;
-      final r = 2.0 + (i * 13 % 11) * .52;
+      final r = profile ? (i.isEven ? 3.4 : 6.4) : 2.0 + (i * 13 % 11) * .52;
       final x = ((i * .618034 + .09) % 1) * size.width + 11 * sin(a * 4 + i);
       final y =
           (((i * .381966) % 1 + clock.value * (i % 3 + 1)) *
@@ -251,6 +257,17 @@ class SkyPainter extends CustomPainter {
         ..strokeWidth = r > 5 ? 1.2 : .85;
       c.save();
       c.translate(x, y);
+      if (profile) {
+        p.color = light ? const Color(0x883586d5) : const Color(0x888edbff);
+        c.drawCircle(
+          Offset.zero,
+          r * 2,
+          Paint()
+            ..shader = const RadialGradient(
+              colors: [Color(0x4465ccff), Color(0x0065ccff)],
+            ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 2)),
+        );
+      }
       c.rotate(a + i);
       c.drawCircle(
         Offset.zero,

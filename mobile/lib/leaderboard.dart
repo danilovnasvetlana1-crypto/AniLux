@@ -12,8 +12,47 @@ class WatchTop extends StatefulWidget {
 }
 
 class _WatchTop extends State<WatchTop> {
-  Future<List> load() async =>
-      await db.rpc('ani_watch_top').timeout(const Duration(seconds: 12));
+  int revision = 0;
+  Future<List> load() async {
+    final token = ++revision;
+    final List rows = await db
+        .rpc('ani_watch_top')
+        .timeout(const Duration(seconds: 12));
+    if (mounted && token == revision && member.value['id'] != null)
+      enrich(rows, token);
+    return rows;
+  }
+
+  Future<void> enrich(List rows, int token) async {
+    final user = member.value['id'];
+    for (final row in rows) {
+      if (row['mine'] == true) row['avatar'] = member.value['avatar'];
+    }
+    for (final row in rows) {
+      if (!mounted || token != revision || member.value['id'] != user) return;
+      final handle = row['handle'];
+      if (row['mine'] == true) continue;
+      if (handle is! String || handle.isEmpty || row['avatar'] != null)
+        continue;
+      try {
+        final List profiles = await db
+            .rpc('ani_social', params: {'action': 'find', 'arg': '@$handle'})
+            .timeout(const Duration(seconds: 6));
+        if (!mounted || token != revision || member.value['id'] != user) return;
+        for (final profile in profiles) {
+          if (profile['handle'] == handle &&
+              profile['nick'] == row['nick'] &&
+              profile['avatar'] is String) {
+            setState(() => row['avatar'] = profile['avatar']);
+            break;
+          }
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+  }
+
   late Future<List> top = load();
   @override
   Widget build(BuildContext context) => Padding(
@@ -36,7 +75,7 @@ class _WatchTop extends State<WatchTop> {
           ),
           Text(
             'За всё время · открытые профили${member.value["id"] == null ? "\nВойдите, чтобы видеть имена" : ""}',
-            style: caption,
+            style: secondaryLabel,
           ),
           FutureBuilder<List>(
             future: top,
@@ -54,49 +93,80 @@ class _WatchTop extends State<WatchTop> {
               return Column(
                 children: [
                   for (final (index, row) in rows.indexed)
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: CircleAvatar(
-                        radius: 17,
-                        backgroundColor: index < 3
-                            ? [
-                                gold,
-                                const Color(0xffbcd5f0),
-                                const Color(0xffee9964),
-                              ][index]
-                            : const Color(0xff283358),
-                        child: Text(
-                          '${index + 1}',
-                          style: TextStyle(
-                            color: index < 3 ? Colors.black : Colors.white,
-                            fontWeight: FontWeight.w800,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 34,
+                            child: index < 3
+                                ? Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.workspace_premium_rounded,
+                                        size: 34,
+                                        color: const [
+                                          gold,
+                                          Color(0xffbcd5f0),
+                                          Color(0xffee9964),
+                                        ][index],
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 7,
+                                        ),
+                                        child: Text(
+                                          '${index + 1}',
+                                          style: const TextStyle(
+                                            color: Colors.black,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Text(
+                                    '${index + 1}',
+                                    textAlign: TextAlign.center,
+                                  ),
                           ),
-                        ),
-                      ),
-                      title: Text(
-                        row['nick'] ?? 'Зритель',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: row['mine']
-                              ? const Color(0xff8fceff)
-                              : Colors.white,
-                        ),
-                      ),
-                      subtitle: row['handle'] == null
-                          ? null
-                          : Text(
-                              '@${row["handle"]}',
-                              style: caption,
-                              overflow: TextOverflow.ellipsis,
+                          const SizedBox(width: 5),
+                          if (row['avatar'] is String) ...[
+                            face(row['avatar'], 38),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (row['nick'] != null)
+                                  Text(
+                                    row['nick'],
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: row['mine'] == true
+                                          ? accentInk
+                                          : null,
+                                    ),
+                                  ),
+                                if (row['handle'] != null)
+                                  Text(
+                                    '@${row["handle"]}',
+                                    style: secondaryLabel,
+                                  ),
+                                Text(
+                                  watchTime(row['minutes']),
+                                  style: TextStyle(
+                                    color: accentInk,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
                             ),
-                      trailing: Text(
-                        watchTime(row['minutes']),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontFamily: 'Mono',
-                          color: Color(0xffa1d6ff),
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                 ],
@@ -105,7 +175,7 @@ class _WatchTop extends State<WatchTop> {
           ),
         ],
       ),
-      color: const Color(0xff101a32),
+      color: snowDay.value ? Colors.white : const Color(0xff101a32),
       radius: 24,
     ),
   );

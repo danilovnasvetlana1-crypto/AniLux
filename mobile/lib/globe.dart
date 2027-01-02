@@ -1,3 +1,4 @@
+import 'mascot.dart';
 import 'package:flutter/material.dart';
 import 'design.dart' show PosterPress;
 import 'ice_ui.dart';
@@ -53,6 +54,7 @@ const _groups = [
   ),
 ];
 const _library = {
+  'Друзья': Icons.people_outline_rounded,
   'Список': Icons.bookmark_outline,
   'История': Icons.history,
   'Избранное': Icons.favorite_outline,
@@ -70,6 +72,15 @@ Widget _card(BuildContext c, Widget child, {double inset = 14}) => Container(
     border: Border.all(
       color: _day(c) ? const Color(0x66518fca) : const Color(0x609deaff),
     ),
+    boxShadow: _day(c)
+        ? const [
+            BoxShadow(
+              color: Color(0x14518fca),
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            ),
+          ]
+        : null,
     gradient: LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -112,10 +123,10 @@ Widget _row(BuildContext c, String label, IconData icon, {String? target}) =>
     );
 Widget _rounds(BuildContext c, Map<String, IconData> links) => LayoutBuilder(
   builder: (c, b) {
-    final n = (b.maxWidth / MediaQuery.textScalerOf(c).scale(72)).floor().clamp(
-      1,
-      links.length,
-    );
+    final columns = (b.maxWidth / MediaQuery.textScalerOf(c).scale(72))
+        .floor()
+        .clamp(1, links.length);
+    final n = columns == 3 && links.length == 4 ? 2 : columns;
     return Wrap(
       alignment: WrapAlignment.spaceEvenly,
       runSpacing: 12,
@@ -176,21 +187,15 @@ Widget _avatar(BuildContext c, Member m, double size) => PosterPress(
   ),
 );
 bool _known(Member m) => m['seconds'] is int && m['days'] is int;
-Widget _name(BuildContext c, Member m, {bool center = false}) {
+Widget _name(BuildContext c, Member m, {bool profile = false}) {
   final handle =
       m['handle'] ?? (m['place'] == null ? null : 'lux_${m["place"]}');
   return Column(
-    crossAxisAlignment: center
-        ? CrossAxisAlignment.center
-        : CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
-        m['nick'] ?? 'Гость',
-        style: _title,
-        textAlign: center ? TextAlign.center : null,
-      ),
+      Text(m['nick'] ?? 'Гость', style: _title),
       if (handle != null) Text('@$handle', style: TextStyle(color: _ice(c))),
-      if (center && _known(m) && badge(m) != 'Без титула')
+      if (profile && _known(m) && badge(m) != 'Без титула')
         Text(
           badge(m),
           style: TextStyle(color: _ice(c), fontWeight: FontWeight.bold),
@@ -208,6 +213,23 @@ Widget _progress(BuildContext c, Member m, {int? coins, bool profile = false}) {
     Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (profile && known && coins != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Semantics(
+              label: 'Баланс',
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    WidgetSpan(
+                      child: Icon(Icons.toll_rounded, size: 18, color: _ice(c)),
+                    ),
+                    TextSpan(text: ' $coins'),
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (profile && known)
           LayoutBuilder(
             builder: (c, b) => Wrap(
@@ -379,27 +401,7 @@ class Globe extends StatelessWidget {
               _gap,
               _rounds(c, _quick),
               _gap,
-              PosterPress(
-                InkWell(
-                  onTap: () => _open(c, 'Ежедневный вход'),
-                  child: _card(
-                    c,
-                    Row(
-                      children: [
-                        const CustomPaint(
-                          size: Size(64, 50),
-                          painter: _Chest(),
-                        ),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: Text('Награда дня', style: _title),
-                        ),
-                        Icon(Icons.chevron_right, color: _ice(c)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              _reward(c),
               _gap,
               for (final g in _groups) ...[
                 _card(
@@ -434,6 +436,8 @@ class Globe extends StatelessWidget {
                 ),
                 _gap,
               ],
+              _row(c, 'Топ зрителей', Icons.leaderboard_outlined),
+              _gap,
               _row(c, 'Аккаунт', Icons.manage_accounts_outlined),
               _gap,
               _row(c, 'Настройки', Icons.tune_rounded),
@@ -467,9 +471,45 @@ class Globe extends StatelessWidget {
   }
 }
 
+Widget _reward(BuildContext c) => PosterPress(
+  InkWell(
+    onTap: () => _open(c, 'Ежедневный вход'),
+    child: _card(
+      c,
+      Row(
+        children: [
+          const CustomPaint(size: Size(64, 50), painter: _Chest()),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Награда дня', style: _title)),
+          Icon(Icons.chevron_right, color: _ice(c)),
+        ],
+      ),
+    ),
+  ),
+);
+Widget _line(
+  BuildContext c,
+  String text,
+  String hint,
+  IconData icon, {
+  String? action,
+}) => ListTile(
+  dense: true,
+  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+  leading: Icon(icon, color: _ice(c)),
+  title: Text(
+    text,
+    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+  ),
+  subtitle: Text(hint, style: TextStyle(color: _ice(c), fontSize: 12)),
+  trailing: const Icon(Icons.chevron_right_rounded),
+  onTap: () => _open(c, action ?? text),
+);
+
 class IceProfile extends StatefulWidget {
   final int saved, history;
-  const IceProfile(this.saved, this.history, {super.key});
+  final int? coins;
+  const IceProfile(this.saved, this.history, {super.key, this.coins});
   @override
   State<IceProfile> createState() => _IceProfile();
 }
@@ -507,75 +547,202 @@ class _IceProfile extends State<IceProfile> {
               left: Radius.circular(26),
             ),
             clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              left: false,
-              child: ValueListenableBuilder(
-                valueListenable: member,
-                builder: (c, m, _) => ListView(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
-                  children: [
-                    SizedBox(
-                      height: 198,
-                      child: Stack(
-                        alignment: Alignment.bottomCenter,
+            child: WinterSky(
+              SafeArea(
+                left: false,
+                child: ValueListenableBuilder(
+                  valueListenable: member,
+                  builder: (c, m, _) => ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      Stack(
                         children: [
-                          const Positioned.fill(
-                            bottom: 44,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.all(
-                                Radius.circular(24),
+                          Positioned.fill(
+                            child: CustomPaint(painter: const _Peaks()),
+                          ),
+                          Positioned.fill(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  stops: const [0, .30, .56, 1],
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.transparent,
+                                    (_day(c)
+                                            ? const Color(0xffedf7ff)
+                                            : const Color(0xff091831))
+                                        .withAlpha(248),
+                                    _day(c)
+                                        ? const Color(0xffedf7ff)
+                                        : const Color(0xff091831),
+                                  ],
+                                ),
                               ),
-                              child: CustomPaint(painter: _Peaks()),
                             ),
                           ),
-                          const Positioned(
-                            right: 4,
-                            top: 4,
-                            child: CloseButton(color: Colors.white),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                            child: Column(
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Уведомления',
+                                      onPressed: () => _open(c, 'Уведомления'),
+                                      icon: const Icon(
+                                        Icons.notifications_none_rounded,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    const CloseButton(color: Colors.white),
+                                  ],
+                                ),
+                                const SizedBox(height: 50),
+                                Row(
+                                  children: [
+                                    _avatar(c, m, 58),
+                                    const SizedBox(width: 12),
+                                    Expanded(child: _name(c, m, profile: true)),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
-                          _avatar(c, m, 84),
                         ],
                       ),
-                    ),
-                    _gap,
-                    _name(c, m, center: true),
-                    _gap,
-                    if (_known(m)) ...[_progress(c, m, profile: true), _gap],
-                    _rounds(c, _library),
-                    _gap,
-                    Text(
-                      'В списке · ${widget.saved}    История · ${widget.history}',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: _ice(c)),
-                    ),
-                    _gap,
-                    _row(c, 'Профиль', Icons.person_outline),
-                    _gap,
-                    if (m['nick'] != null) ...[
-                      _row(
-                        c,
-                        'Редактировать',
-                        Icons.edit_outlined,
-                        target: 'Косметика',
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 22),
+                        child: Column(
+                          children: [
+                            if (_known(m) || widget.coins != null) ...[
+                              _progress(
+                                c,
+                                m,
+                                profile: true,
+                                coins: widget.coins,
+                              ),
+                              _gap,
+                            ],
+                            _rounds(c, _library),
+                            _gap,
+                            Text(
+                              'В списке · ${widget.saved}    История · ${widget.history}',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 13, color: _ice(c)),
+                            ),
+                            _gap,
+                            _reward(c),
+                            _gap,
+                            Material(
+                              color: Colors.transparent,
+                              child: Theme(
+                                data: Theme.of(
+                                  c,
+                                ).copyWith(dividerColor: Colors.transparent),
+                                child: Column(
+                                  children: [
+                                    for (final g in _groups.take(3))
+                                      ExpansionTile(
+                                        key: PageStorageKey('side-${g.$1}'),
+                                        dense: true,
+                                        tilePadding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        leading: Icon(g.$3, color: _ice(c)),
+                                        title: Text(
+                                          g.$1,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          g.$2,
+                                          style: TextStyle(
+                                            color: _ice(c),
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        children: [
+                                          for (final e in g.$4.entries)
+                                            if (![
+                                              'Обои',
+                                              'Квесты',
+                                              'Косметика',
+                                            ].contains(e.key))
+                                              ListTile(
+                                                dense: true,
+                                                title: Text(e.key),
+                                                leading: Icon(e.value),
+                                                onTap: () => _open(c, e.key),
+                                              ),
+                                        ],
+                                      ),
+                                    if (m['nick'] != null)
+                                      _line(
+                                        c,
+                                        'Редактировать',
+                                        'Ник, аватар и титул',
+                                        Icons.edit_outlined,
+                                        action: 'Косметика',
+                                      ),
+                                    _line(
+                                      c,
+                                      'Квесты',
+                                      'Задания и прогресс',
+                                      Icons.flag_outlined,
+                                    ),
+                                    _line(
+                                      c,
+                                      'Уведомления',
+                                      'События и новые серии',
+                                      Icons.notifications_none,
+                                    ),
+                                    _line(
+                                      c,
+                                      m['nick'] == null ? 'Войти' : 'Аккаунт',
+                                      'Вход и синхронизация',
+                                      Icons.manage_accounts_outlined,
+                                      action: 'Аккаунт',
+                                    ),
+                                    _line(
+                                      c,
+                                      'Настройки',
+                                      'Тема и оформление',
+                                      Icons.tune_rounded,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            _gap,
+                            const TickerMode(
+                              enabled: false,
+                              child: LuxPet(size: 55),
+                            ),
+                            const Text(
+                              'AniLux',
+                              style: TextStyle(
+                                fontFamily: 'Dela',
+                                fontSize: 18,
+                              ),
+                            ),
+                            Text(
+                              'Твой уголок аниме',
+                              style: TextStyle(color: _ice(c)),
+                            ),
+                          ],
+                        ),
                       ),
-                      _gap,
                     ],
-                    _row(c, 'Настройки', Icons.tune),
-                    _gap,
-                    _row(
-                      c,
-                      m['nick'] == null ? 'Войти' : 'Аккаунт',
-                      Icons.manage_accounts_outlined,
-                      target: 'Аккаунт',
-                    ),
-                    for (final e in const {
-                      'Уведомления': Icons.notifications_none,
-                      'Друзья': Icons.people_outline,
-                      'Квесты': Icons.flag_outlined,
-                    }.entries) ...[_gap, _row(c, e.key, e.value)],
-                  ],
+                  ),
                 ),
               ),
+              snowOnly: true,
+              profile: true,
             ),
           ),
         ),
@@ -588,7 +755,7 @@ class _Peaks extends CustomPainter {
   const _Peaks();
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
+    final w = size.width, h = 140.0;
     final p = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,

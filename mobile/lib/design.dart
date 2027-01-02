@@ -208,137 +208,129 @@ class Poster extends StatelessWidget {
     super.key,
   });
   @override
-  Widget build(BuildContext context) => PosterPress(
-    InkWell(
-      onTap: open,
-      onLongPress: () => showModalBottomSheet(
-        context: context,
-        showDragHandle: true,
-        builder: (c) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+  Widget build(BuildContext context) => InkWell(
+    onTap: open,
+    onLongPress: () => showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(titleOnly(item)),
+              leading: const Icon(Icons.info_outline),
+              onTap: () {
+                Navigator.pop(c);
+                open();
+              },
+            ),
+            if (onSave != null)
               ListTile(
-                title: Text(titleOnly(item)),
-                leading: const Icon(Icons.info_outline),
+                title: Text(saved ? 'Убрать из списка' : 'В список'),
+                leading: const Icon(Icons.bookmark_outline),
                 onTap: () {
                   Navigator.pop(c);
-                  open();
+                  onSave!();
                 },
               ),
-              if (onSave != null)
-                ListTile(
-                  title: Text(saved ? 'Убрать из списка' : 'В список'),
-                  leading: const Icon(Icons.bookmark_outline),
-                  onTap: () {
-                    Navigator.pop(c);
-                    onSave!();
-                  },
-                ),
-            ],
-          ),
+          ],
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(17),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  heroTag == null
-                      ? cover(item)
-                      : posterFlight(
-                          context,
-                          tag: heroTag!,
-                          child: cover(item),
-                        ),
-                  if ((item['score'] ?? 0) > 0)
-                    Positioned(
-                      left: 6,
-                      top: 6,
-                      child: FrostRating(item['score']),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(17),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                heroTag == null
+                    ? cover(item)
+                    : posterFlight(context, tag: heroTag!, child: cover(item)),
+                if ((item['score'] ?? 0) > 0)
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: FrostRating(item['score']),
+                  ),
+                if (item['ongoing'] == true)
+                  const Positioned(
+                    left: 7,
+                    bottom: 12,
+                    child: Tooltip(
+                      message: 'Онгоинг',
+                      child: Icon(Icons.circle, size: 10, color: ice),
                     ),
-                  if (item['ongoing'] == true)
-                    const Positioned(
-                      left: 7,
-                      bottom: 12,
-                      child: Tooltip(
-                        message: 'Онгоинг',
-                        child: Icon(Icons.circle, size: 10, color: ice),
-                      ),
-                    ),
-                  if (onSave != null)
-                    Positioned(
-                      right: 4,
-                      bottom: 5,
-                      child: Semantics(
-                        button: true,
-                        label: saved
-                            ? 'Удалить из списка'
-                            : 'Добавить в список',
-                        child: GestureDetector(
-                          onTap: onSave,
-                          behavior: HitTestBehavior.opaque,
-                          child: Padding(
-                            padding: const EdgeInsets.all(3),
-                            child: CircleAvatar(
-                              radius: 15,
-                              backgroundColor: saved
-                                  ? const Color(0xff1759cb)
-                                  : Colors.black87,
-                              child: Icon(
-                                saved ? Icons.check_rounded : Icons.add_rounded,
-                                size: 21,
-                                color: Colors.white,
-                              ),
+                  ),
+                if (onSave != null)
+                  Positioned(
+                    right: 4,
+                    bottom: 5,
+                    child: Semantics(
+                      button: true,
+                      label: saved ? 'Удалить из списка' : 'Добавить в список',
+                      child: GestureDetector(
+                        onTap: onSave,
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: CircleAvatar(
+                            radius: 15,
+                            backgroundColor: saved
+                                ? const Color(0xff1759cb)
+                                : Colors.black87,
+                            child: Icon(
+                              saved ? Icons.check_rounded : Icons.add_rounded,
+                              size: 21,
+                              color: Colors.white,
                             ),
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
-            ),
-          ),
-          SizedBox(height: 8),
-          SizedBox(
-            height: MediaQuery.textScalerOf(context).scale(39),
-            child: Text(
-              titleOnly(item),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                height: 1.25,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    [item['year'], item['format']]
-                        .whereType<String>()
-                        .where((v) => v.isNotEmpty)
-                        .join(' · '),
-                    style: secondaryLabel,
                   ),
+              ],
+            ),
+          ),
+        ),
+        SizedBox(height: 8),
+        SizedBox(
+          height: MediaQuery.textScalerOf(context).scale(39),
+          child: Text(
+            titleOnly(item),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  [
+                    item['year'],
+                    item['format'],
+                  ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
+                  style: secondaryLabel,
                 ),
               ),
-              if (item['ongoing'] == true)
-                const Icon(Icons.circle, size: 7, color: Color(0xff63efc3)),
-            ],
-          ),
-        ],
-      ),
+            ),
+            if (item['ongoing'] == true)
+              const Icon(Icons.circle, size: 7, color: Color(0xff63efc3)),
+          ],
+        ),
+      ],
     ),
   );
 }
@@ -419,6 +411,8 @@ class Feature extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    final meta = light ? caption.copyWith(color: dayInk) : caption;
     final name = titleOnly(item);
 
     final desc = (item['info'] ?? '')
@@ -436,17 +430,17 @@ class Feature extends StatelessWidget {
               : posterFlight(context, tag: heroTag!, child: poster),
           DecoratedBox(
             decoration: BoxDecoration(
-              gradient: snowDay.value
+              gradient: light
                   ? const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: [0, .22, .44, .67, 1],
+                      stops: [0, .16, .29, .53, 1],
                       colors: [
                         Color(0xffeef7ff),
-                        Color(0x18eef7ff),
-                        Color(0x95070d1b),
-                        Color(0xe607162c),
-                        Color(0xff173a60),
+                        Color(0xbbeef7ff),
+                        Color(0x25eef7ff),
+                        Color(0xeff7fcff),
+                        Color(0xffeef7ff),
                       ],
                     )
                   : Aurora.mist,
@@ -465,7 +459,8 @@ class Feature extends StatelessWidget {
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: Aurora.title.copyWith(
-                    color: Colors.white,
+                    color: light ? dayInk : Colors.white,
+                    shadows: light ? const [] : Aurora.title.shadows,
 
                     fontSize: name.length > 40
                         ? 24
@@ -483,13 +478,13 @@ class Feature extends StatelessWidget {
                   children: [
                     if ((item['score'] ?? 0) > 0) FrostRating(item['score']),
                     if ((item['year'] ?? '') != '')
-                      Text(item['year'], style: caption),
+                      Text(item['year'], style: meta),
                     if (episodeLabel(item) case final String label)
-                      Text(label, style: caption),
+                      Text(label, style: meta),
                     if (item['statusLabel'] != null)
                       Text(
                         item['statusLabel'],
-                        style: caption.copyWith(color: ice),
+                        style: meta.copyWith(color: light ? dayAccent : ice),
                       ),
                   ],
                 ),
@@ -505,8 +500,15 @@ class Feature extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(right: 6, top: 6),
                             child: box(
-                              Text(g, style: caption.copyWith(color: ice)),
-                              color: Colors.white10,
+                              Text(
+                                g,
+                                style: meta.copyWith(
+                                  color: light ? dayAccent : ice,
+                                ),
+                              ),
+                              color: light
+                                  ? const Color(0xffd4eaff)
+                                  : Colors.white10,
                               pad: 6,
                               radius: 12,
                             ),
@@ -523,9 +525,9 @@ class Feature extends StatelessWidget {
                       desc,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
-                        color: Color(0xffcfdbed),
+                        color: light ? dayInk : const Color(0xffcfdbed),
                       ),
                     ),
                   ),
@@ -564,7 +566,11 @@ class Feature extends StatelessWidget {
                               ? Icons.favorite_rounded
                               : Icons.favorite_border_rounded,
                           key: ValueKey(favorite),
-                          color: favorite ? coral : Colors.white,
+                          color: favorite
+                              ? coral
+                              : light
+                              ? dayInk
+                              : Colors.white,
                         ),
                         () {
                           HapticFeedback.selectionClick();

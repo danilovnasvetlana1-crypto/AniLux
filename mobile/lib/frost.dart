@@ -37,6 +37,7 @@ class _GlassAction extends State<GlassAction> {
   bool down = false, hover = false;
   @override
   Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
     final lit = widget.active || down || hover;
     final radius = BorderRadius.circular(widget.size * .32);
     final t = MediaQuery.disableAnimationsOf(context)
@@ -54,7 +55,18 @@ class _GlassAction extends State<GlassAction> {
           decoration: BoxDecoration(
             borderRadius: radius,
             gradient: widget.primary
-                ? wash
+                ? light
+                      ? const LinearGradient(
+                          colors: [Color(0xff146cdc), Color(0xff2447cf)],
+                        )
+                      : wash
+                : light
+                ? LinearGradient(
+                    colors: [
+                      Colors.white,
+                      lit ? const Color(0xffbdeaff) : const Color(0xffe5f4ff),
+                    ],
+                  )
                 : LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -66,14 +78,22 @@ class _GlassAction extends State<GlassAction> {
                     ],
                   ),
             border: Border.all(
-              color: lit ? widget.tint : const Color(0x20ffffff),
+              color: light
+                  ? const Color(0xffaed6fe)
+                  : lit
+                  ? widget.tint
+                  : const Color(0x20ffffff),
             ),
             boxShadow: [
               BoxShadow(
                 color: widget.primary
                     ? const Color(0x703376ff)
                     : widget.tint.withAlpha(lit ? 63 : 14),
-                blurRadius: widget.primary ? 21 : 13,
+                blurRadius: light
+                    ? 6
+                    : widget.primary
+                    ? 21
+                    : 13,
                 offset: const Offset(0, 4),
               ),
             ],
@@ -93,7 +113,9 @@ class _GlassAction extends State<GlassAction> {
                   transitionBuilder: (c, a) =>
                       ScaleTransition(scale: a, child: c),
                   child: IconTheme(
-                    data: const IconThemeData(color: Colors.white),
+                    data: IconThemeData(
+                      color: light && !widget.primary ? dayInk : Colors.white,
+                    ),
                     child: DefaultTextStyle.merge(
                       style: const TextStyle(color: Colors.white),
                       child: widget.child,
