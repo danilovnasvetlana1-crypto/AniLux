@@ -816,46 +816,221 @@ List<(String, int, int, String)> milestones(Member m) {
   ];
 }
 
-class Awards extends StatelessWidget {
-  const Awards({super.key});
+class Awards extends StatefulWidget {
+  final List<(String, int, int, String)> local;
+  final bool levels;
+  final VoidCallback? login;
+  final bool startLocal;
+  const Awards({
+    super.key,
+    this.local = const [],
+    this.startLocal = false,
+    this.levels = false,
+    this.login,
+  });
+  @override
+  State<Awards> createState() => _AwardsState();
+}
+
+class _AwardsState extends State<Awards> {
+  int filter = 0;
+  late bool device = widget.startLocal;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Достижения')),
-    body: ValueListenableBuilder(
-      valueListenable: member,
-      builder: (context, m, _) {
-        if (m['id'] == null)
-          return const Center(
-            child: Text('Войдите в профиль для учёта прогресса'),
-          );
-        final goals = milestones(m);
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            banner(m),
-            const SizedBox(height: 16),
-            const Text(
-              '+5 XP за минуту просмотра · +10 XP за день входа (UTC)\n100 XP за уровень',
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Открыто ${goals.where((g) => g.$2 >= g.$3).length} из ${goals.length}',
-            ),
-            for (final g in goals)
-              ListTile(
-                leading: Icon(
-                  g.$2 >= g.$3 ? Icons.emoji_events : Icons.lock_outline,
-                  color: g.$2 >= g.$3 ? Colors.amber : Colors.white38,
+    appBar: AppBar(title: Text(widget.levels ? 'Уровни' : 'Достижения')),
+    body: SafeArea(
+      child: ValueListenableBuilder(
+        valueListenable: member,
+        builder: (context, m, _) {
+          final signed =
+              m['id'] != null && m['seconds'] is int && m['days'] is int;
+          final local = !signed || device;
+          final goals = local
+              ? widget.local
+              : milestones(
+                  m,
+                ).where((g) => !widget.levels || g.$4 == 'ур.').toList();
+          if (goals.isEmpty)
+            return const Center(
+              child: Text('Войдите в профиль для учёта прогресса'),
+            );
+          final count = goals.where((g) => g.$2 >= g.$3).length;
+          final shown = goals
+              .where((g) => filter == 0 || (g.$2 >= g.$3) == (filter == 1))
+              .toList();
+          final xp = signed ? points(m) : 0;
+          final light = Theme.of(context).brightness == Brightness.light;
+          final accent = light
+              ? const Color(0xff155aad)
+              : const Color(0xff92eaff);
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xff134979), Color(0xff242059)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0x779beaff)),
                 ),
-                title: Text(g.$1),
-                subtitle: LinearProgressIndicator(
-                  value: (g.$2 / g.$3).clamp(0.0, 1.0),
+                child: DefaultTextStyle(
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    height: 1.45,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.workspace_premium_rounded,
+                            color: Color(0xffffd573),
+                            size: 32,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              local
+                                  ? 'Мои открытия'
+                                  : 'Уровень ${xp ~/ 100 + 1}',
+                              style: const TextStyle(
+                                fontSize: 21,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      LinearProgressIndicator(
+                        value: local ? count / goals.length : xp % 100 / 100,
+                        color: const Color(0xff87edff),
+                        backgroundColor: Colors.white24,
+                        minHeight: 8,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      const SizedBox(height: 10),
+                      Text('Открыто $count из ${goals.length}'),
+                      Text(
+                        local
+                            ? 'Прогресс на этом устройстве'
+                            : '$xp XP · до следующего уровня ${100 - xp % 100} XP',
+                      ),
+                    ],
+                  ),
                 ),
-                trailing: Text('${g.$2.clamp(0, g.$3)} / ${g.$3} ${g.$4}'),
               ),
-          ],
-        );
-      },
+              const SizedBox(height: 12),
+              if (signed && !widget.levels && widget.local.isNotEmpty)
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Профиль')),
+                    ButtonSegment(value: true, label: Text('Устройство')),
+                  ],
+                  selected: {device},
+                  onSelectionChanged: (s) => setState(() {
+                    device = s.first;
+                    filter = 0;
+                  }),
+                ),
+              if (!signed && widget.login != null)
+                TextButton.icon(
+                  onPressed: widget.login,
+                  icon: const Icon(Icons.login),
+                  label: const Text('Войти для учёта времени и уровня'),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  local
+                      ? 'Опыт заданий идёт в боевой пропуск. Прогресс коллекции зависит от её текущего состава.'
+                      : '+5 XP за минуту просмотра · +10 XP за день входа (UTC)',
+                ),
+              ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final entry in const [
+                    'Все',
+                    'Открыты',
+                    'В процессе',
+                  ].indexed)
+                    ChoiceChip(
+                      showCheckmark: false,
+                      label: Text(entry.$2),
+                      selected: filter == entry.$1,
+                      onSelected: (_) => setState(() => filter = entry.$1),
+                    ),
+                ],
+              ),
+              if (shown.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Text(
+                    filter == 1
+                        ? 'Пока нет открытых достижений'
+                        : 'Все достижения открыты!',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              for (final g in shown)
+                Container(
+                  margin: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: light ? Colors.white : const Color(0xff112644),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: accent.withValues(alpha: .25)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        g.$2 >= g.$3
+                            ? Icons.emoji_events_rounded
+                            : Icons.ac_unit_rounded,
+                        color: g.$2 >= g.$3
+                            ? (light ? const Color(0xffac6300) : Colors.amber)
+                            : accent,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              g.$1,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                            Text(
+                              '${g.$2.clamp(0, g.$3)} / ${g.$3} ${g.$4}',
+                              style: TextStyle(color: accent),
+                            ),
+                            const SizedBox(height: 7),
+                            LinearProgressIndicator(
+                              value: (g.$2 / g.$3).clamp(0.0, 1.0),
+                              color: accent,
+                              backgroundColor: accent.withValues(alpha: .16),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     ),
   );
 }

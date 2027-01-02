@@ -276,7 +276,6 @@ class HubState extends State<Hub> {
             'Кланы',
             'Чат',
             'Вместе',
-            'Достижения',
             'Уровни',
             'Косметика',
           ].contains(name)) {

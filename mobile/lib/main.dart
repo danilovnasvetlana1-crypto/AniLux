@@ -46,11 +46,7 @@ Future<void> main() async {
   frostMotion.value = prefs.getBool('winterMotion') ?? true;
   snowDay.value = prefs.getBool('snowDay') ?? false;
   globeEnabled.value = prefs.getBool('globe') ?? true;
-  final visits = prefs.getStringList('visits') ?? [];
-  if (!visits.contains(today())) {
-    await prefs.setStringList('visits', [...visits, today()]);
-    await prefs.setInt('coins', (prefs.getInt('coins') ?? 0) + 10);
-  }
+  await creditVisit(prefs, today());
   WidgetsBinding.instance.addPostFrameCallback((_) {
     showRecovery();
   });
@@ -220,6 +216,9 @@ class _Home extends State<Home> {
     );
     if (bannerDay == today()) return;
     bannerDay = today();
+    creditVisit(widget.prefs, bannerDay).then((_) {
+      if (mounted) setState(() {});
+    });
     if (carousel.hasClients) carousel.jumpToPage(0);
     setState(() {
       feed = loadFeed();
@@ -1246,10 +1245,7 @@ class _Home extends State<Home> {
 
   bool pass = false, ongoing = false;
   void quest(String key) {
-    final p = widget.prefs;
-    if (p.getString(key) == today()) return;
-    p.setString(key, today());
-    p.setInt('xp', (p.getInt('xp') ?? 0) + 10);
+    completeQuest(widget.prefs, key, today());
   }
 
   bool launching = false;
@@ -1814,7 +1810,6 @@ class _Home extends State<Home> {
           'Зрители',
           'Кланы',
           'Вместе',
-          'Достижения',
           'Уровни',
           'Косметика',
         ].contains(name)) {
@@ -1843,7 +1838,7 @@ class _Home extends State<Home> {
         select(2);
         if (libraryTab != 0) setState(() => libraryTab = 0);
       case 'Квесты':
-        select(3);
+        openQuests();
       case 'Профиль':
         select(4);
       case 'Уведомления':
@@ -1981,6 +1976,17 @@ class _Home extends State<Home> {
     'Избранное' => const Color(0xffff7699),
     _ => ice,
   };
+  Future<void> openSearch() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            WindowSearch(cloud, charts, detail, () => quest('search')),
+      ),
+    );
+    if (mounted && tab == 3) setState(() {});
+  }
+
   Widget header() => SafeArea(
     bottom: false,
     child: Padding(
@@ -2010,17 +2016,7 @@ class _Home extends State<Home> {
             IcePress(
               IconButton(
                 tooltip: 'Поиск',
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => WindowSearch(
-                      cloud,
-                      charts,
-                      detail,
-                      () => quest('search'),
-                    ),
-                  ),
-                ),
+                onPressed: openSearch,
                 icon: const Icon(Icons.search_rounded),
               ),
             ),
@@ -2394,7 +2390,7 @@ class _Home extends State<Home> {
               () => ListTile(
                 leading: const Icon(Icons.emoji_events),
                 title: const Text('Квесты и достижения', style: heading),
-                onTap: () => select(3),
+                onTap: () => openQuests(),
                 trailing: IconButton(
                   onPressed: () => shortcut('Достижения'),
                   icon: const Icon(Icons.military_tech),
@@ -3050,6 +3046,15 @@ class _Home extends State<Home> {
     );
   }
 
+  int questEntry = 0;
+  void openQuests({bool showPass = false}) {
+    select(3);
+    setState(() {
+      pass = showPass;
+      questEntry++;
+    });
+  }
+
   void chooseMenu(String name) {
     switch (name) {
       case 'Интересы':
@@ -3057,7 +3062,7 @@ class _Home extends State<Home> {
       case 'Настройки':
         shortcuts();
       case 'Квесты':
-        select(3);
+        openQuests();
       case 'Уведомления':
         inbox();
       case 'История':
@@ -3070,14 +3075,18 @@ class _Home extends State<Home> {
       case 'Уровни':
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => const Awards()),
+          MaterialPageRoute(
+            builder: (_) => Awards(
+              local: deviceGoals(widget.prefs, cloud),
+              startLocal: tab == 3 && name == 'Достижения',
+              levels: name == 'Уровни',
+              login: () => pushPage(context, const AccountPage()),
+            ),
+          ),
         );
       case 'Боевой пропуск':
       case 'Ежедневный вход':
-        setState(() {
-          tab = 3;
-          pass = name == 'Боевой пропуск';
-        });
+        openQuests(showPass: name == 'Боевой пропуск');
       default:
         unavailable(context, name);
     }
@@ -3428,7 +3437,21 @@ class _Home extends State<Home> {
             key: profileKey,
             viewing: viewing(),
           ),
-          _ => Quests(widget.prefs, pass, key: ValueKey(pass)),
+          _ => Quests(
+            widget.prefs,
+            pass,
+            key: ValueKey(questEntry),
+            onAwards: () => shortcut('Достижения'),
+            onTask: (key) {
+              if (key == 'search') {
+                openSearch();
+              } else if (key == 'play' && history.isNotEmpty) {
+                detail(history.first);
+              } else {
+                select(1);
+              }
+            },
+          ),
         },
       ),
     );

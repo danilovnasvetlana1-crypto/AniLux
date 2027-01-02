@@ -6,6 +6,59 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'design.dart';
 
 String today() => DateTime.now().toIso8601String().split('T').first;
+Future<void> creditVisit(SharedPreferences p, String date) async {
+  final days = p.getStringList('visits') ?? [];
+  if (days.contains(date)) return;
+  await p.setStringList('visits', [...days, date]);
+  await p.setInt('coins', (p.getInt('coins') ?? 0) + 10);
+}
+
+bool completeQuest(SharedPreferences p, String key, String date) {
+  if (p.getString(key) == date) return false;
+  p.setString(key, date);
+  p.setInt('xp', (p.getInt('xp') ?? 0) + 10);
+  return true;
+}
+
+const passGoals = [10, 30, 60, 100, 150, 200, 300, 500, 1000];
+bool claimPass(SharedPreferences p, int n) {
+  if (!passGoals.contains(n) ||
+      (p.getInt('xp') ?? 0) < n ||
+      p.containsKey('reward$n'))
+    return false;
+  p.setBool('reward$n', true);
+  p.setInt('coins', (p.getInt('coins') ?? 0) + 20);
+  return true;
+}
+
+Set<int> calendarDays(Iterable<String> dates, DateTime now) => {
+  for (final date in dates)
+    if (DateTime.tryParse(date) case final d?
+        when d.year == now.year && d.month == now.month)
+      d.day,
+};
+
+List<(String, int, int, String)> deviceGoals(SharedPreferences p, Library lib) {
+  final visits = p.getStringList('visits')?.toSet().length ?? 0;
+  final history = lib.rows('history');
+  final genres = history
+      .expand((item) => (item['genres'] as List?) ?? [])
+      .whereType<String>()
+      .where((g) => g.trim().isNotEmpty)
+      .toSet();
+  return [
+    ('Первый просмотр', history.length, 1, 'аниме'),
+    ('Моя подборка', lib.rows('saved').length, 3, 'в списке'),
+    ('Три жанра', genres.length, 3, 'жанра'),
+    ('В самое сердце', lib.rows('favorites').length, 1, 'в избранном'),
+    ('Путешественник', history.length, 10, 'аниме'),
+    ('Семь встреч', visits, 7, 'дн.'),
+    ('Месяц с AniLux', visits, 30, 'дн.'),
+    for (final n in [30, 100, 300, 1000])
+      ('Квесты · $n XP', p.getInt('xp') ?? 0, n, 'XP'),
+  ];
+}
+
 Widget balance(int n) => box(
   Row(
     mainAxisSize: MainAxisSize.min,
@@ -51,32 +104,41 @@ const tiles = [
 class Quests extends StatefulWidget {
   final SharedPreferences prefs;
   final bool pass;
-  const Quests(this.prefs, this.pass, {super.key});
+  final VoidCallback? onAwards;
+  final ValueChanged<String>? onTask;
+  const Quests(this.prefs, this.pass, {super.key, this.onAwards, this.onTask});
   @override
   State<Quests> createState() => _Quests();
 }
 
 class _Quests extends State<Quests> {
   late bool pass = widget.pass;
+  final calendar = ScrollController(
+    initialScrollOffset: ((DateTime.now().day - 3).clamp(0, 28) * 58)
+        .toDouble(),
+  );
+  @override
+  void dispose() {
+    calendar.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = widget.prefs;
     final lib = libraryFor(p, member.value['id']);
-    final genres = lib
-        .rows('history')
-        .expand((r) => (r['genres'] as List?) ?? [])
-        .toSet();
-
-    final days = p.getStringList('visits') ?? [];
+    final goals = deviceGoals(p, lib);
+    final available = passGoals
+        .where((n) => (p.getInt('xp') ?? 0) >= n && !p.containsKey('reward$n'))
+        .length;
+    final now = DateTime.now();
+    final days = calendarDays(p.getStringList('visits') ?? [], now);
     final completed = [
       'search',
       'list',
       'play',
     ].where((k) => p.getString(k) == today()).length;
-    final month = days
-        .where((d) => d.startsWith(today().substring(0, 7)))
-        .length;
-    final now = DateTime.now();
+    final month = days.length;
     final length = DateTime(now.year, now.month + 1, 0).day;
     return ListView(
       padding: EdgeInsets.fromLTRB(
@@ -132,47 +194,67 @@ class _Quests extends State<Quests> {
         ),
         const SizedBox(height: 8),
         if (!pass)
-          StreamBuilder<int>(
-            stream: Stream.periodic(const Duration(seconds: 1), (i) => i),
-            builder: (_, s) {
-              final n = DateTime.now();
-              return Text(
-                'Сброс через ${DateTime(n.year, n.month, n.day + 1).difference(n).toString().split(".").first}',
-                style: secondaryLabel,
-                textAlign: TextAlign.center,
-              );
-            },
+          Text(
+            'Задания обновляются в полночь',
+            style: secondaryLabel,
+            textAlign: TextAlign.center,
+          ),
+        if (!pass && days.contains(now.day))
+          ListTile(
+            leading: const Icon(Icons.redeem_rounded),
+            title: const Text('Награда дня получена'),
+            subtitle: const Text('+10 AniMON за вход'),
+            trailing: const Icon(Icons.check_circle_outline),
           ),
         const SizedBox(height: 18),
         if (!pass)
-          Container(
-            padding: const EdgeInsets.all(15),
-            margin: const EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(
-              gradient: Aurora.aurora,
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          box(
+            Column(
               children: [
-                const Text('Личные открытия', style: heading),
-
-                for (final goal in {
-                  'Первый просмотр': lib.rows('history').isNotEmpty,
-
-                  'Моя подборка': lib.rows('saved').length >= 3,
-                  'Три жанра': genres.length >= 3,
-                }.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.emoji_events_rounded,
+                    color: Colors.amber,
+                  ),
+                  title: const Text('Личные открытия', style: heading),
+                  subtitle: Text(
+                    'Открыто ${goals.where((g) => g.$2 >= g.$3).length} из ${goals.length}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: widget.onAwards,
+                ),
+                for (final goal in goals.take(3))
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(
-                      goal.value ? Icons.verified : Icons.circle_outlined,
-                      color: goal.value ? ice : muted,
+                      goal.$2 >= goal.$3
+                          ? Icons.verified
+                          : Icons.circle_outlined,
                     ),
-                    title: Text(goal.key),
+                    title: Text(goal.$1),
+                    trailing: Text('${goal.$2.clamp(0, goal.$3)} / ${goal.$3}'),
                   ),
               ],
+            ),
+          ),
+        if (available > 0)
+          TextButton.icon(
+            onPressed: () => setState(() {
+              if (pass) {
+                for (final n in passGoals) {
+                  claimPass(p, n);
+                }
+              } else {
+                pass = true;
+              }
+            }),
+            icon: const Icon(Icons.redeem),
+            label: Text(
+              pass
+                  ? 'Забрать все · +${available * 20} AniMON'
+                  : 'Награды пропуска · $available',
             ),
           ),
         if (pass) ...[
@@ -187,7 +269,7 @@ class _Quests extends State<Quests> {
               style: heading,
             ),
           ),
-          for (final n in [10, 30, 60, 100, 150, 200, 300, 500, 1000])
+          for (final n in passGoals)
             ListTile(
               title: Text('$n XP · +20 AniMON'),
               trailing: FilledButton(
@@ -196,8 +278,7 @@ class _Quests extends State<Quests> {
                     ? null
                     : () {
                         setState(() {
-                          p.setBool('reward$n', true);
-                          p.setInt('coins', (p.getInt('coins') ?? 0) + 20);
+                          claimPass(p, n);
                         });
                       },
                 child: Text(p.containsKey('reward$n') ? 'Получено' : 'Забрать'),
@@ -256,22 +337,25 @@ class _Quests extends State<Quests> {
                   ('list', 'Добавить в список'),
                   ('play', 'Открыть серию'),
                 ])
-                  Padding(
-                    padding: const EdgeInsets.all(5),
-                    child: Row(
-                      children: [
-                        Icon(
-                          p.getString(t.$1) == today()
-                              ? Icons.check_circle
-                              : Icons.circle_outlined,
-                          color: lilac,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text(t.$2)),
-                        Text('+10 XP', style: secondaryLabel),
-                      ],
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      p.getString(t.$1) == today()
+                          ? Icons.check_circle
+                          : Icons.circle_outlined,
                     ),
+                    title: Text(t.$2),
+                    subtitle: Text(
+                      p.getString(t.$1) == today()
+                          ? '+10 XP получено'
+                          : '+10 XP',
+                    ),
+                    trailing: p.getString(t.$1) == today()
+                        ? null
+                        : const Icon(Icons.chevron_right),
+                    onTap: p.getString(t.$1) == today()
+                        ? null
+                        : () => widget.onTask?.call(t.$1),
                   ),
               ],
             ),
@@ -297,7 +381,7 @@ class _Quests extends State<Quests> {
                 Text('Календарь входа', style: secondaryLabel),
                 Text(
                   now.month == 12
-                      ? 'Мандаринабрь'
+                      ? 'Декабрь'
                       : [
                           'Январь',
                           'Февраль',
@@ -318,9 +402,10 @@ class _Quests extends State<Quests> {
                 LinearProgressIndicator(value: month / length, color: purple),
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: 70,
+                  height: 74,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
+                    controller: calendar,
                     itemCount: length,
                     separatorBuilder: (_, i) => const SizedBox(width: 6),
                     itemBuilder: (_, i) => box(
@@ -330,14 +415,16 @@ class _Quests extends State<Quests> {
                           children: [
                             Text('${i + 1}', style: secondaryLabel),
                             const SizedBox(height: 5),
-                            if (i < month)
-                              const Icon(Icons.check_circle, color: purple)
+                            if (days.contains(i + 1))
+                              const Icon(Icons.check_circle)
                             else
                               SvgPicture.asset('assets/coin.svg', height: 24),
                           ],
                         ),
                       ),
-                      color: const Color(0xff24242d),
+                      color: days.contains(i + 1)
+                          ? purple.withValues(alpha: .18)
+                          : panel,
                       radius: 8,
                       pad: 7,
                     ),
