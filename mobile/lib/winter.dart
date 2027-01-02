@@ -25,6 +25,7 @@ class _SnowTaps extends State<SnowTaps> {
     onPointerCancel: (e) => starts.remove(e.pointer),
     onPointerUp: (e) {
       if (starts.remove(e.pointer) == null ||
+          !snowEnabled.value ||
           !frostMotion.value ||
           MediaQuery.disableAnimationsOf(context))
         return;
@@ -112,6 +113,7 @@ class SnowPainter extends CustomPainter {
 }
 
 int activePlayers = 0;
+final snowEnabled = ValueNotifier(true);
 final frostMotion = ValueNotifier(true);
 
 class WinterSky extends StatefulWidget {
@@ -131,6 +133,7 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    snowEnabled.addListener(sync);
     frostMotion.addListener(sync);
     reducedEffects.addListener(sync);
   }
@@ -146,6 +149,7 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
         (ModalRoute.isCurrentOf(context) ?? true) &&
         activePlayers == 0 &&
         !reducedEffects.value &&
+        snowEnabled.value &&
         frostMotion.value &&
         !MediaQuery.disableAnimationsOf(context)) {
       if (!clock.isAnimating) clock.repeat();
@@ -156,6 +160,7 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    snowEnabled.removeListener(sync);
     frostMotion.removeListener(sync);
     reducedEffects.removeListener(sync);
     clock.dispose();
@@ -221,13 +226,19 @@ class SkyPainter extends CustomPainter {
   final ValueNotifier<double> offset;
   final bool light;
   SkyPainter(this.clock, this.offset, {this.light = false})
-    : super(repaint: Listenable.merge([clock, offset, frostMotion]));
+    : super(
+        repaint: Listenable.merge([clock, offset, frostMotion, snowEnabled]),
+      );
   @override
   bool shouldRepaint(SkyPainter old) =>
       clock != old.clock || light != old.light;
   @override
   void paint(Canvas c, Size size) {
-    if (!frostMotion.value || reducedEffects.value || activePlayers > 0) return;
+    if (!snowEnabled.value ||
+        !frostMotion.value ||
+        reducedEffects.value ||
+        activePlayers > 0)
+      return;
 
     final p = Paint()..strokeCap = StrokeCap.round;
     for (int i = 0; i < 10; i++) {

@@ -52,7 +52,7 @@ class _Bones extends StatelessWidget {
               height: 13,
               margin: const EdgeInsets.only(top: 10),
               decoration: BoxDecoration(
-                color: Colors.white10,
+                color: accentInk.withValues(alpha: .14),
                 borderRadius: BorderRadius.circular(6),
               ),
             ),
@@ -611,7 +611,26 @@ extension _Cinema on _AnimeView {
   Widget releases(bool rail, Json d) => FutureBuilder<List<Release>>(
     future: data.voices,
     builder: (c, s) {
-      if (!s.hasData) return rail ? const SizedBox.shrink() : const _Bones();
+      if (!s.hasData)
+        return rail
+            ? SizedBox(
+                height: 114,
+                child: Row(
+                  children: [
+                    for (int i = 0; i < 2; i++)
+                      Expanded(
+                        child: Container(
+                          margin: const EdgeInsets.only(right: 10, top: 16),
+                          decoration: BoxDecoration(
+                            color: accentInk.withValues(alpha: .1),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            : const _Bones();
       final list = s.requireData;
       if (list.isEmpty) {
         if (!rail)

@@ -41,6 +41,7 @@ Future<void> main() async {
   listenAccount();
   final prefs = await SharedPreferences.getInstance();
   saveTraffic.value = prefs.getBool('lowData') ?? false;
+  snowEnabled.value = prefs.getBool('snowEnabled') ?? true;
   frostMotion.value = prefs.getBool('winterMotion') ?? true;
   snowDay.value = prefs.getBool('snowDay') ?? false;
   globeEnabled.value = prefs.getBool('globe') ?? true;
@@ -1646,7 +1647,7 @@ class _Home extends State<Home> {
                     ),
             ),
           SliverToBoxAdapter(
-            child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+            child: SizedBox(height: 16 + MediaQuery.paddingOf(context).bottom),
           ),
         ],
       );
@@ -1877,9 +1878,21 @@ class _Home extends State<Home> {
               ),
 
               ValueListenableBuilder<bool>(
+                valueListenable: snowEnabled,
+                builder: (_, value, _) => SwitchListTile(
+                  title: const Text('Снег'),
+                  secondary: const Icon(Icons.ac_unit),
+                  value: value,
+                  onChanged: (v) {
+                    snowEnabled.value = v;
+                    widget.prefs.setBool('snowEnabled', v);
+                  },
+                ),
+              ),
+              ValueListenableBuilder<bool>(
                 valueListenable: frostMotion,
                 builder: (_, value, child) => SwitchListTile(
-                  title: const Text('Эффекты Frost и снег'),
+                  title: const Text('Анимации Frost'),
                   secondary: const Icon(Icons.ac_unit, color: skyBlue),
                   value: value,
                   onChanged: (v) {
@@ -2350,7 +2363,7 @@ class _Home extends State<Home> {
                 key: const PageStorageKey('home'),
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(
-                  bottom: 110 + MediaQuery.viewPaddingOf(context).bottom,
+                  bottom: 24 + MediaQuery.paddingOf(context).bottom,
                 ),
                 children: [
                   FutureBuilder<List<List<Json>>>(
@@ -3478,7 +3491,7 @@ class _Home extends State<Home> {
                     14,
                     6,
                     14,
-                    12 + MediaQuery.paddingOf(context).bottom,
+                    20 + MediaQuery.paddingOf(context).bottom,
                   ),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,

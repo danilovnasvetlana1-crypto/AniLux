@@ -94,7 +94,7 @@ class _Globe extends State<Globe> with TickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     motion = TickerMode.of(context) && !MediaQuery.disableAnimationsOf(context);
-    if (motion) {
+    if (motion && snowEnabled.value) {
       if (!snow.isAnimating) snow.repeat();
     } else {
       snow.stop();
