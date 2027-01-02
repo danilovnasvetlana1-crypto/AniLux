@@ -2548,16 +2548,7 @@ class _Home extends State<Home> {
         right: 0,
         child: AnimatedBuilder(
           animation: scroll,
-          child: Theme(
-            data: theme,
-            child: IconTheme(
-              data: const IconThemeData(color: Colors.white),
-              child: DefaultTextStyle.merge(
-                style: const TextStyle(color: Colors.white),
-                child: header(),
-              ),
-            ),
-          ),
+          child: header(),
           builder: (_, child) {
             final t = scroll.hasClients
                 ? (scroll.offset / 105).clamp(0.0, 1.0)
@@ -3499,7 +3490,7 @@ class _Home extends State<Home> {
       if (!popped) select(0);
     },
     child: AnnotatedRegion<SystemUiOverlayStyle>(
-      value: snowDay.value && tab != 0
+      value: snowDay.value
           ? SystemUiOverlayStyle.dark.copyWith(
               statusBarColor: Colors.transparent,
             )

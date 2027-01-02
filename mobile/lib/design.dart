@@ -454,7 +454,24 @@ class Feature extends StatelessWidget {
                 ? poster
                 : Hero(tag: heroTag!, child: poster),
           ),
-          const DecoratedBox(decoration: BoxDecoration(gradient: Aurora.mist)),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: snowDay.value
+                  ? const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0, .2, .38, .62, 1],
+                      colors: [
+                        Color(0xffeef7ff),
+                        Color(0x33eef7ff),
+                        Color(0x66eef7ff),
+                        Color(0xeaeef7ff),
+                        Color(0xffeef7ff),
+                      ],
+                    )
+                  : Aurora.mist,
+            ),
+          ),
           PosterLight(item),
           Positioned(
             left: Aurora.inset,
@@ -468,6 +485,8 @@ class Feature extends StatelessWidget {
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: Aurora.title.copyWith(
+                    color: snowDay.value ? dayInk : Aurora.ink,
+                    shadows: snowDay.value ? const [] : null,
                     fontSize: name.length > 40
                         ? 24
                         : name.length > 24
@@ -484,13 +503,13 @@ class Feature extends StatelessWidget {
                   children: [
                     if ((item['score'] ?? 0) > 0) FrostRating(item['score']),
                     if ((item['year'] ?? '') != '')
-                      Text(item['year'], style: caption),
+                      Text(item['year'], style: secondaryLabel),
                     if (episodeLabel(item) case final String label)
-                      Text(label, style: caption),
+                      Text(label, style: secondaryLabel),
                     if (item['statusLabel'] != null)
                       Text(
                         item['statusLabel'],
-                        style: caption.copyWith(color: ice),
+                        style: secondaryLabel.copyWith(color: accentInk),
                       ),
                   ],
                 ),
@@ -506,7 +525,12 @@ class Feature extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(right: 6, top: 6),
                             child: box(
-                              Text(g, style: caption.copyWith(color: ice)),
+                              Text(
+                                g,
+                                style: secondaryLabel.copyWith(
+                                  color: accentInk,
+                                ),
+                              ),
                               color: Colors.white10,
                               pad: 6,
                               radius: 12,
@@ -524,9 +548,9 @@ class Feature extends StatelessWidget {
                       desc,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
-                        color: Color(0xffcfdbed),
+                        color: snowDay.value ? dayInk : const Color(0xffcfdbed),
                       ),
                     ),
                   ),

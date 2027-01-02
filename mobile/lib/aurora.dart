@@ -56,7 +56,7 @@ class AuroraSlide extends StatelessWidget {
       final d = MediaQuery.disableAnimationsOf(context)
           ? 0.0
           : (positionOf(controller) - index).clamp(-1.0, 1.0);
-      return Opacity(opacity: 1 - d.abs() * .52, child: _Parallax(d, card!));
+      return _Parallax(d, card!);
     },
   );
 }
@@ -126,6 +126,8 @@ class LuxOrbit extends StatelessWidget {
                                   Theme.of(context).brightness ==
                                       Brightness.light
                                   ? dayAccent
+                                  : snowDay.value
+                                  ? Colors.black26
                                   : Colors.white30,
                             ),
                     ),
@@ -145,7 +147,9 @@ class AuroraLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: height,
-    decoration: const BoxDecoration(gradient: Aurora.aurora),
+    decoration: snowDay.value
+        ? const BoxDecoration(color: Color(0xffe1f3ff))
+        : const BoxDecoration(gradient: Aurora.aurora),
     padding: const EdgeInsets.all(22),
     child: Column(
       mainAxisAlignment: MainAxisAlignment.end,
