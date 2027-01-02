@@ -1,3 +1,5 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'ice_ui.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -461,79 +463,83 @@ class _WindowSearch extends State<WindowSearch> {
                         },
                       ),
                       const SparkTitle('Жанры'),
-                      LayoutBuilder(
-                        builder: (context, box) {
-                          final width = box.maxWidth < 300
-                              ? box.maxWidth
-                              : (box.maxWidth - 12) / 2;
-                          return Wrap(
-                            spacing: 12,
-                            runSpacing: 12,
+                      for (int n = 0; n < genreIds.length; n += 2)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Row(
                             children: [
-                              for (final name in genreIds.keys)
-                                SizedBox(
-                                  width: width,
-                                  height: 126,
-                                  child: Material(
-                                    color: const Color(0xff133355),
-                                    clipBehavior: Clip.antiAlias,
-                                    shape: RoundedRectangleBorder(
-                                      side: const BorderSide(
-                                        color: Color(0x9986dbff),
-                                      ),
-                                      borderRadius: BorderRadius.circular(18)
-                                          .copyWith(
-                                            topRight: const Radius.circular(42),
-                                          ),
+                              for (final name in genreIds.keys.skip(n).take(2))
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
                                     ),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        cover({
-                                          'key': 'shiki:${genreArt[name]}',
-                                          'source': 'Shikimori',
-                                          'photo':
-                                              '$shiki/system/animes/original/${genreArt[name]}.jpg',
-                                        }),
-                                        const DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            gradient: LinearGradient(
-                                              begin: Alignment.topCenter,
-                                              end: Alignment.bottomCenter,
-                                              colors: [
-                                                Color(0x220eaaff),
-                                                Color(0xf003172e),
-                                              ],
+                                    child: SizedBox(
+                                      height: 126,
+                                      child: Material(
+                                        color: const Color(0xff133355),
+                                        clipBehavior: Clip.antiAlias,
+                                        shape: RoundedRectangleBorder(
+                                          side: const BorderSide(
+                                            color: Color(0x9986dbff),
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(
+                                                18,
+                                              ).copyWith(
+                                                topRight: const Radius.circular(
+                                                  42,
+                                                ),
+                                              ),
+                                        ),
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            _GenrePoster(
+                                              name,
+                                              key: ValueKey(name),
                                             ),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          left: 10,
-                                          right: 8,
-                                          bottom: 10,
-                                          child: Text(
-                                            name,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w800,
+                                            const DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                gradient: LinearGradient(
+                                                  begin: Alignment.topCenter,
+                                                  end: Alignment.bottomCenter,
+                                                  colors: [
+                                                    Color(0x220eaaff),
+                                                    Color(0xf003172e),
+                                                  ],
+                                                ),
+                                              ),
                                             ),
-                                          ),
+                                            Positioned(
+                                              left: 10,
+                                              right: 8,
+                                              bottom: 10,
+                                              child: Text(
+                                                name,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                            Material(
+                                              color: Colors.transparent,
+                                              child: InkWell(
+                                                onTap: () =>
+                                                    lookup('', category: name),
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        Material(
-                                          color: Colors.transparent,
-                                          child: InkWell(
-                                            onTap: () =>
-                                                lookup('', category: name),
-                                          ),
-                                        ),
-                                      ],
+                                      ),
                                     ),
                                   ),
                                 ),
+                              if (n + 1 == genreIds.length) const Spacer(),
                             ],
-                          );
-                        },
-                      ),
+                          ),
+                        ),
                     ],
                   ],
                 ),
@@ -546,36 +552,93 @@ class _WindowSearch extends State<WindowSearch> {
   }
 }
 
-const genreArt = {
-  'Экшен': 16498,
-  'Приключения': 21,
-  'Комедия': 918,
-  'Детектив': 235,
-  'Драма': 28851,
-  'Фэнтези': 52991,
-  'Игры': 19815,
-  'Исторический': 37521,
-  'Ужасы': 11111,
-  'Магия': 9756,
-  'Боевые искусства': 813,
-  'Меха': 30,
-  'Музыка': 5680,
-  'Пародия': 30276,
-  'Самураи': 205,
-  'Романтика': 32281,
-  'Школа': 24833,
-  'Фантастика': 9253,
-  'Сёдзё': 853,
-  'Сёнен': 20,
-  'Космос': 1,
-  'Спорт': 20583,
-  'Супер сила': 31964,
-  'Вампиры': 270,
-  'Повседневность': 10165,
-  'Сверхъестественное': 1535,
-  'Военное': 5114,
-  'Полиция': 13601,
-  'Психологическое': 19,
-  'Триллер': 31043,
-  'Сэйнэн': 33,
-};
+class _GenrePoster extends StatefulWidget {
+  final String name;
+  const _GenrePoster(this.name, {super.key});
+  @override
+  State<_GenrePoster> createState() => _GenrePosterState();
+}
+
+class _GenrePosterState extends State<_GenrePoster> {
+  static final batches = <int, Future<Json>>{};
+  static final chosen = <String, (String, String)>{};
+  static Future<Json> load(int start) async {
+    final fields = genreIds.values
+        .skip(start)
+        .take(4)
+        .map(
+          (id) =>
+              'g$id:animes(genre:"$id",order:popularity,limit:20,censored:true){id poster{originalUrl mainUrl}}',
+        )
+        .join(' ');
+    try {
+      return await shikiGraph('{$fields}').timeout(const Duration(seconds: 10));
+    } catch (_) {
+      batches.remove(start);
+      return {};
+    }
+  }
+
+  late Future<(String, String)?> request = choose();
+  Future<(String, String)?> choose() async {
+    final name = widget.name;
+    if (chosen.containsKey(name)) return chosen[name];
+    final start = genreIds.keys.toList().indexOf(name) ~/ 4 * 4;
+    final data = await batches.putIfAbsent(start, () => load(start));
+    final candidates = <String, String>{};
+    for (final row in data['g${genreIds[name]}'] ?? []) {
+      final url = row['poster']?['originalUrl'] ?? row['poster']?['mainUrl'];
+      if (url is String) candidates['${row["id"]}'] = url;
+    }
+    for (int page = 0; page < 2; page++) {
+      if (page == 1) {
+        try {
+          for (final row in await fetch(Source.shiki, '', 1, genre: name)) {
+            final id = sid(row);
+            if (id != null && row['photo'] is String)
+              candidates[id] = row['photo'];
+          }
+        } catch (_) {}
+      }
+      for (final e in candidates.entries) {
+        if (!mounted) return null;
+        if (!e.value.startsWith('https://') ||
+            failed.contains(e.value) ||
+            chosen.values.any((v) => v.$1 == e.key || v.$2 == e.value))
+          continue;
+        return chosen[name] = (e.key, e.value);
+      }
+    }
+    return null;
+  }
+
+  final failed = <String>{};
+  @override
+  Widget build(BuildContext context) {
+    const loading = IceLoading(ColoredBox(color: Color(0xff21476a)));
+    return FutureBuilder<(String, String)?>(
+      future: request,
+      builder: (_, snap) {
+        if (snap.connectionState != ConnectionState.done) return loading;
+        final pair = snap.data;
+        if (pair == null)
+          return const Center(child: Icon(Icons.ac_unit, size: 44, color: ice));
+        return Image(
+          image: ResizeImage(CachedNetworkImageProvider(pair.$2), width: 480),
+          fit: BoxFit.cover,
+          alignment: const Alignment(0, -.45),
+          frameBuilder: (_, child, frame, _) => frame == null ? loading : child,
+          errorBuilder: (_, _, _) {
+            if (failed.add(pair.$2)) {
+              chosen.remove(widget.name);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) setState(() => request = choose());
+              });
+            }
+            return loading;
+          },
+        );
+      },
+    );
+  }
+}
