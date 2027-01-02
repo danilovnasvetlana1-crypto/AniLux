@@ -198,7 +198,7 @@ class _Artwork extends State<Artwork> {
                   if (mounted) setState(() => stalled.add(url));
                 },
               )
-            : sync || MediaQuery.disableAnimationsOf(context)
+            : widget.banner || sync || MediaQuery.disableAnimationsOf(context)
             ? child
             : TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0, end: 1),

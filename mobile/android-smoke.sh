@@ -121,13 +121,20 @@ adb shell dumpsys meminfo "$package" | grep -E 'TOTAL PSS|TOTAL RSS|Native Heap|
 adb shell dumpsys gfxinfo "$package" | grep -E 'Total frames|Janky frames|percentile' || true
 adb shell dumpsys cpuinfo | grep "$package" | head -2 || true
 
-# Probe hardware rendering separately, including the GLES fallback on CI.
+# Exercise the manifest renderer without software or engine overrides.
 adb shell am force-stop "$package"
 adb logcat -c
-adb shell am start -n "$package/.MainActivity" --ez enable-impeller true
+adb shell am start -n "$package/.MainActivity"
 sleep 12
 adb logcat -d -s flutter | grep -iE 'impeller|rendering backend' | tee ice-captures/backend.txt || true
 capture gpu-home
+tap 192 1150 &
+transition_pid=$!
+for i in 1 2 3 4; do capture "transition-$i"; done
+wait "$transition_pid"
+sleep 1
+tap 64 1150
+sleep 1
 tap 192 1150
 sleep 2
 capture gpu-catalog

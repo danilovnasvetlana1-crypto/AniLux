@@ -54,30 +54,7 @@ class FrostTransitions extends PageTransitionsBuilder {
     Widget child,
   ) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
-    // Cover the previous route before painting any incoming text.
-    final curve = animation.drive(
-      CurveTween(curve: const Interval(.5, 1, curve: Curves.easeOut)),
-    );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        FadeTransition(
-          opacity: animation.drive(CurveTween(curve: const Interval(0, .5))),
-          child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor),
-        ),
-
-        FadeTransition(
-          opacity: curve,
-          child: SlideTransition(
-            position: Tween(
-              begin: const Offset(.035, 0),
-              end: Offset.zero,
-            ).animate(curve),
-            child: child,
-          ),
-        ),
-      ],
-    );
+    return FrostReveal(animation, child, route: true);
   }
 }
 
@@ -907,4 +884,48 @@ class _PosterPressState extends State<PosterPress>
       child: ScaleTransition(scale: scale, child: widget.child),
     );
   }
+}
+
+// Tint the surface directly. Never composite a translucent page texture.
+class FrostReveal extends StatelessWidget {
+  final Animation<double> animation;
+  final Widget child;
+  final bool route;
+  const FrostReveal(
+    this.animation,
+    this.child, {
+    this.route = false,
+    super.key,
+  });
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: animation,
+    child: RepaintBoundary(child: child),
+    builder: (context, page) {
+      final t = animation.value;
+      final color = Theme.of(context).scaffoldBackgroundColor;
+      final amount = ((t - .5) * 2).clamp(0.0, 1.0);
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          if (route)
+            ColoredBox(color: color.withValues(alpha: (2 * t).clamp(0.0, 1.0))),
+          Offstage(
+            offstage: t <= .5,
+            child: IgnorePointer(
+              ignoring: t < .6,
+              child: Transform.translate(
+                offset: Offset(12 * (1 - amount), 0),
+                child: page,
+              ),
+            ),
+          ),
+          if (t > .5 && t < 1)
+            IgnorePointer(
+              child: ColoredBox(color: color.withValues(alpha: 1 - amount)),
+            ),
+        ],
+      );
+    },
+  );
 }

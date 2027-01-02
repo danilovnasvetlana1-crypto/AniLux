@@ -2191,15 +2191,12 @@ class _Home extends State<Home> {
         final motion = animation.drive(
           CurveTween(curve: Curves.easeInOutCubic),
         );
-        return FadeTransition(
-          opacity: motion,
-          child: SlideTransition(
-            position: Tween(
-              begin: const Offset(.75, 0),
-              end: Offset.zero,
-            ).animate(motion),
-            child: child,
-          ),
+        return SlideTransition(
+          position: Tween(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(motion),
+          child: child,
         );
       },
       pageBuilder: (_, a, b) => Align(
@@ -3618,21 +3615,7 @@ class _Home extends State<Home> {
                   ? Duration.zero
                   : const Duration(milliseconds: 260),
               transitionBuilder: (child, animation) {
-                final eased = animation.drive(
-                  CurveTween(
-                    curve: const Interval(.5, 1, curve: Curves.easeOut),
-                  ),
-                );
-                return FadeTransition(
-                  opacity: eased,
-                  child: SlideTransition(
-                    position: Tween(
-                      begin: const Offset(.035, 0),
-                      end: Offset.zero,
-                    ).animate(eased),
-                    child: child,
-                  ),
-                );
+                return FrostReveal(animation, child);
               },
               child: PrimaryScrollController(
                 controller: primary[tab],
