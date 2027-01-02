@@ -434,13 +434,13 @@ class Feature extends StatelessWidget {
                   ? const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: [0, .16, .29, .53, 1],
+                      stops: [0, .14, .34, .56, 1],
                       colors: [
                         Color(0xffeef7ff),
-                        Color(0xbbeef7ff),
-                        Color(0x25eef7ff),
-                        Color(0xeff7fcff),
-                        Color(0xffeef7ff),
+                        Color(0x70e1f3ff),
+                        Color(0x00d9efff),
+                        Color(0xe4daefff),
+                        Color(0xffe1f2ff),
                       ],
                     )
                   : Aurora.mist,

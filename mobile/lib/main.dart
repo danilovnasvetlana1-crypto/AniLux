@@ -161,6 +161,9 @@ class _Home extends State<Home> {
   @override
   void initState() {
     super.initState();
+    scroll.addListener(
+      () => headerFade.value = (scroll.offset / 105).clamp(0.0, 1.0),
+    );
     lifecycle;
     checkDay();
 
@@ -205,6 +208,7 @@ class _Home extends State<Home> {
   }
 
   final scroll = ScrollController();
+  final headerFade = ValueNotifier(0.0);
   Timer? midnight;
   String bannerDay = today();
   void checkDay() {
@@ -1147,6 +1151,7 @@ class _Home extends State<Home> {
     cloud.changes.removeListener(restored);
 
     midnight?.cancel();
+    headerFade.dispose();
     barProgress.dispose();
     scroll.dispose();
     carousel.dispose();
@@ -2196,39 +2201,44 @@ class _Home extends State<Home> {
                                         26,
                                   ) *
                                   9,
-                          child: PageView.builder(
-                            controller: carousel,
-                            dragStartBehavior: DragStartBehavior.down,
-                            physics: const BannerPhysics(),
-                            allowImplicitScrolling: true,
-                            onPageChanged: (i) {
-                              warmNeighbors(top, i);
-                            },
-                            itemCount: top.length,
-                            key: const PageStorageKey('recommendations'),
-                            itemBuilder: (_, i) => AuroraSlide(
-                              carousel,
-                              i,
-                              Feature(
-                                top[i],
-                                heroTag: 'featured-${top[i]["key"]}',
-                                open: () => detail(
+                          child: IdleBanner(
+                            carousel,
+                            scroll,
+                            top.length,
+                            PageView.builder(
+                              controller: carousel,
+                              dragStartBehavior: DragStartBehavior.down,
+                              physics: const BannerPhysics(),
+                              allowImplicitScrolling: true,
+                              onPageChanged: (i) {
+                                warmNeighbors(top, i);
+                              },
+                              itemCount: top.length,
+                              key: const PageStorageKey('recommendations'),
+                              itemBuilder: (_, i) => AuroraSlide(
+                                carousel,
+                                i,
+                                Feature(
                                   top[i],
                                   heroTag: 'featured-${top[i]["key"]}',
+                                  open: () => detail(
+                                    top[i],
+                                    heroTag: 'featured-${top[i]["key"]}',
+                                  ),
+                                  resume: history.any(
+                                    (r) =>
+                                        r['key'] == top[i]['key'] &&
+                                        widget.prefs.getInt(
+                                              cloud.key('done:${r['key']}'),
+                                            ) !=
+                                            1,
+                                  ),
+                                  watch: () => watch(top[i]),
+                                  saved: has(top[i]),
+                                  favorite: loved(top[i]),
+                                  onFavorite: () => love(top[i]),
+                                  save: () => bookmark(top[i]),
                                 ),
-                                resume: history.any(
-                                  (r) =>
-                                      r['key'] == top[i]['key'] &&
-                                      widget.prefs.getInt(
-                                            cloud.key('done:${r['key']}'),
-                                          ) !=
-                                          1,
-                                ),
-                                watch: () => watch(top[i]),
-                                saved: has(top[i]),
-                                favorite: loved(top[i]),
-                                onFavorite: () => love(top[i]),
-                                save: () => bookmark(top[i]),
                               ),
                             ),
                           ),
@@ -2398,6 +2408,12 @@ class _Home extends State<Home> {
                   icon: const Icon(Icons.military_tech),
                 ),
               ),
+              if (groups != null && groups[2].isNotEmpty)
+                () => showcase(
+                  'Лучшие аниме всех времён',
+                  groups[2],
+                  ranked: true,
+                ),
               if (groups != null && groups[3].isNotEmpty)
                 () => showcase('Скоро выйдут', groups[3], dates: true),
             ];
@@ -2416,7 +2432,7 @@ class _Home extends State<Home> {
                 await charts;
               },
               child: ListView.builder(
-                cacheExtent: 120,
+                cacheExtent: 320,
                 itemCount: blocks.length,
                 itemBuilder: (_, i) => blocks[i](),
                 controller: scroll,
@@ -2434,13 +2450,10 @@ class _Home extends State<Home> {
         top: 0,
         left: 0,
         right: 0,
-        child: AnimatedBuilder(
-          animation: scroll,
+        child: ValueListenableBuilder<double>(
+          valueListenable: headerFade,
           child: header(),
-          builder: (_, child) {
-            final t = scroll.hasClients
-                ? (scroll.offset / 105).clamp(0.0, 1.0)
-                : 0.0;
+          builder: (_, t, child) {
             return ColoredBox(
               color: Theme.of(
                 context,
@@ -3472,7 +3485,9 @@ class _Home extends State<Home> {
         bottomNavigationBar: ValueListenableBuilder<double>(
           valueListenable: barProgress,
           builder: (context, value, bar) => AnimatedSlide(
-            duration: MediaQuery.disableAnimationsOf(context)
+            duration:
+                (value > 0 && value < 1) ||
+                    MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
                 : const Duration(milliseconds: 250),
             curve: Curves.easeOutQuad,
@@ -3501,4 +3516,106 @@ class BannerPhysics extends ClampingScrollPhysics {
   double get minFlingDistance => 8;
   @override
   double get minFlingVelocity => 40;
+}
+
+class IdleBanner extends StatefulWidget {
+  const IdleBanner(this.pages, this.list, this.count, this.child, {super.key});
+  final PageController pages;
+  final ScrollController list;
+  final int count;
+  final Widget child;
+  @override
+  State<IdleBanner> createState() => _IdleBannerState();
+}
+
+class _IdleBannerState extends State<IdleBanner>
+    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
+  Timer? timer;
+  int direction = 1;
+  bool visible = false;
+  bool resumed =
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    homeBusy.addListener(schedule);
+    reducedEffects.addListener(schedule);
+    frostMotion.addListener(schedule);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    visible =
+        TickerMode.of(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        !MediaQuery.disableAnimationsOf(context);
+    schedule();
+  }
+
+  @override
+  void didUpdateWidget(IdleBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.count != widget.count) schedule();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    resumed = state == AppLifecycleState.resumed;
+    schedule();
+  }
+
+  bool get nearTop =>
+      !widget.list.hasClients ||
+      (widget.list.positions.length == 1 && widget.list.offset < 240);
+  void schedule() {
+    timer?.cancel();
+    if (!visible ||
+        !resumed ||
+        widget.count < 2 ||
+        homeBusy.value ||
+        reducedEffects.value ||
+        !frostMotion.value ||
+        !nearTop)
+      return;
+    timer = Timer(const Duration(seconds: 5), () {
+      final pages = widget.pages;
+      if (!nearTop ||
+          pages.positions.length != 1 ||
+          pages.position.isScrollingNotifier.value ||
+          activePlayers > 0)
+        return;
+      final index = positionOf(pages).round();
+      if (index >= widget.count - 1) direction = -1;
+      if (index == 0) direction = 1;
+      pages
+          .animateToPage(
+            index + direction,
+            duration: const Duration(milliseconds: 340),
+            curve: Curves.easeInOutCubic,
+          )
+          .whenComplete(() {
+            if (mounted) schedule();
+          });
+    });
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    homeBusy.removeListener(schedule);
+    reducedEffects.removeListener(schedule);
+    frostMotion.removeListener(schedule);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }

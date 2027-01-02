@@ -1,4 +1,4 @@
-import 'package:anilux/main.dart' show BannerPhysics;
+import 'package:anilux/main.dart' show BannerPhysics, IdleBanner;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:anilux/catalog.dart';
 import 'package:anilux/design.dart';
@@ -7,6 +7,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('Recommendations wait for five idle seconds after touch', (
+    t,
+  ) async {
+    final pages = PageController();
+    final list = ScrollController();
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    homeBusy.value = true;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: IdleBanner(
+            pages,
+            list,
+            2,
+            PageView(controller: pages, children: const [Text('A'), Text('B')]),
+          ),
+        ),
+      ),
+    );
+    await t.pump(const Duration(seconds: 6));
+    expect(pages.page, 0);
+    homeBusy.value = false;
+    await t.pump(const Duration(seconds: 4));
+    expect(pages.page, 0);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(pages.page, 1);
+    await t.pumpWidget(const SizedBox());
+    pages.dispose();
+    list.dispose();
+  });
   test('Season metadata follows upstream fields', () {
     final v = normalize(Source.vost, {'id': 5, 'title': 'Сериал [1-6 из 12]'});
     expect(v['episodeCount'], 12);

@@ -150,8 +150,10 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
     sync();
   }
 
+  bool scrolling = false;
   void sync() {
-    if (TickerMode.of(context) &&
+    if (!scrolling &&
+        TickerMode.of(context) &&
         (ModalRoute.isCurrentOf(context) ?? true) &&
         activePlayers == 0 &&
         !homeBusy.value &&
@@ -218,7 +220,20 @@ class _WinterSky extends State<WinterSky> with SingleTickerProviderStateMixin {
             ),
           ),
         ),
-      widget.child,
+      if (widget.snowOnly)
+        NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n.depth == 0 &&
+                (n is ScrollStartNotification || n is ScrollEndNotification)) {
+              scrolling = n is ScrollStartNotification;
+              sync();
+            }
+            return false;
+          },
+          child: widget.child,
+        )
+      else
+        widget.child,
     ],
   );
 }

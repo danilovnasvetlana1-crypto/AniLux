@@ -65,7 +65,12 @@ bool _day(BuildContext c) => Theme.of(c).brightness == Brightness.light;
 Color _ice(BuildContext c) =>
     _day(c) ? const Color(0xff09639d) : const Color(0xff9deaff);
 void _open(BuildContext c, String name) => Navigator.pop(c, name);
-Widget _card(BuildContext c, Widget child, {double inset = 14}) => Container(
+Widget _card(
+  BuildContext c,
+  Widget child, {
+  double inset = 14,
+  bool reward = false,
+}) => Container(
   padding: EdgeInsets.all(inset),
   decoration: BoxDecoration(
     borderRadius: BorderRadius.circular(24),
@@ -84,27 +89,53 @@ Widget _card(BuildContext c, Widget child, {double inset = 14}) => Container(
     gradient: LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: _day(c)
+      colors: reward
+          ? (_day(c)
+                ? const [
+                    Color(0xffc4f6ff),
+                    Color(0xfff4faff),
+                    Color(0xffe1dfff),
+                  ]
+                : const [
+                    Color(0xff176578),
+                    Color(0xff193969),
+                    Color(0xff493e81),
+                  ])
+          : _day(c)
           ? const [Colors.white, Color(0xffdcefff)]
           : const [Color(0xee214873), Color(0xee102340)],
     ),
   ),
   child: child,
 );
-Widget _icon(BuildContext c, IconData icon) => Container(
-  width: 46,
-  height: 46,
-  decoration: BoxDecoration(
-    shape: BoxShape.circle,
-    border: Border.all(color: _ice(c).withValues(alpha: .48)),
-    gradient: RadialGradient(
-      center: const Alignment(-.4, -.6),
-      radius: 1.3,
-      colors: [_ice(c).withValues(alpha: .24), const Color(0x185098ff)],
+Widget _icon(BuildContext c, IconData icon) {
+  final tint = switch (icon) {
+    Icons.favorite_outline ||
+    Icons.visibility_outlined ||
+    Icons.forum_outlined =>
+      _day(c) ? const Color(0xff973965) : const Color(0xffffb5dc),
+    Icons.groups_outlined || Icons.history || Icons.bookmarks_outlined =>
+      _day(c) ? const Color(0xff6044ae) : const Color(0xffc8bbff),
+    Icons.people_outline_rounded || Icons.play_circle_outline =>
+      _day(c) ? const Color(0xff006659) : const Color(0xff82f0da),
+    _ => _ice(c),
+  };
+  return Container(
+    width: 46,
+    height: 46,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(color: tint.withValues(alpha: .48)),
+      gradient: RadialGradient(
+        center: const Alignment(-.4, -.6),
+        radius: 1.3,
+        colors: [tint.withValues(alpha: .24), const Color(0x185098ff)],
+      ),
     ),
-  ),
-  child: Icon(icon, color: _ice(c)),
-);
+    child: Icon(icon, color: tint),
+  );
+}
+
 Widget _row(BuildContext c, String label, IconData icon, {String? target}) =>
     IcePress(
       Material(
@@ -180,20 +211,42 @@ Widget _avatar(BuildContext c, Member m, double size) => PosterPress(
         ),
         child: IconTheme(
           data: const IconThemeData(color: Colors.white),
-          child: face(m['avatar'], size),
+          child: m['avatar'] == null
+              ? TickerMode(enabled: false, child: LuxPet(size: size))
+              : face(m['avatar'], size),
         ),
       ),
     ),
   ),
 );
 bool _known(Member m) => m['seconds'] is int && m['days'] is int;
-Widget _name(BuildContext c, Member m, {bool profile = false}) {
+Widget _name(BuildContext c, Member m, {bool profile = false, int? coins}) {
   final handle =
       m['handle'] ?? (m['place'] == null ? null : 'lux_${m["place"]}');
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(m['nick'] ?? 'Гость', style: _title),
+      if (!_known(m) && coins != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Icon(Icons.toll_rounded, size: 16, color: _ice(c)),
+                ),
+                TextSpan(text: ' Баланс · $coins'),
+              ],
+            ),
+            style: TextStyle(
+              color: _ice(c),
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
       if (handle != null) Text('@$handle', style: TextStyle(color: _ice(c))),
       if (profile && _known(m) && badge(m) != 'Без титула')
         Text(
@@ -379,26 +432,28 @@ class Globe extends StatelessWidget {
                   ),
                 ),
               _gap,
-              Row(
-                children: [
-                  _avatar(c, m, 44),
-                  const SizedBox(width: 10),
-                  Expanded(child: _name(c, m)),
-                  IconButton(
-                    tooltip: 'Уведомления',
-                    onPressed: () => _open(c, 'Уведомления'),
-                    icon: const Icon(Icons.notifications_none_rounded),
-                  ),
-                  const CloseButton(),
-                ],
+              CustomPaint(
+                painter: const _Lights(),
+                child: Row(
+                  children: [
+                    _avatar(c, m, 44),
+                    const SizedBox(width: 10),
+                    Expanded(child: _name(c, m, coins: coins)),
+                    IconButton(
+                      tooltip: 'Уведомления',
+                      onPressed: () => _open(c, 'Уведомления'),
+                      icon: const Icon(Icons.notifications_none_rounded),
+                    ),
+                    const CloseButton(),
+                  ],
+                ),
               ),
               _gap,
               if (m['nick'] == null) ...[
                 _row(c, 'Войти', Icons.login, target: 'Аккаунт'),
                 _gap,
               ],
-              _progress(c, m, coins: coins),
-              _gap,
+              if (_known(m)) ...[_progress(c, m, coins: coins), _gap],
               _rounds(c, _quick),
               _gap,
               _reward(c),
@@ -484,6 +539,7 @@ Widget _reward(BuildContext c) => PosterPress(
           Icon(Icons.chevron_right, color: _ice(c)),
         ],
       ),
+      reward: true,
     ),
   ),
 );
@@ -605,7 +661,14 @@ class _IceProfile extends State<IceProfile> {
                                   children: [
                                     _avatar(c, m, 58),
                                     const SizedBox(width: 12),
-                                    Expanded(child: _name(c, m, profile: true)),
+                                    Expanded(
+                                      child: _name(
+                                        c,
+                                        m,
+                                        profile: true,
+                                        coins: widget.coins,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ],
@@ -617,7 +680,7 @@ class _IceProfile extends State<IceProfile> {
                         padding: const EdgeInsets.fromLTRB(12, 4, 12, 22),
                         child: Column(
                           children: [
-                            if (_known(m) || widget.coins != null) ...[
+                            if (_known(m)) ...[
                               _progress(
                                 c,
                                 m,
@@ -764,6 +827,7 @@ class _Peaks extends CustomPainter {
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, p);
     p.shader = null;
+    const _Lights().paint(canvas, Size(w, 100));
     final moon = Offset(w * .32, 42);
     canvas.drawCircle(moon, 31, p..color = const Color(0x339eefff));
     canvas.drawCircle(moon, 22, p..color = const Color(0xffeafcff));
@@ -836,4 +900,52 @@ class _Chest extends CustomPainter {
 
   @override
   bool shouldRepaint(_Chest oldDelegate) => false;
+}
+
+class _Lights extends CustomPainter {
+  const _Lights();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        colors: [
+          Color(0x0061c8ff),
+          Color(0x5065ffdc),
+          Color(0x367d8aff),
+          Color(0x007d8aff),
+        ],
+      ).createShader(Offset.zero & size);
+    for (final f in [.0, .16]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(0, h * (.72 + f))
+          ..cubicTo(w * .38, h * (.04 + f), w * .51, h * (1.1 - f), w, h * .06)
+          ..cubicTo(w * .53, h * (.65 - f), w * .42, -h * .1, 0, h * .72)
+          ..close(),
+        paint,
+      );
+    }
+    paint.shader = null;
+    paint.color = const Color(0x99b3efff);
+    for (final x in [.14, .56, .69, .92]) {
+      final center = Offset(w * x, h * ((x * 7) % 1));
+      canvas.drawPath(
+        Path()
+          ..moveTo(center.dx, center.dy - 5)
+          ..relativeLineTo(1, 4)
+          ..relativeLineTo(3, 1)
+          ..relativeLineTo(-3, 1)
+          ..relativeLineTo(-1, 4)
+          ..relativeLineTo(-1, -4)
+          ..relativeLineTo(-3, -1)
+          ..relativeLineTo(3, -1)
+          ..close(),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Lights oldDelegate) => false;
 }
