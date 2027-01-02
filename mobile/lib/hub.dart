@@ -24,7 +24,7 @@ void pushPage(BuildContext context, Widget page) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
 class Hub extends StatefulWidget {
- final Widget? viewing;
+  final Widget? viewing;
   final SharedPreferences prefs;
   final ValueChanged<String> select;
   final Json? last;
@@ -403,6 +403,7 @@ class HubState extends State<Hub> {
             ),
             if (leads.isNotEmpty)
               ExpansionTile(
+                key: const PageStorageKey('profile.characters'),
                 title: const Text('Любимые персонажи'),
                 children: [
                   for (final row in leads)
@@ -482,7 +483,7 @@ class HubState extends State<Hub> {
             ),
           ] else
             box(const AccountButton()),
-          if(widget.viewing!=null) widget.viewing!,
+          if (widget.viewing != null) widget.viewing!,
           if (widget.last != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
@@ -505,6 +506,7 @@ class HubState extends State<Hub> {
           if (logged)
             box(
               ExpansionTile(
+                key: const PageStorageKey('profile.achievements'),
                 tilePadding: EdgeInsets.zero,
                 title: const Text('Достижения', style: heading),
                 subtitle: Text(
