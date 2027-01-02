@@ -2121,7 +2121,7 @@ class _Home extends State<Home> {
               ),
             ),
           ),
-          if (tab == 0)
+          if (tab == 0) ...[
             IconButton(
               tooltip: 'Сменить тему',
               visualDensity: VisualDensity.compact,
@@ -2132,44 +2132,45 @@ class _Home extends State<Home> {
               ),
               onPressed: () => toggleLight(!snowDay.value),
             ),
-          IcePress(
-            IconButton(
-              tooltip: 'Поиск',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => WindowSearch(
-                    cloud,
-                    charts,
-                    detail,
-                    () => quest('search'),
+            IcePress(
+              IconButton(
+                tooltip: 'Поиск',
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => WindowSearch(
+                      cloud,
+                      charts,
+                      detail,
+                      () => quest('search'),
+                    ),
                   ),
                 ),
-              ),
-              icon: const Icon(Icons.search_rounded),
-            ),
-          ),
-          IcePress(
-            IconButton(
-              tooltip: 'Уведомления',
-              onPressed: inbox,
-              icon: Badge(
-                isLabelVisible: alerts.isNotEmpty,
-                child: const Icon(Icons.notifications_none_rounded),
+                icon: const Icon(Icons.search_rounded),
               ),
             ),
-          ),
-          IcePress(
-            Builder(
-              builder: (c) => IconButton(
-                tooltip: 'Профиль',
-                onPressed: openProfilePanel,
-                icon: member.value['avatar'] == null
-                    ? const Icon(Icons.person_outline)
-                    : face(member.value['avatar'], 32),
+            IcePress(
+              IconButton(
+                tooltip: 'Уведомления',
+                onPressed: inbox,
+                icon: Badge(
+                  isLabelVisible: alerts.isNotEmpty,
+                  child: const Icon(Icons.notifications_none_rounded),
+                ),
               ),
             ),
-          ),
+            IcePress(
+              Builder(
+                builder: (c) => IconButton(
+                  tooltip: 'Профиль',
+                  onPressed: openProfilePanel,
+                  icon: member.value['avatar'] == null
+                      ? const Icon(Icons.person_outline)
+                      : face(member.value['avatar'], 32),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     ),
