@@ -130,7 +130,11 @@ class CatalogCover extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Hero(tag: 'catalog-${item["key"]}', child: cover(item)),
+                      posterFlight(
+                        context,
+                        tag: 'catalog-${item["key"]}',
+                        child: cover(item),
+                      ),
                       if ((item['score'] ?? 0) > 0)
                         Positioned(
                           top: 7,

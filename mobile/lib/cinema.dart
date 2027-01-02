@@ -179,10 +179,9 @@ extension _Cinema on _AnimeView {
         : d['rating'] ?? r['rating'];
     final band = ageBand(code);
     final img = Artwork(r, banner: true);
-    final coverImage =
-        widget.hero == null || !widget.hero!.startsWith("featured-")
+    final coverImage = widget.hero == null
         ? img
-        : Hero(tag: widget.hero!, child: img);
+        : posterFlight(context, tag: widget.hero!, child: img);
     final wide = MediaQuery.sizeOf(context).width;
     final w = (wide * .26).clamp(78.0, 126.0).toDouble();
     final h = (wide * .69).clamp(196.0, 366.0).toDouble();
@@ -241,11 +240,7 @@ extension _Cinema on _AnimeView {
                         ),
                       ],
                     ),
-                    child:
-                        widget.hero != null &&
-                            !widget.hero!.startsWith("featured-")
-                        ? Hero(tag: widget.hero!, child: cover(r))
-                        : cover(r),
+                    child: cover(r),
                   ),
                   const SizedBox(width: 16),
                   Expanded(

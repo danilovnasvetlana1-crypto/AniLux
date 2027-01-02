@@ -979,7 +979,7 @@ class _Home extends State<Home> {
                     width: 258,
                     child: PosterPress(
                       InkWell(
-                        onTap: () => detail(r),
+                        onTap: () => detail(r, heroTag: 'picks-$i-${r["key"]}'),
                         child: Column(
                           children: [
                             Expanded(
@@ -988,7 +988,11 @@ class _Home extends State<Home> {
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    Artwork(r, banner: true),
+                                    posterFlight(
+                                      context,
+                                      tag: 'picks-$i-${r["key"]}',
+                                      child: Artwork(r, banner: true),
+                                    ),
                                     const DecoratedBox(
                                       decoration: BoxDecoration(
                                         gradient: Aurora.mist,
@@ -1517,10 +1521,18 @@ class _Home extends State<Home> {
   Future<List<Json>>? weekly;
   Future<List<Json>>? month, allTime;
   void detail(Json item, {String? heroTag}) {
+    final time = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 280);
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => AnimeView(
+      PageRouteBuilder<void>(
+        transitionDuration: time,
+        reverseTransitionDuration: time,
+        transitionsBuilder: (ctx, a, _, page) => heroTag != null
+            ? FrostReveal(a, page, route: true)
+            : SizeTransition(sizeFactor: a, axisAlignment: 0, child: page),
+        pageBuilder: (_, _, _) => AnimeView(
           item,
           cloud,
           detail,
@@ -3514,7 +3526,11 @@ class _Home extends State<Home> {
                           child: SizedBox(
                             width: 36,
                             height: 54,
-                            child: Hero(tag: hero, child: cover(row)),
+                            child: posterFlight(
+                              context,
+                              tag: hero,
+                              child: cover(row),
+                            ),
                           ),
                         ),
                         title: Text(

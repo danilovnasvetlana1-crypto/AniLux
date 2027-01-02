@@ -250,7 +250,11 @@ class Poster extends StatelessWidget {
                 children: [
                   heroTag == null
                       ? cover(item)
-                      : Hero(tag: heroTag!, child: cover(item)),
+                      : posterFlight(
+                          context,
+                          tag: heroTag!,
+                          child: cover(item),
+                        ),
                   if ((item['score'] ?? 0) > 0)
                     Positioned(
                       left: 6,
@@ -434,7 +438,7 @@ class Feature extends StatelessWidget {
               offset: Offset(d * 42, 0),
               child: heroTag == null
                   ? poster
-                  : Hero(tag: heroTag!, child: poster),
+                  : posterFlight(context, tag: heroTag!, child: poster),
             ),
             DecoratedBox(
               decoration: BoxDecoration(
@@ -928,4 +932,33 @@ class FrostReveal extends StatelessWidget {
       );
     },
   );
+}
+
+Widget posterFlight(
+  BuildContext context, {
+  required Object tag,
+  required Widget child,
+}) {
+  final screen = Offset.zero & MediaQuery.sizeOf(context);
+  return Hero(
+    tag: tag,
+    createRectTween: (a, b) => _PosterFlight(a!, b!, screen),
+    child: child,
+  );
+}
+
+class _PosterFlight extends RectTween {
+  final Rect screen;
+  _PosterFlight(Rect a, Rect b, this.screen) : super(begin: a, end: b);
+  @override
+  Rect lerp(double t) {
+    final mid = begin!.width > end!.width ? .37 : .63;
+    return t < mid
+        ? Rect.lerp(begin, screen, Curves.easeInOut.transform(t / mid))!
+        : Rect.lerp(
+            screen,
+            end,
+            Curves.easeInOut.transform(((t - mid) / (1 - mid)).clamp(0.0, 1.0)),
+          )!;
+  }
 }
