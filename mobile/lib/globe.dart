@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'winter.dart';
 import 'mascot.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -77,160 +79,231 @@ class Globe extends StatefulWidget {
   State<Globe> createState() => _Globe();
 }
 
-class _Globe extends State<Globe> {
-  int index = 0, position = 0;
-  List<MapEntry<String, IconData>> get items {
-    final group = sections.values.elementAt(index);
-    return index == 0
-        ? [MapEntry('Список', Icons.bookmark_outline), ...group.entries]
-        : group.entries.toList();
+class _Globe extends State<Globe> with TickerProviderStateMixin {
+  int index = 0;
+  final offset = ValueNotifier(0.0);
+  late final wheel = AnimationController.unbounded(vsync: this);
+  late final snow = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 22),
+  );
+  Timer? idle;
+  bool motion = false;
+  int fingers = 0;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    motion = TickerMode.of(context) && !MediaQuery.disableAnimationsOf(context);
+    if (motion) {
+      if (!snow.isAnimating) snow.repeat();
+    } else {
+      snow.stop();
+      wheel.stop();
+    }
+    schedule();
   }
 
-  void move(int delta) =>
-      setState(() => position = (position + delta) % items.length);
+  void schedule() {
+    idle?.cancel();
+    if (motion && fingers == 0)
+      idle = Timer(
+        const Duration(seconds: 5),
+        () => move(wheel.value.round() + 1, auto: true),
+      );
+  }
+
+  void move(int target, {bool auto = false}) {
+    if (!motion) {
+      wheel.value = target.toDouble();
+      return;
+    }
+    wheel
+        .animateTo(
+          target.toDouble(),
+          duration: Duration(milliseconds: auto ? 2300 : 230),
+          curve: Curves.easeInOut,
+        )
+        .then((_) {
+          if (mounted) schedule();
+        });
+  }
+
+  void release(PointerEvent event) {
+    if (--fingers == 0) {
+      schedule();
+      if (wheel.value != wheel.value.roundToDouble()) move(wheel.value.round());
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
+  void dispose() {
+    idle?.cancel();
+    wheel.dispose();
+    snow.dispose();
+    offset.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: LayoutBuilder(
       builder: (context, bounds) {
-        final size = bounds.biggest;
-        final w = size.width;
-        final d = min(w, max(248.0, size.height - 56));
-        final duration = MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 250);
-        final links = items;
-        return SafeArea(
-          top: false,
+        final w = bounds.maxWidth;
+        final h = min(w * .69, max(200.0, bounds.maxHeight - 48));
+        final links = [
+          if (index == 0) const MapEntry('Список', Icons.bookmark_outline),
+          ...sections.values.elementAt(index).entries,
+        ];
+        final radius = BorderRadius.vertical(top: Radius.elliptical(w / 2, h));
+        return Listener(
+          onPointerDown: (_) {
+            fingers++;
+            idle?.cancel();
+            wheel.stop();
+          },
+          onPointerUp: release,
+          onPointerCancel: release,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                  height: 50,
+                  height: 48,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
                       for (int i = 0; i < sections.length; i++)
-                        ChoiceChip(
-                          showCheckmark: false,
-                          label: Text(sections.keys.elementAt(i)),
-                          selected: i == index,
-                          onSelected: (_) => setState(() {
-                            index = i;
-                            position = 0;
-                          }),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: ChoiceChip(
+                            showCheckmark: false,
+                            label: Text(sections.keys.elementAt(i)),
+                            selected: i == index,
+                            onSelected: (_) {
+                              wheel.value = 0;
+                              setState(() => index = i);
+                              schedule();
+                            },
+                          ),
                         ),
                     ],
                   ),
                 ),
                 GestureDetector(
-                  onHorizontalDragEnd: (v) =>
-                      move((v.primaryVelocity ?? 0) < 0 ? 1 : -1),
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragUpdate: (e) =>
+                      wheel.value -= e.primaryDelta! / (w * .29),
                   child: Container(
                     width: w,
-                    height: d,
+                    height: h,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.elliptical(w / 2, d * .84),
-                      ),
-                      border: Border.all(color: ice, width: 1.4),
-                      gradient: const RadialGradient(
-                        center: Alignment(0, -.25),
-                        radius: .8,
+                      borderRadius: radius,
+                      gradient: const LinearGradient(
                         colors: [
-                          Color(0xff234d80),
-                          Color(0xf2071834),
-                          Color(0xff387fb0),
+                          Color(0xff82faff),
+                          Color(0xffa5cbff),
+                          Color(0xffaca6ff),
+                          Color(0xff79efef),
                         ],
                       ),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0x554dbaff), blurRadius: 22),
-                      ],
                     ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Positioned(
-                          top: d * .39,
-                          child: LuxPet(size: d * .26),
-                        ),
-                        Positioned.fill(
-                          child: AnimatedSwitcher(
-                            duration: duration,
-                            switchInCurve: const Interval(.5, 1),
-                            switchOutCurve: const Interval(.5, 1),
-                            child: Stack(
-                              key: ValueKey((index, position)),
-                              fit: StackFit.expand,
-                              children: [
-                                for (int i = 0; i < 3; i++)
-                                  Positioned(
-                                    left: w * (.05 + .30 * i),
-                                    top: d * (i == 1 ? .04 : .32),
-                                    width: w * .30,
-                                    child: link(
-                                      links[(i + position) % links.length],
-                                      d,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: d * .065,
-                          child: SizedBox(
-                            width: w * .94,
-                            child: Row(
-                              children: [
-                                IconButton(
-                                  tooltip: 'Назад',
-                                  onPressed: () => move(-1),
-                                  icon: const Icon(
-                                    Icons.chevron_left,
-                                    color: ice,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: link(
-                                    const MapEntry(
-                                      'Вместе',
-                                      Icons.groups_outlined,
-                                    ),
-                                    d * .79,
-                                    label: 'Смотреть вместе',
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Далее',
-                                  onPressed: () => move(1),
-                                  icon: const Icon(
-                                    Icons.chevron_right,
-                                    color: ice,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: d * .024,
-                          child: Row(
-                            children: [
-                              for (int i = 0; i < links.length; i++)
-                                Container(
-                                  margin: const EdgeInsets.all(3),
-                                  width: i == position ? 14 : 4,
-                                  height: 4,
-                                  decoration: BoxDecoration(
-                                    color: i == position ? ice : Colors.white38,
-                                    borderRadius: BorderRadius.circular(5),
-                                  ),
-                                ),
+                    padding: const EdgeInsets.all(1.5),
+                    child: ClipRRect(
+                      borderRadius: radius,
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          gradient: RadialGradient(
+                            center: Alignment.bottomCenter,
+                            radius: 1,
+                            colors: [
+                              Color(0xff091939),
+                              Color(0xff163d70),
+                              Color(0xff488fc5),
                             ],
                           ),
                         ),
-                      ],
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: SkyPainter(snow, offset),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              top: h * .39,
+                              child: RepaintBoundary(
+                                child: LuxPet(size: h * .29),
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: AnimatedBuilder(
+                                animation: wheel,
+                                builder: (_, child) {
+                                  final start = wheel.value.floor();
+                                  return Stack(
+                                    children: [
+                                      for (
+                                        int i = start - 1;
+                                        i <= start + 2;
+                                        i++
+                                      )
+                                        if ((i - wheel.value).abs() < 1.5)
+                                          orbit(
+                                            i - wheel.value,
+                                            links[(i + 1) % links.length],
+                                            w,
+                                            h,
+                                          ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                            Positioned(
+                              bottom: 3,
+                              width: w * .85,
+                              child: Row(
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Назад',
+                                    onPressed: () =>
+                                        move(wheel.value.round() - 1),
+                                    icon: const Icon(
+                                      Icons.chevron_left,
+                                      color: ice,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: link(
+                                      const MapEntry(
+                                        'Вместе',
+                                        Icons.groups_outlined,
+                                      ),
+                                      h * .76,
+                                      label: 'Смотреть вместе',
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Далее',
+                                    onPressed: () =>
+                                        move(wheel.value.round() + 1),
+                                    icon: const Icon(
+                                      Icons.chevron_right,
+                                      color: ice,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -239,6 +312,25 @@ class _Globe extends State<Globe> {
           ),
         );
       },
+    ),
+  );
+  Widget orbit(
+    double phase,
+    MapEntry<String, IconData> entry,
+    double w,
+    double h,
+  ) {
+    final a = phase * pi / 2;
+    final scale = min(1.0, (1.5 - phase.abs()) * 3);
+    return Positioned(
+      key: ValueKey(entry.key),
+      left: w * (.35 + .29 * sin(a)) - 1.5,
+      top: h * (.36 - .30 * cos(a)),
+      width: w * .30,
+      child: Transform.scale(
+        scale: scale,
+        child: RepaintBoundary(child: link(entry, h)),
+      ),
     );
   }
 
