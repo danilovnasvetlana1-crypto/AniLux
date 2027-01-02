@@ -155,6 +155,8 @@ class _Globe extends State<Globe> with TickerProviderStateMixin {
           if (index == 0) const MapEntry('Список', Icons.bookmark_outline),
           ...sections.values.elementAt(index).entries,
         ];
+        if (index == 0)
+          links.insert(3, const MapEntry('Вместе', Icons.groups_outlined));
         final radius = BorderRadius.vertical(top: Radius.elliptical(w / 2, h));
         return Listener(
           onPointerDown: (_) {
@@ -236,9 +238,9 @@ class _Globe extends State<Globe> with TickerProviderStateMixin {
                               ),
                             ),
                             Positioned(
-                              top: h * .39,
+                              top: h * .355,
                               child: RepaintBoundary(
-                                child: LuxPet(size: h * .29),
+                                child: LuxPet(size: h * .28),
                               ),
                             ),
                             Positioned.fill(
@@ -250,10 +252,10 @@ class _Globe extends State<Globe> with TickerProviderStateMixin {
                                     children: [
                                       for (
                                         int i = start - 1;
-                                        i <= start + 2;
+                                        i <= start + 3;
                                         i++
                                       )
-                                        if ((i - wheel.value).abs() < 1.5)
+                                        if ((i - wheel.value - .5).abs() < 2)
                                           orbit(
                                             i - wheel.value,
                                             links[(i + 1) % links.length],
@@ -266,7 +268,7 @@ class _Globe extends State<Globe> with TickerProviderStateMixin {
                               ),
                             ),
                             Positioned(
-                              bottom: 3,
+                              bottom: 0,
                               width: w * .85,
                               child: Row(
                                 children: [
@@ -279,16 +281,7 @@ class _Globe extends State<Globe> with TickerProviderStateMixin {
                                       color: ice,
                                     ),
                                   ),
-                                  Expanded(
-                                    child: link(
-                                      const MapEntry(
-                                        'Вместе',
-                                        Icons.groups_outlined,
-                                      ),
-                                      h * .76,
-                                      label: 'Смотреть вместе',
-                                    ),
-                                  ),
+                                  const Spacer(),
                                   IconButton(
                                     tooltip: 'Далее',
                                     onPressed: () =>
@@ -321,11 +314,11 @@ class _Globe extends State<Globe> with TickerProviderStateMixin {
     double h,
   ) {
     final a = phase * pi / 2;
-    final scale = min(1.0, (1.5 - phase.abs()) * 3);
+    final scale = min(1.0, (2 - (phase - .5).abs()) * 3);
     return Positioned(
       key: ValueKey(entry.key),
       left: w * (.35 + .29 * sin(a)) - 1.5,
-      top: h * (.36 - .30 * cos(a)),
+      top: h * (.39 - .32 * cos(a)),
       width: w * .30,
       child: Transform.scale(
         scale: scale,
@@ -334,39 +327,37 @@ class _Globe extends State<Globe> with TickerProviderStateMixin {
     );
   }
 
-  Widget link(MapEntry<String, IconData> entry, double d, {String? label}) =>
-      InkWell(
-        onTap: () => Navigator.pop(context, entry.key),
-        child: Column(
-          children: [
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(
-                  Icons.ac_unit,
-                  size: d * .235,
-                  color: ice,
-                  shadows: const [Shadow(color: Colors.blue, blurRadius: 12)],
-                ),
-                CircleAvatar(
-                  radius: d * .058,
-                  backgroundColor: const Color(0xff153964),
-                  child: Icon(entry.value, color: Colors.white, size: d * .085),
-                ),
-              ],
+  Widget link(MapEntry<String, IconData> entry, double d) => InkWell(
+    onTap: () => Navigator.pop(context, entry.key),
+    child: Column(
+      children: [
+        Container(
+          width: d * .167,
+          height: d * .167,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xccceefff)),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xa1e1fbff), Color(0x4856b3fa), Color(0x90b2ebff)],
             ),
-            FittedBox(
-              child: Text(
-                label ?? entry.key,
-                maxLines: 1,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                  fontSize: 15,
-                ),
-              ),
-            ),
-          ],
+          ),
+          child: Icon(entry.value, color: Colors.white, size: d * .092),
         ),
-      );
+        const SizedBox(height: 4),
+        FittedBox(
+          child: Text(
+            entry.key == 'Вместе' ? 'Смотреть вместе' : entry.key,
+            maxLines: 1,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+              fontSize: 15,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
