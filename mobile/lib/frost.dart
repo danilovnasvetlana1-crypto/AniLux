@@ -130,3 +130,26 @@ class _GlassAction extends State<GlassAction> {
     );
   }
 }
+
+Widget luxWordmark(BuildContext context) {
+  const style = TextStyle(fontFamily: 'Dela', fontSize: 18);
+  final light = Theme.of(context).brightness == Brightness.light;
+  return Semantics(
+    container: true,
+    label: 'AniLux',
+    excludeSemantics: true,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Ani',
+          style: style.copyWith(color: light ? dayInk : Colors.white),
+        ),
+        if (light)
+          Text('Lux', style: style.copyWith(color: dayAccent))
+        else
+          iceText('Lux', style),
+      ],
+    ),
+  );
+}

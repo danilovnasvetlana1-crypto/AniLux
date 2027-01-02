@@ -1616,6 +1616,12 @@ class _Home extends State<Home> {
   }
 
   Future<void> openMenu() async {
+    final key = cloud.key('quickMenu.v1');
+    final pins = widget.prefs.getStringList(key);
+    void savePins(List<String> items) {
+      widget.prefs.setStringList(key, items);
+    }
+
     final name = globeEnabled.value
         ? await showModalBottomSheet<String>(
             context: context,
@@ -1630,12 +1636,20 @@ class _Home extends State<Home> {
                     duration: Duration(milliseconds: 300),
                     reverseDuration: Duration(milliseconds: 250),
                   ),
-            builder: (_) => Globe(coins: widget.prefs.getInt('coins')),
+            builder: (_) => Globe(
+              coins: widget.prefs.getInt('coins'),
+              pins: pins,
+              onSave: savePins,
+            ),
           )
         : await Navigator.push<String>(
             context,
             MaterialPageRoute(
-              builder: (_) => MenuList(coins: widget.prefs.getInt('coins')),
+              builder: (_) => MenuList(
+                coins: widget.prefs.getInt('coins'),
+                pins: pins,
+                onSave: savePins,
+              ),
             ),
           );
     if (!mounted || name == null) return;
@@ -1979,29 +1993,7 @@ class _Home extends State<Home> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Ani',
-                    style: TextStyle(fontFamily: 'Dela', fontSize: 18),
-                  ),
-                  if (snowDay.value)
-                    const Text(
-                      'Lux',
-                      style: TextStyle(
-                        fontFamily: 'Dela',
-                        fontSize: 18,
-                        color: dayAccent,
-                      ),
-                    )
-                  else
-                    iceText(
-                      'Lux',
-                      const TextStyle(fontFamily: 'Dela', fontSize: 18),
-                    ),
-                ],
-              ),
+              child: luxWordmark(context),
             ),
           ),
           if (tab == 0) ...[

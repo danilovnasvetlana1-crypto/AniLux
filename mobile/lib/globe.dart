@@ -1,6 +1,6 @@
 import 'mascot.dart';
 import 'package:flutter/material.dart';
-import 'design.dart' show PosterPress;
+import 'design.dart' show PosterPress, luxWordmark;
 import 'ice_ui.dart';
 import 'member.dart';
 import 'winter.dart';
@@ -50,7 +50,11 @@ const _groups = [
     'Сообщество',
     'Кланы и лента',
     Icons.forum_outlined,
-    {'Кланы': Icons.shield_outlined, 'Лента': Icons.dynamic_feed_outlined},
+    {
+      'Кланы': Icons.shield_outlined,
+      'Лента': Icons.dynamic_feed_outlined,
+      ..._quick,
+    },
   ),
 ];
 const _library = {
@@ -106,18 +110,24 @@ Widget _card(
           : const [Color(0xee214873), Color(0xee102340)],
     ),
   ),
-  child: child,
+  child: reward ? CustomPaint(painter: _Forest(_day(c)), child: child) : child,
 );
 Widget _icon(BuildContext c, IconData icon) {
   final tint = switch (icon) {
+    Icons.flag_outlined ||
     Icons.favorite_outline ||
     Icons.visibility_outlined ||
     Icons.forum_outlined =>
       _day(c) ? const Color(0xff973965) : const Color(0xffffb5dc),
-    Icons.groups_outlined || Icons.history || Icons.bookmarks_outlined =>
+    Icons.tune_rounded ||
+    Icons.groups_outlined ||
+    Icons.history ||
+    Icons.bookmarks_outlined =>
       _day(c) ? const Color(0xff6044ae) : const Color(0xffc8bbff),
     Icons.people_outline_rounded || Icons.play_circle_outline =>
       _day(c) ? const Color(0xff006659) : const Color(0xff82f0da),
+    Icons.emoji_events_outlined || Icons.notifications_none =>
+      _day(c) ? const Color(0xff864706) : const Color(0xffffd589),
     _ => _ice(c),
   };
   return Container(
@@ -385,17 +395,29 @@ Widget _progress(BuildContext c, Member m, {int? coins, bool profile = false}) {
 
 class MenuList extends StatelessWidget {
   final int? coins;
-  const MenuList({super.key, this.coins});
+  final List<String>? pins;
+  final ValueChanged<List<String>>? onSave;
+  const MenuList({super.key, this.coins, this.pins, this.onSave});
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(child: Globe(full: true, coins: coins)),
+    body: SafeArea(
+      child: Globe(full: true, coins: coins, pins: pins, onSave: onSave),
+    ),
   );
 }
 
 class Globe extends StatelessWidget {
   final int? coins;
   final bool full;
-  const Globe({super.key, this.coins, this.full = false});
+  final List<String>? pins;
+  final ValueChanged<List<String>>? onSave;
+  const Globe({
+    super.key,
+    this.coins,
+    this.full = false,
+    this.pins,
+    this.onSave,
+  });
   @override
   Widget build(BuildContext context) {
     Widget surface(ScrollController? controller) => Material(
@@ -438,7 +460,26 @@ class Globe extends StatelessWidget {
                   children: [
                     _avatar(c, m, 44),
                     const SizedBox(width: 10),
-                    Expanded(child: _name(c, m, coins: coins)),
+                    Expanded(
+                      child: m['nick'] == null
+                          ? InkWell(
+                              onTap: () => _open(c, 'Аккаунт'),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _name(c, m, coins: coins),
+                                  Text(
+                                    'Войти',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: _ice(c),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : _name(c, m, coins: coins),
+                    ),
                     IconButton(
                       tooltip: 'Уведомления',
                       onPressed: () => _open(c, 'Уведомления'),
@@ -449,12 +490,8 @@ class Globe extends StatelessWidget {
                 ),
               ),
               _gap,
-              if (m['nick'] == null) ...[
-                _row(c, 'Войти', Icons.login, target: 'Аккаунт'),
-                _gap,
-              ],
               if (_known(m)) ...[_progress(c, m, coins: coins), _gap],
-              _rounds(c, _quick),
+              _Shortcuts(pins, onSave),
               _gap,
               _reward(c),
               _gap,
@@ -475,7 +512,7 @@ class Globe extends StatelessWidget {
                       ),
                       subtitle: Text(
                         g.$2,
-                        style: const TextStyle(fontSize: 13),
+                        style: TextStyle(fontSize: 13, color: _ice(c)),
                       ),
                       children: [
                         for (final e in g.$4.entries)
@@ -496,6 +533,8 @@ class Globe extends StatelessWidget {
               _row(c, 'Аккаунт', Icons.manage_accounts_outlined),
               _gap,
               _row(c, 'Настройки', Icons.tune_rounded),
+              _gap,
+              _signature(c),
             ],
           ),
         ),
@@ -535,7 +574,18 @@ Widget _reward(BuildContext c) => PosterPress(
         children: [
           const CustomPaint(size: Size(64, 50), painter: _Chest()),
           const SizedBox(width: 10),
-          const Expanded(child: Text('Награда дня', style: _title)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Награда дня', style: _title),
+                Text(
+                  'Ежедневный вход',
+                  style: TextStyle(color: _ice(c), fontSize: 12),
+                ),
+              ],
+            ),
+          ),
           Icon(Icons.chevron_right, color: _ice(c)),
         ],
       ),
@@ -552,7 +602,7 @@ Widget _line(
 }) => ListTile(
   dense: true,
   contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-  leading: Icon(icon, color: _ice(c)),
+  leading: _icon(c, icon),
   title: Text(
     text,
     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
@@ -714,7 +764,7 @@ class _IceProfile extends State<IceProfile> {
                                         tilePadding: const EdgeInsets.symmetric(
                                           horizontal: 8,
                                         ),
-                                        leading: Icon(g.$3, color: _ice(c)),
+                                        leading: _icon(c, g.$3),
                                         title: Text(
                                           g.$1,
                                           style: const TextStyle(
@@ -744,6 +794,11 @@ class _IceProfile extends State<IceProfile> {
                                               ),
                                         ],
                                       ),
+                                    Divider(
+                                      color: _ice(c).withValues(alpha: .18),
+                                      indent: 14,
+                                      endIndent: 14,
+                                    ),
                                     if (m['nick'] != null)
                                       _line(
                                         c,
@@ -782,21 +837,7 @@ class _IceProfile extends State<IceProfile> {
                               ),
                             ),
                             _gap,
-                            const TickerMode(
-                              enabled: false,
-                              child: LuxPet(size: 55),
-                            ),
-                            const Text(
-                              'AniLux',
-                              style: TextStyle(
-                                fontFamily: 'Dela',
-                                fontSize: 18,
-                              ),
-                            ),
-                            Text(
-                              'Твой уголок аниме',
-                              style: TextStyle(color: _ice(c)),
-                            ),
+                            _signature(c),
                           ],
                         ),
                       ),
@@ -948,4 +989,171 @@ class _Lights extends CustomPainter {
 
   @override
   bool shouldRepaint(_Lights oldDelegate) => false;
+}
+
+Widget _signature(BuildContext c) => CustomPaint(
+  painter: const _Lights(),
+  child: Column(
+    children: [
+      const TickerMode(enabled: false, child: LuxPet(size: 54)),
+      FittedBox(fit: BoxFit.scaleDown, child: luxWordmark(c)),
+      Text('Твой уголок аниме', style: TextStyle(fontSize: 13, color: _ice(c))),
+    ],
+  ),
+);
+
+class _Shortcuts extends StatefulWidget {
+  final List<String>? pins;
+  final ValueChanged<List<String>>? onSave;
+  const _Shortcuts(this.pins, this.onSave);
+  @override
+  State<_Shortcuts> createState() => _ShortcutsState();
+}
+
+class _ShortcutsState extends State<_Shortcuts> {
+  static final options = <String, IconData>{
+    ..._quick,
+    for (final group in _groups) ...group.$4,
+    'Топ зрителей': Icons.leaderboard_outlined,
+    'Настройки': Icons.tune_rounded,
+    'Уведомления': Icons.notifications_none,
+  };
+  late List<String> selected = {
+    ...?widget.pins?.where(options.containsKey),
+    ..._quick.keys,
+  }.take(4).toList();
+
+  Future<void> edit() async {
+    final draft = [...selected];
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (c, update) => AlertDialog(
+          title: Text('Быстрый доступ · ${draft.length}/4'),
+          scrollable: true,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Сними отметку и выбери другую кнопку. Цифры показывают порядок в меню.',
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final name in options.keys)
+                    FilterChip(
+                      selected: draft.contains(name),
+                      showCheckmark: false,
+                      avatar: draft.contains(name)
+                          ? CircleAvatar(
+                              child: Text('${draft.indexOf(name) + 1}'),
+                            )
+                          : null,
+                      label: Text(name),
+                      onSelected: !draft.contains(name) && draft.length == 4
+                          ? null
+                          : (add) => update(() {
+                              if (add) {
+                                draft.add(name);
+                              } else {
+                                draft.remove(name);
+                              }
+                            }),
+                    ),
+                ],
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.restart_alt),
+                onPressed: () => update(() {
+                  draft
+                    ..clear()
+                    ..addAll(_quick.keys);
+                }),
+                label: const Text('По умолчанию'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: draft.length == 4
+                  ? () => Navigator.pop(dialog, draft)
+                  : null,
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() => selected = result);
+    widget.onSave?.call(result);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Быстрый доступ',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Настроить кнопки',
+            onPressed: edit,
+            icon: Icon(Icons.edit_outlined, color: _ice(context), size: 20),
+          ),
+        ],
+      ),
+      _rounds(context, {for (final key in selected) key: options[key]!}),
+    ],
+  );
+}
+
+class _Forest extends CustomPainter {
+  final bool light;
+  const _Forest(this.light);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = light ? const Color(0x261f69ad) : const Color(0x32beefff);
+    final w = size.width, h = size.height;
+    for (final (x, k) in [
+      (w - 50, .36),
+      (w - 36, .55),
+      (w - 19, .75),
+      (w - 6, .44),
+    ]) {
+      for (int i = 0; i < 3; i++) {
+        final peak = h + 9 - h * k * (1 - i * .24), half = k * (8 + i * 5);
+        canvas.drawPath(
+          Path()
+            ..moveTo(x, peak)
+            ..relativeLineTo(half, h * k * .52)
+            ..relativeLineTo(-2 * half, 0)
+            ..close(),
+          p,
+        );
+      }
+    }
+    canvas.drawPath(
+      Path()
+        ..moveTo(w - 96, h + 12)
+        ..quadraticBezierTo(w - 48, h - 5, w, h + 7)
+        ..lineTo(w, h + 12)
+        ..close(),
+      p,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Forest oldDelegate) => oldDelegate.light != light;
 }

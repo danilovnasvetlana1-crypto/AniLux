@@ -13,6 +13,38 @@ void main() {
     snowEnabled.value = true;
     member.value = {};
   });
+  testWidgets('Custom shortcuts keep access to the original actions', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(320, 600));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    List<String>? saved;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: MenuList(onSave: (items) => saved = items),
+      ),
+    );
+    await t.tap(find.byTooltip('Настроить кнопки'));
+    await t.pumpAndSettle();
+    for (final label in ['Чат', 'Каталог']) {
+      final chip = find.widgetWithText(FilterChip, label);
+      await t.ensureVisible(chip);
+      await t.pumpAndSettle();
+      await t.tap(chip);
+      await t.pumpAndSettle();
+    }
+    await t.tap(find.text('Сохранить'));
+    await t.pumpAndSettle();
+    expect(saved, ['Друзья', 'Вместе', 'Зрители', 'Каталог']);
+    expect(find.text('Каталог'), findsOneWidget);
+    await t.drag(find.byType(ListView), const Offset(0, -750));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Сообщество'));
+    await t.tap(find.text('Сообщество'));
+    await t.pumpAndSettle();
+    expect(find.text('Чат'), findsOneWidget);
+  });
   for (final light in [false, true]) {
     testWidgets(
       'Profile shows measured progress and closes to the right (light=$light)',
@@ -56,7 +88,7 @@ void main() {
         expect(find.text('Награда дня'), findsOneWidget);
         await t.drag(find.byType(ListView), const Offset(0, -1550));
         await t.pumpAndSettle();
-        expect(find.text('AniLux'), findsOneWidget);
+        expect(find.bySemanticsLabel('AniLux'), findsOneWidget);
         await t.drag(find.byType(IceProfile), const Offset(115, 0));
         await t.pumpAndSettle();
         expect(find.byType(IceProfile), findsNothing);
