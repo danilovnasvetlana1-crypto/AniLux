@@ -1,3 +1,4 @@
+import 'ice_ui.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,20 +6,58 @@ import 'catalog.dart';
 import 'design.dart';
 import 'library.dart';
 
-Widget shot(String? url, {int width = 360, BoxFit fit = BoxFit.cover}) {
-  const blank = ColoredBox(
-    color: Color(0xff12223b),
-    child: Center(child: Icon(Icons.movie_outlined, color: ice)),
-  );
-  if (url == null || !url.startsWith('https://')) return blank;
-  return CachedNetworkImage(
-    imageUrl: url,
-    memCacheWidth: width,
-    fadeInDuration: const Duration(milliseconds: 120),
+Widget shot(
+  String? url, {
+  int width = 360,
+  BoxFit fit = BoxFit.cover,
+  Widget? fallback,
+}) {
+  if (url != null && url.startsWith('/'))
+    url = Uri.parse(shiki).resolve(url).toString();
+  if (url == null || !url.startsWith('https://'))
+    return fallback ?? const Icon(Icons.movie_outlined);
+  final src = url;
+  return Image(
+    image: ResizeImage(CachedNetworkImageProvider(src), width: width),
     fit: fit,
-    placeholder: (_, _) => blank,
-    errorWidget: (_, _, _) => blank,
+    frameBuilder: (_, child, frame, _) => frame == null
+        ? const IceLoading(ColoredBox(color: Color(0xff203d61)))
+        : child,
+    errorBuilder: (_, _, _) => fallback ?? _RetryFrame(src, width, fit),
   );
+}
+
+class _RetryFrame extends StatefulWidget {
+  final String url;
+  final int width;
+  final BoxFit fit;
+  const _RetryFrame(this.url, this.width, this.fit);
+  @override
+  State<_RetryFrame> createState() => _RetryFrameState();
+}
+
+class _RetryFrameState extends State<_RetryFrame> {
+  int attempt = 0;
+  @override
+  Widget build(BuildContext context) {
+    Widget button() => Center(
+      child: IconButton(
+        tooltip: 'Повторить загрузку',
+        icon: const Icon(Icons.refresh, color: ice),
+        onPressed: () => setState(() => attempt++),
+      ),
+    );
+    if (attempt == 0) return button();
+    return Image(
+      image: ResizeImage(
+        CachedNetworkImageProvider(widget.url),
+        width: widget.width,
+      ),
+      key: ValueKey(attempt),
+      fit: widget.fit,
+      errorBuilder: (_, _, _) => button(),
+    );
+  }
 }
 
 bool episodeMatches(Episode ep, int filter, bool watched, String query) {
@@ -71,7 +110,36 @@ class EpisodePreview extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            shot(hidden ? null : frame ?? ep.still, width: wide ? 400 : 224),
+            shot(
+              hidden ? null : frame ?? ep.still,
+              width: wide ? 640 : 320,
+              fallback: Stack(
+                fit: StackFit.expand,
+                children: [
+                  cover(item),
+                  Positioned(
+                    left: 4,
+                    top: 4,
+                    child: ColoredBox(
+                      color: Colors.black87,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          episodeNumber(ep) ?? ep.name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Align(
               alignment: Alignment.center,
               child: CircleAvatar(

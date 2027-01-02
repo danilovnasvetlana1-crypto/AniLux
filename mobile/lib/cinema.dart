@@ -198,6 +198,7 @@ extension _Cinema on _AnimeView {
               ? shot(
                   frames.first['originalUrl'] ?? frames.first['x332Url'],
                   width: 1080,
+                  fallback: coverImage,
                 )
               : coverImage,
         ),

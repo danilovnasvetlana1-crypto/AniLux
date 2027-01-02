@@ -109,7 +109,12 @@ class _AnimeView extends State<AnimeView> {
         'popular': [a],
       }).first.firstOrNull;
       if (item != null)
-        rows.add({...item, 'date': airDate(a), 'relation': rel['relationRu']});
+        rows.add({
+          ...item,
+          'small': a['poster']?['mainUrl'],
+          'date': airDate(a),
+          'relation': rel['relationRu'],
+        });
     }
     rows.sort((a, b) => a['year'].toString().compareTo(b['year'].toString()));
     return rows;

@@ -1,7 +1,7 @@
 import 'bubble.dart' show Bubble;
 import 'library.dart';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'reel.dart' show shot;
 import 'account.dart';
 import 'catalog.dart';
 import 'design.dart';
@@ -351,9 +351,26 @@ class _TitlePanel extends State<TitlePanel> {
                           child: SizedBox(
                             width: 96,
                             height: 54,
-                            child: still(
+                            child: shot(
                               hide ? null : frameFor(choices, voice, i),
-                              p.name,
+                              width: 320,
+                              fallback: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  cover(data.item),
+                                  Center(
+                                    child: ColoredBox(
+                                      color: Colors.black87,
+                                      child: Text(
+                                        ' № ${episodeNumber(p) ?? i + 1} ',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         );
@@ -417,20 +434,6 @@ class _TitlePanel extends State<TitlePanel> {
       ),
     ],
   );
-  Widget still(String? url, String name) {
-    final fallback = ColoredBox(
-      color: const Color(0xff142647),
-      child: Center(child: Text(name, style: secondaryLabel)),
-    );
-    return url == null
-        ? fallback
-        : CachedNetworkImage(
-            imageUrl: url,
-            fit: BoxFit.cover,
-            placeholder: (_, u) => fallback,
-            errorWidget: (_, u, e) => fallback,
-          );
-  }
 }
 
 class Comments extends StatefulWidget {

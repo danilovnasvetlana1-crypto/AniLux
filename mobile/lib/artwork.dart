@@ -11,6 +11,9 @@ List<String> artworkUrls(Json item) {
       if (item['photo'] is String &&
           item['photo'].startsWith('/uploads/poster/animes/'))
         'https://img.shikiimg.com${item['photo']}',
+      for (final field in ['photo', 'small', 'backup'])
+        if (item[field] is String && (item[field] as String).startsWith('/'))
+          Uri.parse(shiki).resolve(item[field]).toString(),
       item['photo'],
       item['backup'],
       item['small'],
@@ -113,10 +116,10 @@ class _Artwork extends State<Artwork> {
   Widget build(BuildContext context) {
     final urls = artworkUrls(widget.item);
     final key = widget.item['key'];
-    if (!widget.banner || saveTraffic.value) {
+    if (saveTraffic.value) {
       final small = widget.item['small'];
       if (small is String && urls.remove(small)) urls.insert(0, small);
-      if (saveTraffic.value) return show(urls, 0);
+      return show(urls, 0);
     }
     if (widget.banner && key is String && key.startsWith('libria:')) {
       return LayoutBuilder(
@@ -147,7 +150,7 @@ class _Artwork extends State<Artwork> {
         future: recovery ??= recover(urls),
         builder: (_, snap) => snap.connectionState == ConnectionState.done
             ? show(snap.data ?? [], 0, recovered: true)
-            : const ColoredBox(color: Color(0xff152446)),
+            : const IceLoading(ColoredBox(color: Color(0xff203d61))),
       );
     }
     if (i >= urls.length)
@@ -184,13 +187,11 @@ class _Artwork extends State<Artwork> {
                         48)
                     .clamp(96, 480),
           null,
-          retry == 0 && !recovered
-              ? CachedNetworkImageProvider(url)
-              : NetworkImage(url),
+          CachedNetworkImageProvider(url),
         ),
         fit: BoxFit.cover,
         alignment: widget.banner ? const Alignment(0, -.65) : Alignment.center,
-        filterQuality: FilterQuality.low,
+        filterQuality: FilterQuality.medium,
         frameBuilder: (_, child, frame, sync) => frame == null
             ? _WaitingArt(
                 key: ValueKey(url),
