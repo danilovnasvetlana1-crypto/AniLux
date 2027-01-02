@@ -93,13 +93,11 @@ class _Globe extends State<Globe> {
     return LayoutBuilder(
       builder: (context, bounds) {
         final size = bounds.biggest;
-        final d = min(
-          460.0,
-          min(size.width - 12, max(208.0, size.height - 56)),
-        );
+        final w = size.width;
+        final d = min(w, max(248.0, size.height - 56));
         final duration = MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
-            : const Duration(milliseconds: 350);
+            : const Duration(milliseconds: 250);
         final links = items;
         return SafeArea(
           top: false,
@@ -129,18 +127,20 @@ class _Globe extends State<Globe> {
                   onHorizontalDragEnd: (v) =>
                       move((v.primaryVelocity ?? 0) < 0 ? 1 : -1),
                   child: Container(
-                    width: d,
+                    width: w,
                     height: d,
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.elliptical(w / 2, d * .84),
+                      ),
                       border: Border.all(color: ice, width: 1.4),
                       gradient: const RadialGradient(
                         center: Alignment(0, -.25),
-                        radius: .65,
+                        radius: .8,
                         colors: [
-                          Color(0xee245182),
+                          Color(0xff234d80),
                           Color(0xf2071834),
-                          Color(0xdd429ad2),
+                          Color(0xff387fb0),
                         ],
                       ),
                       boxShadow: const [
@@ -151,21 +151,23 @@ class _Globe extends State<Globe> {
                       alignment: Alignment.center,
                       children: [
                         Positioned(
-                          top: d * .44,
-                          child: LuxPet(size: d * .23),
+                          top: d * .39,
+                          child: LuxPet(size: d * .26),
                         ),
                         Positioned.fill(
                           child: AnimatedSwitcher(
                             duration: duration,
+                            switchInCurve: const Interval(.5, 1),
+                            switchOutCurve: const Interval(.5, 1),
                             child: Stack(
                               key: ValueKey((index, position)),
                               fit: StackFit.expand,
                               children: [
                                 for (int i = 0; i < 3; i++)
                                   Positioned(
-                                    left: d * (.055 + .295 * i),
-                                    top: d * (i == 1 ? .045 : .26),
-                                    width: d * .295,
+                                    left: w * (.05 + .30 * i),
+                                    top: d * (i == 1 ? .04 : .32),
+                                    width: w * .30,
                                     child: link(
                                       links[(i + position) % links.length],
                                       d,
@@ -176,9 +178,9 @@ class _Globe extends State<Globe> {
                           ),
                         ),
                         Positioned(
-                          bottom: d * .19,
+                          bottom: d * .065,
                           child: SizedBox(
-                            width: d * .85,
+                            width: w * .94,
                             child: Row(
                               children: [
                                 IconButton(
@@ -190,20 +192,13 @@ class _Globe extends State<Globe> {
                                   ),
                                 ),
                                 Expanded(
-                                  child: FilledButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, 'Вместе'),
-                                    style: FilledButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                      ),
+                                  child: link(
+                                    const MapEntry(
+                                      'Вместе',
+                                      Icons.groups_outlined,
                                     ),
-                                    child: const FittedBox(
-                                      child: Text(
-                                        'Смотреть вместе',
-                                        maxLines: 1,
-                                      ),
-                                    ),
+                                    d * .79,
+                                    label: 'Смотреть вместе',
                                   ),
                                 ),
                                 IconButton(
@@ -219,7 +214,7 @@ class _Globe extends State<Globe> {
                           ),
                         ),
                         Positioned(
-                          bottom: d * .07,
+                          bottom: d * .024,
                           child: Row(
                             children: [
                               for (int i = 0; i < links.length; i++)
@@ -247,38 +242,39 @@ class _Globe extends State<Globe> {
     );
   }
 
-  Widget link(MapEntry<String, IconData> entry, double d) => InkWell(
-    onTap: () => Navigator.pop(context, entry.key),
-    child: Column(
-      children: [
-        Stack(
-          alignment: Alignment.center,
+  Widget link(MapEntry<String, IconData> entry, double d, {String? label}) =>
+      InkWell(
+        onTap: () => Navigator.pop(context, entry.key),
+        child: Column(
           children: [
-            Icon(
-              Icons.ac_unit,
-              size: d * .245,
-              color: ice,
-              shadows: const [Shadow(color: Colors.blue, blurRadius: 12)],
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  Icons.ac_unit,
+                  size: d * .235,
+                  color: ice,
+                  shadows: const [Shadow(color: Colors.blue, blurRadius: 12)],
+                ),
+                CircleAvatar(
+                  radius: d * .058,
+                  backgroundColor: const Color(0xff153964),
+                  child: Icon(entry.value, color: Colors.white, size: d * .085),
+                ),
+              ],
             ),
-            CircleAvatar(
-              radius: d * .065,
-              backgroundColor: const Color(0xff153964),
-              child: Icon(entry.value, color: Colors.white, size: d * .085),
+            FittedBox(
+              child: Text(
+                label ?? entry.key,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                  fontSize: 15,
+                ),
+              ),
             ),
           ],
         ),
-        FittedBox(
-          child: Text(
-            entry.key,
-            maxLines: 1,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-              fontSize: 15,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
+      );
 }
